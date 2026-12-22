@@ -125,4 +125,12 @@ if [[ -x "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh
   bash "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh" || true
 fi
 
+ln -sf /home/andrei15/.local/bin/ryoku /usr/local/bin/ryoku
+chmod +x /home/andrei15/.local/bin/ryoku /home/andrei15/.local/bin/localsend /home/andrei15/.local/bin/ryoku-type-euro /home/andrei15/.local/bin/omapdf 2>/dev/null || true
+
+if [[ -x /home/andrei15/Programe-Sursa/OmaPDF/build/omapdf ]]; then
+  install -Dm755 /home/andrei15/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
+fi
+pacman -S --needed --noconfirm tesseract-data-ron >/dev/null 2>&1 || true
+
 echo "=== GATA: desktop fluid, sysctl curat, hook atomic 1x reload, ventilatoare 4000+, vkBasalt și ryoni! ==="

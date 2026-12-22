@@ -520,6 +520,7 @@ if os.path.isdir(bin_ref):
         "ryoku-amd": os.path.expanduser("~/.local/bin/ryoku-amd"),
         "ryomanager": os.path.expanduser("~/.local/bin/ryomanager"),
         "localsend": os.path.expanduser("~/.local/bin/localsend"),
+        "omapdf": os.path.expanduser("~/.local/bin/omapdf"),
         "ryostore-app": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore-app"),
     }
     for name, dp in bin_map.items():

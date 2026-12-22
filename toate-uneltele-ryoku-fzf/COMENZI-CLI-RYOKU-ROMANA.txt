@@ -22,6 +22,7 @@
    - ryoku-gamming off (SUPER + SHIFT + ALT + G): Mod Oprire Gaming (desktop fluid)
    - ryoku-game-launch -- <joc>                 : Lansare Vulkan cu vkBasalt (tasta Home)
    - localsend                                  : Deschide LocalSend eliberând portul 53317
+   - omapdf (SUPER + CTRL + ALT + P)            : OmaPDF Studio PDF Profesional & AI (RO/EN)
    - F5 -> £   |   F6 -> €
 
 4. SCRIPTURI PENTRU TERMINAL (SUPERUSER / EXTERN)

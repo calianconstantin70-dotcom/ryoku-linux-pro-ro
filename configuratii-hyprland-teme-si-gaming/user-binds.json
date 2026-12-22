@@ -1191,6 +1191,20 @@
           "kind": "user",
           "rebindable": false,
           "locked": false
+        },
+        {
+          "id": "ryoku.user.omapdf",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaPDF • Studio PDF Profesional & AI (RO / EN)",
+          "desc": "Deschide OmaPDF — editor, organizator, OCR & AI Studio nativ C++20/Qt6 (SUPER + CONTROL + ALT + P)",
+          "hint": "OmaPDF Studio PDF & AI",
+          "keys": ["Super", "Ctrl", "Alt", "P"],
+          "default": "SUPER + CONTROL + ALT + P",
+          "chord": "SUPER + CONTROL + ALT + P",
+          "combo": "SUPER + CONTROL + ALT + P",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
         }
       ]
     }

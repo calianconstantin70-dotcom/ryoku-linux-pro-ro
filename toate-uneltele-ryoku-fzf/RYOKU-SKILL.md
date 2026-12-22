@@ -11,7 +11,8 @@ Acest fișier este ghidul tehnic central și regula de protecție pentru **toți
    - Uneltele custom `ryoku-*` (`~/.local/bin/ryoku-*`), widget-urile (`ryoku-widget-unelte-pro`), barele (`Nomarchy`, `Noctalia Nomarchy Pro`, `Noctalia`, `Cyber-Litic`, `Dynamic Island`, `Hyperion`);
    - Personalizările din `user.lua`, `user-binds.json`, `ClockOptions.qml`, `WidgetMenu.qml`, `Source.qml`;
    - Traducerile și modulele **OmaImage**, **OmaVector**, **OmaEdit**, **OmaRAW**, **OmaBroadcast**, **RyoManager**, **Flea**.
-3. **BACKUP OBLIGATORIU & PROTECȚIE BOOT:** Înainte de orice modificare riscantă se face backup în `~/.ryoku-backup/`. **NU modifica** parametrii **Thunderbolt 3 & SSD NVMe 4 TB** din `/boot/limine.conf` decât la cererea explicită a utilizatorului.
+3. **CALITATE STUDIO OBLIGATORIE (NICIO APLICAȚIE „DE 2 LEI”):** Este strict interzisă generarea de prototipuri goale, webview-uri lente sau site-uri/aplicații incomplete. Fiecare aplicație desktop trebuie compilată nativ cu UI curat de studio (la nivelul **OmaTools / OmaImage**) și funcții 100% reale și verificate.
+4. **BACKUP OBLIGATORIU & PROTECȚIE BOOT:** Înainte de orice modificare riscantă se face backup în `~/.ryoku-backup/`. **NU modifica** parametrii **Thunderbolt 3 & SSD NVMe 4 TB** din `/boot/limine.conf` decât la cererea explicită a utilizatorului.
 
 ---
 
