@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Punte AI între OmaEdit ("Mască Fețe / Obiecte - Furnizor AI") și modelele locale OmaImage (YOLOX / SAM).
+# Punte AI între OmaEdit ("Mască Fețe / Obiecte - Furnizor AI") și modelele locale OmaImage (SAM 3 / SAM 2.1).
 # Folosire în OmaEdit: executabil = /home/andrei15/.local/bin/omaedit-ai-omaimage
 # argumente = --request {request} --output {output}
 
@@ -26,7 +26,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 req_path = Path(sys.argv[1])
 out_path = Path(sys.argv[2])
@@ -42,73 +42,77 @@ if (not w or not h) and inp.exists():
     with Image.open(inp) as im:
         w, h = im.size
 
-ro_map = {
-    "om": "person", "oameni": "person", "persoana": "person", "persoană": "person",
-    "fata": "face", "față": "face", "chip": "face",
-    "masina": "car", "mașină": "car", "automobil": "car",
-    "avion": "airplane", "avioane": "airplane",
-    "caine": "dog", "câine": "dog", "pisica": "cat", "pisică": "cat",
-    "copac": "tree", "casa": "house", "casă": "house", "cer": "sky",
-    "subiect": "foreground subject", "obiect": "object",
-}
-words = prompt.lower().split()
-en_prompt = " ".join(ro_map.get(tok, tok) for tok in words) if words else ("face person" if "face" in kind else "foreground subject")
-
-# Încercăm modulul nativ OmaImage dacă modelul SAM este instalat local
 mask_saved = False
-models_dir = Path.home() / ".local/share/omarchy/models"
-if models_dir.exists():
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+omaimage_bin = "/home/andrei15/.local/bin/omaimage"
+if os.path.exists(omaimage_bin) and inp.exists():
+    cmd = [omaimage_bin, "ai", "select"]
+    if prompt:
+        cmd += ["--model", "auto", "--text", prompt]
+    elif "face" in kind:
+        cmd += ["people", "--model", "auto"]
+    else:
+        cmd += ["subject", "--model", "auto"]
+    cmd += ["-i", str(inp), "-o", str(out_path)]
+    env = os.environ.copy()
+    env.setdefault("QT_QPA_PLATFORM", "offscreen")
+    try:
+        res = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45)
+        if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
+            if w and h:
+                with Image.open(out_path) as m_im:
+                    mg = m_im.convert("L")
+                    if mg.size != (w, h):
+                        mg = mg.resize((w, h), Image.Resampling.BILINEAR)
+                    mg.save(out_path, "PNG")
+            mask_saved = True
+    except Exception:
+        mask_saved = False
 
-sam3_py = Path("/home/andrei15/Programe-Sursa/OmaImage/src/core/worker/sam3.py")
-# Mască fallback curată centrată / grabcut OpenCV dacă un cadru nu găsește SAM offline
-try:
-    import numpy as np
-    import cv2
-    if inp.exists():
-        img = cv2.imread(str(inp))
-        if img is not None:
-            ih, iw = img.shape[:2]
-            w, h = (w or iw), (h or ih)
-            # Detectare față cu Haar dacă kind == face sau prompt cere față
-            if "face" in kind or "față" in prompt.lower() or "fata" in prompt.lower():
-                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-                cascade_path = "/usr/share/opencv4/haarcascades/haarcascade_frontalface_default.xml"
-                if os.path.exists(cascade_path):
-                    fc = cv2.CascadeClassifier(cascade_path)
-                    faces = fc.detectMultiScale(gray, 1.1, 4, minSize=(24, 24))
-                    if len(faces) > 0:
-                        m = np.zeros((ih, iw), dtype=np.uint8)
-                        for (x, y, fw, fh) in faces:
-                            cv2.ellipse(m, (x + fw // 2, y + fh // 2), (int(fw * 0.55), int(fh * 0.65)), 0, 0, 360, 255, -1)
-                        m = cv2.GaussianBlur(m, (15, 15), 0)
-                        if (w, h) != (iw, ih):
-                            m = cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR)
-                        Image.fromarray(m, mode="L").save(out_path, "PNG")
-                        mask_saved = True
-            if not mask_saved:
-                # GrabCut automat pe zona centrală a cadrului pentru izolare subiect
-                bgd = np.zeros((1, 65), np.float64)
-                fgd = np.zeros((1, 65), np.float64)
-                mask_gc = np.zeros((ih, iw), np.uint8)
-                rect = (max(1, iw // 8), max(1, ih // 8), max(2, iw * 3 // 4), max(2, ih * 3 // 4))
-                cv2.grabCut(img, mask_gc, rect, bgd, fgd, 3, cv2.GC_INIT_WITH_RECT)
-                fg = np.where((mask_gc == 2) | (mask_gc == 0), 0, 255).astype(np.uint8)
-                fg = cv2.GaussianBlur(fg, (9, 9), 0)
-                if (w, h) != (iw, ih):
-                    fg = cv2.resize(fg, (w, h), interpolation=cv2.INTER_LINEAR)
-                Image.fromarray(fg, mode="L").save(out_path, "PNG")
-                mask_saved = True
-except Exception:
-    pass
+# Mască fallback cu OpenCV Haar / GrabCut dacă OmaImage CLI nu este disponibil sau promptul nu potrivește
+if not mask_saved:
+    try:
+        import numpy as np
+        import cv2
+        if inp.exists():
+            img = cv2.imread(str(inp))
+            if img is not None:
+                ih, iw = img.shape[:2]
+                w, h = (w or iw), (h or ih)
+                if "face" in kind or "față" in prompt.lower() or "fata" in prompt.lower():
+                    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                    cascade_path = "/usr/share/opencv4/haarcascades/haarcascade_frontalface_default.xml"
+                    if os.path.exists(cascade_path):
+                        fc = cv2.CascadeClassifier(cascade_path)
+                        faces = fc.detectMultiScale(gray, 1.1, 4, minSize=(24, 24))
+                        if len(faces) > 0:
+                            m = np.zeros((ih, iw), dtype=np.uint8)
+                            for (x, y, fw, fh) in faces:
+                                cv2.ellipse(m, (x + fw // 2, y + fh // 2), (int(fw * 0.55), int(fh * 0.65)), 0, 0, 360, 255, -1)
+                            m = cv2.GaussianBlur(m, (15, 15), 0)
+                            if (w, h) != (iw, ih):
+                                m = cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR)
+                            Image.fromarray(m, mode="L").save(out_path, "PNG")
+                            mask_saved = True
+                if not mask_saved:
+                    bgd = np.zeros((1, 65), np.float64)
+                    fgd = np.zeros((1, 65), np.float64)
+                    mask_gc = np.zeros((ih, iw), np.uint8)
+                    rect = (max(1, iw // 8), max(1, ih // 8), max(2, iw * 3 // 4), max(2, ih * 3 // 4))
+                    cv2.grabCut(img, mask_gc, rect, bgd, fgd, 3, cv2.GC_INIT_WITH_RECT)
+                    fg = np.where((mask_gc == 2) | (mask_gc == 0), 0, 255).astype(np.uint8)
+                    fg = cv2.GaussianBlur(fg, (9, 9), 0)
+                    if (w, h) != (iw, ih):
+                        fg = cv2.resize(fg, (w, h), interpolation=cv2.INTER_LINEAR)
+                    Image.fromarray(fg, mode="L").save(out_path, "PNG")
+                    mask_saved = True
+    except Exception:
+        mask_saved = False
 
 if not mask_saved:
-    w = max(1, w or 1920)
-    h = max(1, h or 1080)
+    w = max(w, 64)
+    h = max(h, 64)
     im = Image.new("L", (w, h), 0)
     draw = ImageDraw.Draw(im)
-    draw.ellipse((w // 4, h // 6, w * 3 // 4, h * 5 // 6), fill=255)
-    im = im.filter(ImageFilter.GaussianBlur(radius=12))
+    draw.ellipse((w * 0.25, h * 0.20, w * 0.75, h * 0.80), fill=255)
     im.save(out_path, "PNG")
 PYEOF
