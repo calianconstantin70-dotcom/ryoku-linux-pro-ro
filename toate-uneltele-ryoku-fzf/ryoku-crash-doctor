@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ryoku-crash-doctor — Monitorizare și colectare rapoarte de erori pentru reparare chirurgicală cu Agy / Agent AI.
+
+STATE_DIR="${HOME}/.local/state/ryoku/crash-reports"
+LATEST_MD="/tmp/ryoku-crash-latest.md"
+mkdir -p "${STATE_DIR}"
+
+collect_report() {
+  local ts report errs coredumps
+  ts="$(date '+%Y-%m-%d %H:%M:%S')"
+  report="${STATE_DIR}/crash-$(date +%Y%m%d-%H%M%S).md"
+  errs="$(journalctl --user -p 3 -n 35 --no-pager 2>/dev/null || journalctl -p 3 -n 35 --no-pager 2>/dev/null || true)"
+  coredumps="$(coredumpctl list --no-pager -n 10 2>/dev/null || echo 'Fără coredump-uri recente.')"
+
+  cat > "${report}" <<EOF
+# Raport Crash Ryoku Crash Doctor (${ts})
+
+REGULĂ STRICTĂ PENTRU AGENTUL AI (Agy / RyokuCode / Ryoni / Amp):
+- Analizează eroarea de mai jos și repară DOAR cauza tehnică a erorii.
+- NU șterge și NU reseta traducerile în limba română (ro.json / ryoku-aplica-romana),
+  uneltele ryoku-*, barele, temele sau modificările făcute împreună cu Andrei!
+- Fă backup înainte de orice editare și explică totul în limba română.
+
+## Ultimele erori din jurnal (prioritate 3)
+\`\`\`
+${errs:-Nicio eroare critică recentă în jurnal.}
+\`\`\`
+
+## Ultimele prăbușiri (coredumpctl)
+\`\`\`
+${coredumps}
+\`\`\`
+EOF
+  cp -f "${report}" "${LATEST_MD}"
+  echo "${report}"
+}
+
+open_in_agent() {
+  local rpt="$1"
+  local prompt="Citește raportul de eroare din ${rpt} și repară problema chirurgical, fără să ștergi traducerile în română sau personalizările noastre (conform ~/.ryoku/RYOKU-SKILL.md)."
+  if command -v wl-copy >/dev/null 2>&1; then
+    printf '%s' "${prompt}" | wl-copy 2>/dev/null || true
+  fi
+  echo "✅ Raport salvat în: ${rpt}"
+  echo "📋 Promptul de reparare a fost copiat în clipboard (gata de lipit în Agy / Antigravity / Ryoni / RyokuCode)."
+  if command -v agy >/dev/null 2>&1; then
+    agy "${prompt}" || true
+  elif command -v ryokucode >/dev/null 2>&1; then
+    ryokucode --prompt "${prompt}" || true
+  fi
+}
+
+case "${1:-check}" in
+  --daemon|watch)
+    LAST_SIG=""
+    while true; do
+      sig="$(journalctl --user -p 3 -n 5 --no-pager -o short-unix 2>/dev/null | tail -n 1 || true)"
+      if [[ -n "${sig}" && "${sig}" != "${LAST_SIG}" ]]; then
+        LAST_SIG="${sig}"
+        rpt="$(collect_report)"
+        if command -v notify-send >/dev/null 2>&1; then
+          notify-send -u critical "Ryoku Crash Doctor" \
+            "A fost detectată o eroare de sistem.\nRaport pregătit în: ${rpt}\nDeschide cu butonul Repară cu Agy / rulează: ryoku-crash-doctor --fix" \
+            -A "fix=Repară cu Agy / Agentul AI" >/dev/null 2>&1 &
+        fi
+      fi
+      sleep 30
+    done
+    ;;
+  --fix|fix)
+    rpt="$(collect_report)"
+    open_in_agent "${rpt}"
+    ;;
+  --check|check|*)
+    rpt="$(collect_report)"
+    echo "=== Ryoku Crash Doctor ==="
+    cat "${rpt}"
+    ;;
+esac

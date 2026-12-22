@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+APPS_DIR="${HOME}/.local/share/applications"
+ICONS_DIR="${HOME}/.local/share/icons/webapps"
+KEYBINDS_FILE="${HOME}/.config/hypr/webapps-keybinds.conf"
+OPEN_BIN="${SCRIPT_DIR}/ryoku-webprog-open"
+
+mkdir -p "${APPS_DIR}" "${ICONS_DIR}" "$(dirname "${KEYBINDS_FILE}")"
+touch "${KEYBINDS_FILE}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+reload_hyprland() {
+    ryoku wm act config.reload >/dev/null 2>&1 || true
+    hyprctl reload >/dev/null 2>&1 || true
+}
+
+refresh_desktop_db() {
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "${APPS_DIR}" >/dev/null 2>&1 || true
+    fi
+}
+
+slugify() {
+    printf '%s' "$1" \
+        | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "$1" \
+        | tr '[:upper:]' '[:lower:]' \
+        | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'
+}
+
+slugify_clean() {
+    local raw="$1"
+    local ascii
+    ascii=$(printf '%s' "${raw}" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "${raw}")
+    printf '%s' "${ascii}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'
+}
+
+normalize_url() {
+    local u="$1"
+    u="${u#"${u%%[![:space:]]*}"}"
+    u="${u%"${u##*[![:space:]]}"}"
+    if [[ ! "${u}" =~ ^https?:// ]]; then
+        u="https://${u}"
+    fi
+    printf '%s' "${u}"
+}
+
+download_favicon() {
+    local url="$1"
+    local slug="$2"
+    local icon_path="${ICONS_DIR}/${slug}.png"
+    local domain
+    domain=$(printf '%s' "${url}" | sed -E 's|^https?://([^/]+).*|\1|')
+
+    if command -v curl >/dev/null 2>&1 && [[ -n "${domain}" ]]; then
+        if curl -fsSL --max-time 4 "https://www.google.com/s2/favicons?domain=${domain}&sz=128" -o "${icon_path}" 2>/dev/null && [[ -s "${icon_path}" ]]; then
+            printf '%s' "${icon_path}"
+            return 0
+        fi
+        rm -f "${icon_path}"
+    fi
+    printf '%s' "web-browser"
+}
+
+format_hypr_bind() {
+    # Acceptă: "SUPER + SHIFT + Y", "SUPER SHIFT, Y" sau "SUPER + ALT + Y"
+    local raw="$1"
+    local cleaned mods key
+    cleaned=$(printf '%s' "${raw}" | tr '[:lower:]' '[:upper:]' | sed -E 's/[+,]+/ /g; s/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g')
+    read -ra parts <<< "${cleaned}"
+    if [[ ${#parts[@]} -lt 2 ]]; then
+        return 1
+    fi
+    key="${parts[-1]}"
+    unset 'parts[-1]'
+    mods="${parts[*]}"
+    # Păstrăm majuscule pentru taste speciale cunoscute, altfel exact cum așteaptă Hyprland
+    printf '%s, %s' "${mods}" "${key}"
+}
+
+add_webapp() {
+    clear
+    echo "═══ Adaugă un program web ═══"
+    echo ""
+
+    local app_name=""
+    while [[ -z "${app_name}" ]]; do
+        read -e -r -p "Numele programului web (ex: YouTube, WhatsApp, ChatGPT): " app_name
+        app_name="${app_name#"${app_name%%[![:space:]]*}"}"
+        app_name="${app_name%"${app_name##*[![:space:]]}"}"
+    done
+
+    local app_url=""
+    while [[ -z "${app_url}" ]]; do
+        read -e -r -p "Adresa web (URL, ex: https://youtube.com): " app_url
+        app_url="${app_url#"${app_url%%[![:space:]]*}"}"
+        app_url="${app_url%"${app_url##*[![:space:]]}"}"
+    done
+    app_url="$(normalize_url "${app_url}")"
+
+    local slug
+    slug="$(slugify_clean "${app_name}")"
+    if [[ -z "${slug}" ]]; then
+        slug="webapp-$(date +%s)"
+    fi
+
+    local desktop_file="${APPS_DIR}/webapp-${slug}.desktop"
+    echo ""
+    echo "Se pregătește iconița și fișierul .desktop..."
+    local icon_value
+    icon_value="$(download_favicon "${app_url}" "${slug}")"
+
+    cat > "${desktop_file}" <<EOF
+[Desktop Entry]
+Version=1.0
+Name=${app_name}
+Comment=Program web: ${app_url}
+Exec=${OPEN_BIN} "${app_url}"
+Icon=${icon_value}
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+StartupWMClass=webapp-${slug}
+EOF
+
+    refresh_desktop_db
+    echo "✓ Creat: ${desktop_file}"
+    echo "▶ Se pornește ${app_name}..."
+    nohup "${OPEN_BIN}" "${app_url}" >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+    sleep 0.4
+}
+
+remove_webapp() {
+    local files=()
+    while IFS= read -r -d '' f; do
+        files+=("$f")
+    done < <(find "${APPS_DIR}" -maxdepth 1 -type f -name "webapp-*.desktop" -print0 | sort -z)
+
+    if [[ ${#files[@]} -eq 0 ]]; then
+        clear
+        echo "Nu există niciun program web (webapp-*.desktop) creat."
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    local list_lines=""
+    local f base slug name
+    for f in "${files[@]}"; do
+        base="$(basename "$f")"
+        slug="${base#webapp-}"
+        slug="${slug%.desktop}"
+        name=$(grep -m1 '^Name=' "$f" | cut -d= -f2- || echo "${slug}")
+        list_lines+="${name}	${slug}	${f}"$'\n'
+    done
+
+    local selection
+    selection=$(
+        printf '%s' "${list_lines}" | fzf \
+            --delimiter=$'\t' \
+            --with-nth=1 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 󰆴 Ryoku • Elimină Program Web " \
+            --border-label-pos=3 \
+            --prompt="Găsire program web ❯ " \
+            --pointer="▶" \
+            --header="ENTER: elimină programul web și keybind-ul asociat │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="
+                slug={2}
+                file={3}
+                url=\$(grep -m1 '^Comment=' \"\$file\" | sed 's/^Comment=Program web: //')
+                exec_line=\$(grep -m1 '^Exec=' \"\$file\" | cut -d= -f2-)
+                kb=\$(grep -F \"# webapp:\${slug}\" \"${KEYBINDS_FILE}\" 2>/dev/null | sed 's/ *# webapp:.*//' || true)
+                echo \"Nume: {1}\"
+                echo \"Fișier: \$file\"
+                echo \"URL: \$url\"
+                echo \"Comandă: \$exec_line\"
+                echo \"\"
+                if [[ -n \"\$kb\" ]]; then
+                    echo \"Keybind asociat:\"
+                    echo \"  \$kb\"
+                else
+                    echo \"Keybind asociat: (niciunul)\"
+                fi
+            " \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    local sel_name sel_slug sel_file
+    IFS=$'\t' read -r sel_name sel_slug sel_file <<< "${selection}"
+
+    rm -f "${sel_file}" "${ICONS_DIR}/${sel_slug}.png"
+    local had_kb=0
+    if grep -qF "# webapp:${sel_slug}" "${KEYBINDS_FILE}" 2>/dev/null; then
+        sed -i "/# webapp:${sel_slug}\$/d" "${KEYBINDS_FILE}"
+        had_kb=1
+    fi
+
+    refresh_desktop_db
+    if [[ ${had_kb} -eq 1 ]]; then
+        reload_hyprland
+    fi
+
+    clear
+    echo "✓ Programul web „${sel_name}” a fost eliminat."
+    if [[ ${had_kb} -eq 1 ]]; then
+        echo "✓ Keybind-ul asociat din ${KEYBINDS_FILE} a fost eliminat și Hyprland reîncărcat."
+    fi
+    ryoku_pkg_pause
+}
+
+preview_main='
+case {} in
+    *"Adaugă un program web"*)
+        echo "🌐 Adaugă un program web"
+        echo "────────────────────────────────────────"
+        echo "• Creează un fișier .desktop în ~/.local/share/applications/"
+        echo "• Îl deschide direct în modul curat (--app=<URL>)"
+        echo "• Sare automat peste întrebarea de keybind"
+        ;;
+    *"Elimină un program web"*)
+        echo "🗑️  Elimină un program web"
+        echo "────────────────────────────────────────"
+        echo "• Listează programele web create (webapp-*.desktop)"
+        echo "• Previzualizează URL-ul și keybind-ul asociat"
+        echo "• Șterge .desktop și elimină keybind-ul din Hyprland"
+        ;;
+    *"Ieși"*)
+        echo "🚪 Ieșire"
+        echo "────────────────────────────────────────"
+        echo "• Închide meniul de programe web."
+        ;;
+esac
+'
+
+choice=$(
+    printf '%s\n' \
+        "🌐 Adaugă un program web" \
+        "🗑️  Elimină un program web" \
+        "🚪 Ieși" | fzf \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 🌐 Ryoku • Programe Web (WebApps) " \
+        --border-label-pos=3 \
+        --prompt="Alege opțiunea ❯ " \
+        --pointer="▶" \
+        --header="ENTER: selectează │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --preview="${preview_main}" \
+        --preview-window="right:55%:wrap:border-rounded"
+) || exit 0
+
+case "${choice}" in
+    *"Adaugă un program web"*)
+        add_webapp
+        ;;
+    *"Elimină un program web"*)
+        remove_webapp
+        ;;
+    *)
+        exit 0
+        ;;
+esac

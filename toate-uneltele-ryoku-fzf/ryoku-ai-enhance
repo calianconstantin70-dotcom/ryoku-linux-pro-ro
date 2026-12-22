@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-ai-enhance [--text "întrebare/text"] [--audio fișier] [fișier_imagine]
+Îmbunătățire inteligentă AI în limba română:
+  • Imagini: mărire AI 4x + contrast/claritate (via OmaImage AI & ImageMagick)
+  • Audio/Video: reducere zgomot + normalizare EBU R128 (via ffmpeg)
+  • Text: rescriere / corectură / optimizare în română (via Ollama local)
+EOF
+}
+
+TEXT_IN=""
+AUDIO_IN=""
+IMG_IN=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --text|-t) TEXT_IN="${2:-}"; shift 2 ;;
+    --audio|-a) AUDIO_IN="${2:-}"; shift 2 ;;
+    *) IMG_IN="$1"; shift ;;
+  esac
+done
+
+if [[ -n "$TEXT_IN" ]]; then
+  ryoku_banner "Ryoku AI Enhance · Optimizare Text RO"
+  if RES=$(ryoku_ask_ollama "Corectează gramatical, îmbunătățește claritatea și răspunde exclusiv în limba română." "$TEXT_IN"); then
+    echo -e "$RES"
+    ryoku_clip_copy "$RES"
+  else
+    echo -e "${RYOKU_C_YELLOW}Nu există încă un model local în Ollama (rulează ex: ollama pull qwen2.5-coder:7b).${RYOKU_C_RESET}"
+  fi
+  exit 0
+fi
+
+if [[ -n "$AUDIO_IN" && -f "$AUDIO_IN" ]]; then
+  ryoku_banner "Ryoku AI Enhance · Curățare Audio"
+  OUT="${AUDIO_IN%.*}_curat.${AUDIO_IN##*.}"
+  ffmpeg -y -loglevel error -i "$AUDIO_IN" -af "highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11" "$OUT"
+  echo -e "${RYOKU_C_GREEN}✔ Fișier audio curățat și normalizat: ${OUT}${RYOKU_C_RESET}"
+  exit 0
+fi
+
+if [[ -z "$IMG_IN" ]] && command -v fzf >/dev/null 2>&1; then
+  IMG_IN=$(find "${HOME}/Imagini" "${HOME}/Descărcări" -maxdepth 3 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | fzf --prompt="Alege imagine pentru AI Enhance > " || true)
+fi
+
+[[ -n "$IMG_IN" && -f "$IMG_IN" ]] || { usage; exit 1; }
+ryoku_banner "Ryoku AI Enhance · Imagine ($(basename "$IMG_IN"))"
+OUT="${IMG_IN%.*}_ai_enhanced.png"
+
+if ~/.local/bin/omaimage ai upscale "$IMG_IN" -o "$OUT" 2>/dev/null && [[ -s "$OUT" ]]; then
+  echo -e "${RYOKU_C_GREEN}✔ Imagine mărită AI (OmaImage Nomos8k 4x): ${OUT}${RYOKU_C_RESET}"
+else
+  magick "$IMG_IN" -auto-level -unsharp 0x1.2+1.0+0.03 -quality 95 "$OUT"
+  echo -e "${RYOKU_C_GREEN}✔ Imagine optimizată (Auto-Contrast & Sharpen): ${OUT}${RYOKU_C_RESET}"
+fi

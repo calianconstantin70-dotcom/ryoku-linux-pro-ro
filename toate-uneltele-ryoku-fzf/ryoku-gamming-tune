@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# ryoku-gamming-tune — acordarea de sistem pentru gaming, portabilă între
+# Ryoku Linux / CachyOS și Omarchy (Arch). Pe Ryoku folosește helperul oficial
+# `ryoku-game-tune`; pe Omarchy aplică direct aceiași parametrii, cu salvare
+# exactă a valorilor anterioare și restaurare completă.
+set -euo pipefail
+
+STATE="${RYOKU_GAMMING_STATE:-$HOME/.local/state/ryoku-gamming/tune.saved}"
+PROC_SYS="${RYOKU_PROC_SYS:-/proc/sys}"
+CPU_DIR="${RYOKU_CPU_DIR:-/sys/devices/system/cpu}"
+IDLE_LATENCY_FLOOR="${RYOKU_IDLE_LATENCY_FLOOR:-100}"
+
+TUNABLES=(
+  "kernel/nmi_watchdog 0"
+  "kernel/split_lock_mitigate 0"
+  "kernel/sched_energy_aware 0"
+  "vm/compaction_proactiveness 0"
+  "vm/page_lock_unfairness 1"
+  "vm/swappiness 10"
+)
+
+log() { printf 'ryoku-gamming-tune: %s\n' "$*" >&2; }
+
+write_val() {
+  local path="$1" value="$2"
+  if [ -w "$path" ]; then
+    printf '%s\n' "$value" > "$path" 2>/dev/null || log "nu pot scrie $path"
+    return 0
+  fi
+  if [ -n "${VSNVIM_SUDO_PASS:-}" ]; then
+    { printf '%s\n' "$VSNVIM_SUDO_PASS"; printf '%s\n' "$value"; } | sudo -S tee "$path" >/dev/null 2>&1 || log "sudo a eșuat pentru $path"
+  else
+    printf '%s\n' "$value" | sudo tee "$path" >/dev/null 2>&1 || log "sudo a eșuat pentru $path"
+  fi
+}
+
+state_init() { mkdir -p "$(dirname "$STATE")"; : > "$STATE"; }
+is_applied() { [ -s "$STATE" ]; }
+save() { printf '%s\t%s\n' "$1" "$2" >> "$STATE"; }
+
+apply_direct() {
+  state_init
+  local entry path value prior state latency disabled
+  for entry in "${TUNABLES[@]}"; do
+    path="$PROC_SYS/${entry%% *}"
+    value="${entry##* }"
+    [ -f "$path" ] || continue
+    prior="$(cat "$path" 2>/dev/null || true)"
+    [ -n "$prior" ] || continue
+    save "sysctl:${entry%% *}" "$prior"
+    write_val "$path" "$value"
+  done
+  for state in "$CPU_DIR"/cpu*/cpuidle/state*; do
+    [ -f "$state/latency" ] && [ -f "$state/disable" ] || continue
+    latency="$(cat "$state/latency" 2>/dev/null || echo 0)"
+    [[ "$latency" =~ ^[0-9]+$ ]] || continue
+    [ "$latency" -gt "$IDLE_LATENCY_FLOOR" ] || continue
+    disabled="$(cat "$state/disable" 2>/dev/null || true)"
+    [ -n "$disabled" ] || continue
+    save "cpuidle:$state" "$disabled"
+    write_val "$state/disable" 1
+  done
+  log "acordare aplicată; starea anterioară e în $STATE"
+}
+
+restore_direct() {
+  is_applied || return 0
+  local key prior path
+  while IFS=$'\t' read -r key prior; do
+    [ -n "${key:-}" ] || continue
+    case "$key" in
+      sysctl:*) path="$PROC_SYS/${key#sysctl:}" ;;
+      cpuidle:*) path="${key#cpuidle:}/disable" ;;
+      *) continue ;;
+    esac
+    [ -f "$path" ] && write_val "$path" "$prior"
+  done < "$STATE"
+  : > "$STATE"
+  log "valorile anterioare au fost restaurate"
+}
+
+case "${1:-}" in
+  apply)
+    if command -v ryoku-game-tune >/dev/null 2>&1; then
+      exec ryoku-game-tune apply
+    fi
+    is_applied && { log "deja aplicată"; exit 0; }
+    apply_direct
+    ;;
+  restore)
+    if command -v ryoku-game-tune >/dev/null 2>&1; then
+      exec ryoku-game-tune restore
+    fi
+    restore_direct
+    ;;
+  status)
+    if command -v ryoku-game-tune >/dev/null 2>&1; then
+      exec ryoku-game-tune status
+    fi
+    is_applied
+    ;;
+  -h|--help|help)
+    printf 'folosire: ryoku-gamming-tune [apply | restore | status]\n'
+    ;;
+  *)
+    log "folosire: ryoku-gamming-tune [apply | restore | status]"
+    exit 2
+    ;;
+esac

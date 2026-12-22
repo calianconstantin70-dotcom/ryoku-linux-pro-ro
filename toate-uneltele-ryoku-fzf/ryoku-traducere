@@ -1,0 +1,367 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Traducător Universal & Interpret Vocal" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-traducere"
+CONF_ENV="${STATE_DIR}/config.env"
+HIST_FILE="${STATE_DIR}/history.log"
+mkdir -p "${STATE_DIR}"
+touch "${HIST_FILE}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_conf() {
+    [[ -f "${CONF_ENV}" ]] || cat > "${CONF_ENV}" <<'EOF'
+SRC_LANG="auto"
+DST_LANG="en"
+AUTO_TTS="1"
+AUTO_COPY="1"
+EOF
+}
+
+save_var() {
+    local k="$1" v="$2"
+    init_conf
+    if grep -qE "^${k}=" "${CONF_ENV}"; then
+        sed -i "s|^${k}=.*|${k}=\"${v}\"|" "${CONF_ENV}"
+    else
+        echo "${k}=\"${v}\"" >> "${CONF_ENV}"
+    fi
+}
+
+check_and_install_deps() {
+    clear
+    local needed=(translate-shell python python-gtts espeak-ng python-openai-whisper ffmpeg wl-clipboard wtype mpv fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt instalate!"
+    else
+        echo "📦 Pachete lipsă: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+lang_label() {
+    case "$1" in
+        auto) echo "Auto-detectare" ;;
+        ro)   echo "Română (ro)" ;;
+        en)   echo "Engleză (en)" ;;
+        ru)   echo "Rusă (ru)" ;;
+        fr)   echo "Franceză (fr)" ;;
+        de)   echo "Germană (de)" ;;
+        es)   echo "Spanioă (es)" ;;
+        it)   echo "Italiană (it)" ;;
+        *)    echo "$1" ;;
+    esac
+}
+
+speak_text() {
+    local text="$1" lang="$2"
+    [[ -n "${text}" ]] || return 0
+    local tmp_mp3="/tmp/ryoku-tts-${UID}.mp3"
+    # 1. Google gTTS (Python) sau URL TTS nativ redat în mpv (voce naturală!)
+    if python3 -c '
+import sys, urllib.parse, urllib.request
+txt, tl, out = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    from gtts import gTTS
+    gTTS(text=txt, lang=tl).save(out)
+    sys.exit(0)
+except Exception:
+    pass
+url = f"https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl={urllib.parse.quote(tl)}&q={urllib.parse.quote(txt[:200])}"
+req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+with urllib.request.urlopen(req, timeout=6) as r, open(out, "wb") as f:
+    f.write(r.read())
+' "${text}" "${lang}" "${tmp_mp3}" 2>/dev/null && [[ -s "${tmp_mp3}" ]]; then
+        mpv --no-video --really-quiet "${tmp_mp3}" 2>/dev/null || true
+        rm -f "${tmp_mp3}"
+    elif command -v espeak-ng >/dev/null 2>&1; then
+        espeak-ng -v "${lang}" "${text}" 2>/dev/null || espeak-ng "${text}" 2>/dev/null || true
+    fi
+}
+
+translate_text() {
+    local text="$1" src="$2" dst="$3"
+    if [[ "${src}" == "auto" ]]; then
+        trans -b ":${dst}" "${text}" 2>/dev/null || trans -brief ":${dst}" "${text}"
+    else
+        trans -b "${src}:${dst}" "${text}" 2>/dev/null
+    fi
+}
+
+log_translation() {
+    local src="$1" dst="$2" orig="$3" res="$4"
+    printf '[%s] (%s→%s) %s  ==>  %s\n' "$(date '+%H:%M')" "${src}" "${dst}" "${orig//$'\n'/ }" "${res//$'\n'/ }" >> "${HIST_FILE}"
+}
+
+render_preview() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    echo "🌐 RYOKU TRADUCERE"
+    echo "────────────────────────────────────────────────────────"
+    echo "🔤 Limbă Sursă   : $(lang_label "${SRC_LANG}")"
+    echo "🎯 Limbă Țintă   : $(lang_label "${DST_LANG}")"
+    echo "🔊 Pronunție     : $( [[ "${AUTO_TTS}" == "1" ]] && echo "PORNITĂ" || echo "Oprită" )"
+    echo "📋 Auto-Copy     : $( [[ "${AUTO_COPY}" == "1" ]] && echo "PORNIT" || echo "Oprit" )"
+    echo ""
+    echo "📜 Ultimele traduceri:"
+    tail -n 8 "${HIST_FILE}" 2>/dev/null | tac | sed 's/^/   /' || true
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+action_translate_text() {
+    local from_clip="${1:-0}"
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    clear
+
+    local input_txt=""
+    if [[ "${from_clip}" == "1" ]]; then
+        input_txt="$(wl-paste 2>/dev/null || true)"
+        echo "📋 Text preluat din clipboard:"
+        echo "${input_txt}"
+        echo "────────────────────────────────────────────────"
+    else
+        echo "🔤 Traducere Text ($(lang_label "${SRC_LANG}") → $(lang_label "${DST_LANG}"))"
+        echo "Scrie textul dorit (ENTER = traduce):"
+        read -r -p "> " input_txt || true
+    fi
+    [[ -z "${input_txt}" ]] && return 0
+
+    local out
+    out="$(translate_text "${input_txt}" "${SRC_LANG}" "${DST_LANG}" || true)"
+    echo ""
+    echo "${out}"
+    echo ""
+
+    if [[ -n "${out}" ]]; then
+        log_translation "${SRC_LANG}" "${DST_LANG}" "${input_txt}" "${out}"
+        if [[ "${AUTO_COPY}" == "1" ]]; then
+            printf '%s' "${out}" | wl-copy 2>/dev/null || true
+        fi
+        if [[ "${AUTO_TTS}" == "1" ]]; then
+            speak_text "${out}" "${DST_LANG}"
+        fi
+    fi
+    ryoku_pkg_pause
+}
+
+record_speech_to_text() {
+    local lang_hint="${1:-ro}"
+    if ! command -v whisper >/dev/null 2>&1; then
+        clear >&2
+        echo "⚠️  Pentru dictare vocală / Speech-to-Text este necesar pachetul python-openai-whisper." >&2
+        echo "Instalez acum (sudo pacman -S --needed python-openai-whisper)?" >&2
+        sudo pacman -S --needed python-openai-whisper >&2 || return 1
+    fi
+    local mic wav txt_dir out_txt
+    mic="$(pactl get-default-source 2>/dev/null || echo "default")"
+    wav="/tmp/ryoku-speech-${UID}.wav"
+    txt_dir="/tmp/ryoku-speech-out-${UID}"
+    rm -rf "${wav}" "${txt_dir}"
+    mkdir -p "${txt_dir}"
+
+    echo "🎙️ VORBEȘTE ACUM (${lang_hint^^})... Apasă ENTER când ai terminat." >&2
+    ffmpeg -y -hide_banner -loglevel error -f pulse -i "${mic}" -ar 16000 -ac 1 "${wav}" </dev/null >&2 &
+    local fpid=$!
+    read -r _ </dev/tty || true
+    kill -INT "${fpid}" 2>/dev/null || true
+    wait "${fpid}" 2>/dev/null || true
+
+    echo "⏳ Traduc..." >&2
+    local w_lang="${lang_hint}"
+    [[ "${w_lang}" == "auto" ]] && w_lang="Romanian"
+    whisper "${wav}" --model base --language "${w_lang}" --output_format txt --output_dir "${txt_dir}" >/dev/null 2>&1 || return 1
+    out_txt="$(cat "${txt_dir}"/*.txt 2>/dev/null | tr '\n' ' ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    rm -rf "${wav}" "${txt_dir}"
+    printf '%s' "${out_txt}"
+}
+
+action_interpret_mode() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    local s_lang="${SRC_LANG}"
+    [[ "${s_lang}" == "auto" ]] && s_lang="ro"
+    local d_lang="${DST_LANG}"
+
+    while true; do
+        local turn
+        turn=$(
+            printf '%s\n' \
+                "🗣️ Vorbesc EU (${s_lang^^}) ──▶ Traduce & Citește în ${d_lang^^}" \
+                "🤝 Vorbește INTERLOCUTORUL (${d_lang^^}) ──▶ Traduce & Citește în ${s_lang^^}" \
+                "⬅️  Înapoi la Meniu" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 🗣️ Samsung Interpret Mode (${s_lang^^} ⇄ ${d_lang^^}) " \
+                --color="${FZF_COLORS}"
+        ) || return 0
+
+        case "${turn}" in
+            *"Vorbesc EU"*)
+                clear
+                local spoken tr
+                spoken="$(record_speech_to_text "${s_lang}" || true)"
+                if [[ -n "${spoken}" ]]; then
+                    echo "💬 ${spoken}"
+                    tr="$(translate_text "${spoken}" "${s_lang}" "${d_lang}" || true)"
+                    echo "➡️  ${tr}"
+                    log_translation "${s_lang}" "${d_lang}" "${spoken}" "${tr}"
+                    printf '%s' "${tr}" | wl-copy 2>/dev/null || true
+                    speak_text "${tr}" "${d_lang}"
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"INTERLOCUTORUL"*)
+                clear
+                local spoken tr
+                spoken="$(record_speech_to_text "${d_lang}" || true)"
+                if [[ -n "${spoken}" ]]; then
+                    echo "💬 ${spoken}"
+                    tr="$(translate_text "${spoken}" "${d_lang}" "${s_lang}" || true)"
+                    echo "➡️  ${tr}"
+                    log_translation "${d_lang}" "${s_lang}" "${spoken}" "${tr}"
+                    printf '%s' "${tr}" | wl-copy 2>/dev/null || true
+                    speak_text "${tr}" "${s_lang}"
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+action_voice_dictation() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    clear
+    local lang="${SRC_LANG}"
+    [[ "${lang}" == "auto" ]] && lang="ro"
+    local spoken
+    spoken="$(record_speech_to_text "${lang}" || true)"
+    [[ -z "${spoken}" ]] && { echo "⚠️  Nu am detectat text."; ryoku_pkg_pause; return 0; }
+
+    echo ""
+    echo "📝 Text dictat:"
+    echo "${spoken}"
+    printf '%s' "${spoken}" | wl-copy 2>/dev/null || true
+    echo "📋 Copiat în clipboard!"
+    read -r -p "Apasă ENTER ca să tastez automat textul în fereastra anterioară (sau CTRL+C pt doar clipboard)..." _ || return 0
+    if command -v wtype >/dev/null 2>&1; then
+        sleep 1.0
+        wtype "${spoken}" || true
+    fi
+}
+
+pick_language() {
+    local prompt="$1" include_auto="${2:-0}"
+    {
+        [[ "${include_auto}" == "1" ]] && echo "auto │ Auto-detectare"
+        printf '%s\n' \
+            "ro │ Română" \
+            "en │ Engleză (English)" \
+            "ru │ Rusă (Русский)" \
+            "fr │ Franceză (Français)" \
+            "de │ Germană (Deutsch)" \
+            "es │ Spaniolă (Español)" \
+            "it │ Italiană (Italiano)" \
+            "pt │ Portugheză" \
+            "uk │ Ucraineană" \
+            "hu │ Maghiară" \
+            "tr │ Turcă" \
+            "el │ Greacă" \
+            "pl │ Poloneză" \
+            "nl │ Olandeză" \
+            "ja │ Japoneză" \
+            "ko │ Coreeană" \
+            "zh-CN │ Chineză (Simplificată)" \
+            "ar │ Arabă"
+    } | fzf --layout=reverse --border=rounded --border-label=" ${prompt} " --color="${FZF_COLORS}" | awk -F' │' '{print $1}'
+}
+
+menu_languages() {
+    local choice
+    choice=$(
+        printf '%s\n' \
+            "🔤 Schimbă Limba Sursă" \
+            "🎯 Schimbă Limba Țintă" \
+            "⇄  Inversează Limbile (Sursă ⇄ Țintă)" \
+            "🔊 Comută Pronunție Automată (TTS): ON/OFF" \
+            "📋 Comută Auto-Copy Clipboard: ON/OFF" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 🌍 Setări Limbi & Audio " --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    case "${choice}" in
+        *"Limba Sursă"*)
+            local l; l="$(pick_language "Alege Limba Sursă" 1 || true)"; [[ -n "${l}" ]] && save_var "SRC_LANG" "${l}" ;;
+        *"Limba Țintă"*)
+            local l; l="$(pick_language "Alege Limba Țintă" 0 || true)"; [[ -n "${l}" ]] && save_var "DST_LANG" "${l}" ;;
+        *"Inversează"*)
+            if [[ "${SRC_LANG}" != "auto" ]]; then
+                local old_s="${SRC_LANG}"
+                save_var "SRC_LANG" "${DST_LANG}"
+                save_var "DST_LANG" "${old_s}"
+            fi
+            ;;
+        *"Pronunție"*) [[ "${AUTO_TTS}" == "1" ]] && save_var "AUTO_TTS" "0" || save_var "AUTO_TTS" "1" ;;
+        *"Auto-Copy"*) [[ "${AUTO_COPY}" == "1" ]] && save_var "AUTO_COPY" "0" || save_var "AUTO_COPY" "1" ;;
+    esac
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🔤 Traducere Text (Scrii text → Traduce + Copiază + Citește Audio)" \
+            "📋 Traducere Rapidă din Clipboard (Traduce ce ai copiat)" \
+            "🗣️  Mod Conversație & Interpret Vocal" \
+            "🎙️ Dictator Vocal (Voice Typing → Clipboard / Scriere)" \
+            "🌍 Limbi (100+ limbi), Inversează (⇄) & Opțiuni Audio" \
+            "📜 Vezi Istoric Complet Traduceri" \
+            "📦 Verifică / Instalează Pachete Audio & Voce" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🌐 Ryoku Traducere • Traducător & Interpret Vocal " \
+            --border-label-pos=3 --prompt="Alege modul ❯ " --pointer="▶" \
+            --header="ENTER: deschide │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Traducere Text"*) action_translate_text 0 ;;
+        *"Clipboard"*) action_translate_text 1 ;;
+        *"Conversație"*) action_interpret_mode ;;
+        *"Dictator Vocal"*) action_voice_dictation ;;
+        *"Limbi"*) menu_languages ;;
+        *"Istoric Complet"*) clear; tac "${HIST_FILE}" | less || true ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

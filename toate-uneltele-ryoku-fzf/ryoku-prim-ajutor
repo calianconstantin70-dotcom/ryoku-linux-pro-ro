@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-prim-ajutor [--simptom "descriere"] [--rcp-ritm]
+Ghid rapid interactiv de Prim Ajutor & Stomatologie de Urgență (100% Română).
+ATENTIE: Nu înlocuiește serviciul de urgență — în orice urgență majoră sună imediat la 112!
+EOF
+}
+
+RCP=0
+SYMPTOM=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --rcp-ritm) RCP=1; shift ;;
+    --simptom|-s) SYMPTOM="${2:-}"; shift 2 ;;
+    *) SYMPTOM="${SYMPTOM:+$SYMPTOM }$1"; shift ;;
+  esac
+done
+
+ryoku_banner "Ryoku Prim Ajutor · Ghid Urgențe & Stomatologie RO"
+echo -e "${RYOKU_C_RED}${RYOKU_C_BOLD}🚨 URGENȚE MAJORE: SUNĂ IMEDIAT LA 112!${RYOKU_C_RESET}"
+echo -e "${RYOKU_C_DIM}Acest ghid are scop informativ de prim ajutor până la sosirea echipajului medical.${RYOKU_C_RESET}\n"
+
+if [[ "$RCP" -eq 1 ]]; then
+  echo -e "${RYOKU_C_CYAN}Metronom RCP 110 compresii/minut (apăsări ferme 5-6 cm pe centrul toracelui, 15s demo):${RYOKU_C_RESET}"
+  for i in $(seq 1 28); do
+    printf "\r  ♥ Compresie #%02d / minut 110 BPM  [1..30 compresii → 2 insuflații]" "$i"
+    sleep 0.545
+  done
+  echo -e "\n✔ Ciclul demo încheiat."
+  exit 0
+fi
+
+if [[ -z "$SYMPTOM" ]]; then
+  cat <<'MENU'
+Protocoale rapide offline:
+  1) Stop cardiorespirator / Persoană inconștientă (RCP 30:2 + 112)
+  2) Sufocare / Obstrucție căi aeriene (Manevra Heimlich)
+  3) Hemoragie puternică (Compresie directă + pansament)
+  4) Arsură termică / opărire (Răcire cu apă călduță-rece 15-20 min)
+  5) Urgență dentară (Dinte avulsionat/căzut, durere acută, abces)
+  6) Întrebare AI (Ollama) despre alt simptom
+MENU
+  read -rp "Alege 1-6 sau scrie simptomul: " CH
+  case "$CH" in
+    1) echo -e "\n${RYOKU_C_GREEN}PROTOCOL RCP (Adulți):${RYOKU_C_RESET}\n1. Verifică siguranța locului & strigă la victimă, scutură ușor umerii.\n2. Dacă nu respiră normal → SUNĂ 112 (pe speaker) & cere un defibrilator (DEA/AED).\n3. 30 compresii toracice în centrul pieptului (ritm 100-120/min, adâncime 5-6 cm) urmate de 2 ventilații (sau compresii continue fără pauză dacă nu ești instruit).\nRulează 'ryoku-prim-ajutor --rcp-ritm' pentru metronom live."; exit 0 ;;
+    2) echo -e "\n${RYOKU_C_GREEN}MANEVRA HEIMLICH (Sufocare):${RYOKU_C_RESET}\n1. Dacă tușește puternic → încurajează tusea.\n2. Dacă nu poate vorbi/respira → 5 lovituri ferme între omoplați cu podul palmei.\n3. Dacă nu iese corpul străin → 5 compresii abdominale (pumnul între buric și stern, tras brusc spre interior și în sus). Repetă 5 cu 5."; exit 0 ;;
+    3) echo -e "\n${RYOKU_C_GREEN}HEMORAGIE SEVERĂ:${RYOKU_C_RESET}\n1. Aplică presiune fermă, continuă, direct pe rană cu comprese sterile sau material curat.\n2. NU scoate prima compresă dacă se îmbibă — adaugă altele deasupra și menține presiunea.\n3. Sună la 112 și menține victima întinsă și caldă."; exit 0 ;;
+    4) echo -e "\n${RYOKU_C_GREEN}ARSURI TERMICE:${RYOKU_C_RESET}\n1. Răcește zona sub jet ușor de apă rece (15-20°C, NU gheață!) timp de 15-20 minute.\n2. NU aplica ulei, unt, pastă de dinți sau creme; NU sparge bășicile!\n3. Acoperă lejer cu folie alimentară curată sau pansament steril neaderent."; exit 0 ;;
+    5) echo -e "\n${RYOKU_C_GREEN}URGENȚĂ DENTARĂ (Stomatologie):${RYOKU_C_RESET}\n• Dinte permanent ieșit complet (avulsie): apucă-l DOAR de coroană (nu de rădăcină!), clătește-l 5s cu lapte sau ser fiziologic (fără frecare!), pune-l în lapte rece și mergi la stomatolog în < 60 minute!\n• Durere/abces: NU pune aspirină pe gingie și NU aplica căldură locală! Folosește comprese reci pe obraz și mergi urgent la dentist."; exit 0 ;;
+    6) read -rp "Descrie simptomul: " SYMPTOM ;;
+    *) SYMPTOM="$CH" ;;
+  esac
+fi
+
+if RES=$(ryoku_ask_ollama "Ești un asistent de prim ajutor în limba română. Reamintește la început că în urgențe trebuie apelat 112, apoi oferă pași clari de prim ajutor fără a inventa diagnostice." "$SYMPTOM" 2>/dev/null); then
+  echo -e "\n${RYOKU_C_CYAN}Ghid AI Prim Ajutor:${RYOKU_C_RESET}\n${RES}"
+else
+  echo -e "${RYOKU_C_YELLOW}Pentru răspuns AI personalizat descarcă un model Ollama (ex: ollama pull qwen2.5:7b) sau alege opțiunile 1-5 de mai sus.${RYOKU_C_RESET}"
+fi

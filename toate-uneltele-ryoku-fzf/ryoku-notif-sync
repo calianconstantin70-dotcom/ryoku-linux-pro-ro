@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Sincronizeaza fisierele JSON din ~/.local/state/omarchy/notifications/history/
+in ~/.local/state/omarchy/notifications/history.json pentru wicky14.notification-center.
+"""
+import glob
+import json
+import os
+import re
+import subprocess
+import time
+
+NOTIF_DIR = os.path.expanduser("~/.local/state/omarchy/notifications")
+HIST_DIR = os.path.join(NOTIF_DIR, "history")
+OUT_PATH = os.path.join(NOTIF_DIR, "history.json")
+TMP_PATH = OUT_PATH + ".tmp"
+
+os.makedirs(HIST_DIR, exist_ok=True)
+now_sec = int(time.time())
+cutoff_sec = now_sec - 24 * 3600
+
+def to_seconds(val, fallback):
+    try:
+        n = int(float(val))
+    except Exception:
+        return fallback
+    if n <= 0:
+        return fallback
+    return n // 1000 if n > 10**11 else n
+
+items = []
+for path in glob.glob(os.path.join(HIST_DIR, "*.json")):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if not isinstance(raw, dict):
+            continue
+        mtime_sec = int(os.path.getmtime(path))
+        ts = to_seconds(raw.get("timestamp") or raw.get("ts") or 0, mtime_sec)
+        if ts < cutoff_sec:
+            continue
+        base_name = os.path.splitext(os.path.basename(path))[0]
+        key = re.sub(r"[^A-Za-z0-9_-]+", "-", str(raw.get("key") or base_name)).strip("-")[:120] or "notif"
+        app = str(raw.get("app") or "Sistem")
+        app_icon = str(raw.get("appIcon") or "")
+        summary = str(raw.get("summary") or "")
+        body = str(raw.get("body") or "")
+        # Scurtam body-urile foarte lungi de sistem/comenzi ca sa arate curat in panou
+        if len(body) > 400:
+            body = body[:397] + "..."
+        urgency = int(raw.get("urgency") if raw.get("urgency") is not None else 1)
+        closed_ts = to_seconds(raw.get("closed_ts") or ts, ts)
+        items.append({
+            "key": key,
+            "app": app,
+            "appIcon": app_icon,
+            "source": str(raw.get("source") or ""),
+            "glyph": str(raw.get("glyph") or ""),
+            "summary": summary,
+            "body": body,
+            "urgency": max(0, min(2, urgency)),
+            "ts": ts,
+            "closed_ts": closed_ts,
+            "closed_reason": str(raw.get("closed_reason") or "expired"),
+        })
+    except Exception:
+        continue
+
+items.sort(key=lambda x: x["closed_ts"], reverse=True)
+items = items[:100]
+
+with open(TMP_PATH, "w", encoding="utf-8") as f:
+    json.dump(items, f, ensure_ascii=False)
+os.replace(TMP_PATH, OUT_PATH)
+
+try:
+    subprocess.run(
+        ["omarchy-shell", "wicky14.notification-center", "refresh"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=1.5,
+        check=False,
+    )
+except Exception:
+    pass

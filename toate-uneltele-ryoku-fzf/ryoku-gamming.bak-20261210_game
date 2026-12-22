@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# ryoku-gamming (alias: ryoku-gaming) — administrator complet pentru gaming AMD Radeon pe Ryoku Linux.
+set -euo pipefail
+
+DIR="$HOME/ryoku gamming"
+HYPR_USER="$HOME/.config/hypr/user.lua"
+GPU_DEV="/sys/class/drm/card1/device"
+
+GAMING_PKGS=(
+  linux-firmware-amdgpu
+  vulkan-radeon
+  lib32-vulkan-radeon
+  vulkan-icd-loader
+  lib32-vulkan-icd-loader
+  vulkan-mesa-layers
+  lib32-vulkan-mesa-layers
+  vulkan-mesa-implicit-layers
+  lib32-vulkan-mesa-implicit-layers
+  mesa
+  lib32-mesa
+  gamemode
+  lib32-gamemode
+  gamescope
+  ffmpeg
+  gst-libav
+  gst-plugins-good
+  gst-plugins-bad
+  gst-plugins-ugly
+)
+AUR_PKGS=(proton-ge-custom-bin)
+
+usage() {
+  cat <<'EOF'
+folosire: ryoku-gaming [comandă]
+
+  check | -c              verifică driverele AMD, Vulkan/OpenGL, pachetele, serviciile și Hyprland
+  install | -i            instalează/actualizează driverele AMD, codecurile, serviciile, CPU/GPU și Hyprland
+  perf [high|auto|status] setează sau afișează profilul CPU/GPU de performanță
+  hypr                    configurează și aplică allow_tearing=true și direct_scanout=true în Hyprland
+  tune [apply|restore]    acordare de sistem pentru gaming (sysctl + cpuidle)
+  fan [--status]          controlul ventilatoarelor
+  fps on|off|status       contorul FPS DXVK (doar procese noi)
+  aliases                 editează aliasurile
+  folder                  deschide un shell în folderul de gaming
+EOF
+}
+
+fps() {
+  case "${1:-status}" in
+    on)
+      systemctl --user set-environment DXVK_HUD=fps
+      echo "contor FPS: pornit (se aplică proceselor pornite de acum înainte)"
+      ;;
+    off)
+      systemctl --user set-environment DXVK_HUD=
+      echo "contor FPS: oprit"
+      ;;
+    status)
+      local v
+      v="$(systemctl --user show-environment | sed -n 's/^DXVK_HUD=//p')"
+      [ -n "$v" ] && echo "contor FPS: pornit (DXVK_HUD=$v)" || echo "contor FPS: oprit"
+      ;;
+    *) echo "folosire: ryoku-gaming fps on|off|status" >&2; exit 2 ;;
+  esac
+}
+
+perf_cmd() {
+  local mode="${1:-high}"
+  case "$mode" in
+    high|auto)
+      if [ "$mode" = "high" ]; then
+        [ -x /usr/lib/gamemode/cpugovctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/cpugovctl set performance || true
+        [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set high || true
+      else
+        [ -x /usr/lib/gamemode/cpugovctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/cpugovctl set schedutil || true
+        [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set auto || true
+      fi
+      ;;
+    status) ;;
+    *)
+      echo "folosire: ryoku-gaming perf [high|auto|status]" >&2
+      exit 2
+      ;;
+  esac
+  echo "CPU governor: $(head -n 1 /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo '?')"
+  echo "GPU power_dpm_force_performance_level: $(cat "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || echo '?')"
+  if [ -r "$GPU_DEV/pp_power_profile_mode" ]; then
+    grep '\*' "$GPU_DEV/pp_power_profile_mode" || true
+  fi
+}
+
+hypr_cmd() {
+  if [ -f "$HYPR_USER" ]; then
+    python3 - "$HYPR_USER" <<'PY'
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+has_tearing = "allow_tearing" in txt
+has_scanout = "direct_scanout" in txt
+if not (has_tearing and has_scanout):
+    block = (
+        "\n-- ryoku-gaming: latență minimă & direct scanout fullscreen\n"
+        "hl.config({\n"
+        "    general = { allow_tearing = true },\n"
+        "    render = { direct_scanout = 1 },\n"
+        "})\n"
+    )
+    p.write_text(txt.rstrip() + "\n" + block, encoding="utf-8")
+    print("Adăugat allow_tearing și direct_scanout în", p)
+else:
+    print("Hyprland user.lua conține deja allow_tearing și direct_scanout.")
+PY
+  fi
+  if command -v hyprctl >/dev/null 2>&1; then
+    hyprctl keyword general:allow_tearing true >/dev/null 2>&1 || true
+    hyprctl keyword render:direct_scanout 1 >/dev/null 2>&1 || true
+    echo "Hyprland live: allow_tearing=$(hyprctl getoption general:allow_tearing 2>/dev/null | tr '\n' ' ')"
+    echo "Hyprland live: direct_scanout=$(hyprctl getoption render:direct_scanout 2>/dev/null | tr '\n' ' ')"
+  fi
+}
+
+check_cmd() {
+  if [ -f "$DIR/install.sh" ]; then
+    exec bash "$DIR/install.sh" --check
+  fi
+  echo "=== Kernel & GPU Driver ==="
+  lspci -k | grep -EA3 'VGA|3D' || true
+  echo "=== Vulkan RADV ==="
+  vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName|driverInfo" || echo "vulkaninfo indisponibil"
+  echo "=== OpenGL Mesa ==="
+  glxinfo 2>/dev/null | grep -E "OpenGL vendor|OpenGL renderer|OpenGL version" || echo "glxinfo indisponibil"
+  echo "=== Pachete gaming & codecuri ==="
+  local p
+  for p in "${GAMING_PKGS[@]}" "${AUR_PKGS[@]}"; do
+    if pacman -Q "$p" >/dev/null 2>&1; then
+      printf '  [OK]   %s\n' "$(pacman -Q "$p")"
+    else
+      printf '  [MISS] %s\n' "$p"
+    fi
+  done
+  echo "  [INFO] libva-mesa-driver este furnizat de: $(pacman -Qi mesa 2>/dev/null | awk -F': ' '/^(Provides|Furnizează)/{print $2}')"
+  echo "=== Servicii & Performanță ==="
+  for s in ananicy-cpp thermald scx; do
+    printf '  %-18s enabled=%s active=%s\n' "$s" "$(systemctl is-enabled "$s" 2>/dev/null || true)" "$(systemctl is-active "$s" 2>/dev/null || true)"
+  done
+  for s in gamemoded ryoku-auto-gamemode; do
+    printf '  %-18s enabled=%s active=%s\n' "$s(user)" "$(systemctl --user is-enabled "$s" 2>/dev/null || true)" "$(systemctl --user is-active "$s" 2>/dev/null || true)"
+  done
+  perf_cmd status
+  if command -v hyprctl >/dev/null 2>&1; then
+    echo "=== Hyprland ==="
+    hyprctl getoption general:allow_tearing 2>/dev/null | sed 's/^/  allow_tearing: /' || true
+    hyprctl getoption render:direct_scanout 2>/dev/null | sed 's/^/  direct_scanout: /' || true
+  fi
+}
+
+install_cmd() {
+  if [ -f "$DIR/install.sh" ]; then
+    exec bash "$DIR/install.sh" "$@"
+  fi
+  echo "=== Instalare & actualizare drivere AMD, Vulkan, Mesa și codecuri ==="
+  sudo pacman -Syu --needed "${GAMING_PKGS[@]}"
+  local p
+  for p in "${AUR_PKGS[@]}"; do
+    if ! pacman -Q "$p" >/dev/null 2>&1; then
+      if command -v paru >/dev/null 2>&1; then
+        paru -S --needed --noconfirm "$p" || true
+      elif command -v yay >/dev/null 2>&1; then
+        yay -S --needed --noconfirm "$p" || true
+      fi
+    fi
+  done
+  sudo systemctl enable --now ananicy-cpp.service thermald.service scx.service
+  systemctl --user enable --now gamemoded.service ryoku-auto-gamemode.service 2>/dev/null || true
+  perf_cmd high
+  hypr_cmd
+  check_cmd
+}
+
+case "${1:-}" in
+  fps) fps "${2:-status}" ;;
+  check|-c) check_cmd ;;
+  install|-i) shift || true; install_cmd "$@" ;;
+  perf) perf_cmd "${2:-high}" ;;
+  hypr) hypr_cmd ;;
+  tune) exec "$HOME/.local/bin/ryoku-gamming-tune" "${2:-apply}" ;;
+  fan) exec "$HOME/.local/bin/ventilatoare-imac19-1-ryoku.sh" "${2:---status}" ;;
+  aliases) exec "${EDITOR:-nano}" "$DIR/config/aliases.sh" ;;
+  folder|"")
+    [ -d "$DIR" ] || { echo "folderul $DIR nu există" >&2; exit 1; }
+    cd "$DIR" && exec "${SHELL:-/bin/bash}"
+    ;;
+  -h|--help) usage ;;
+  *)
+    [ -e "$1" ] && exec "$HOME/.local/bin/vsnvim" "$1" || { printf 'cale inexistentă: %s\n' "$1" >&2; exit 2; }
+    ;;
+esac

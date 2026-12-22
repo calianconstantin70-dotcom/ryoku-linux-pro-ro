@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-transcrie [--mic SEC] [--lang ro|auto] [--model base|small|medium] <fișier_audio_video>
+Transcrie audio/video sau microfon live în limba română folosind whisper-cpp + ffmpeg,
+salvează .txt + .srt, copiază în clipboard și rezumă opțional cu Ollama.
+
+Exemple:
+  ryoku-transcrie interviu.mp4
+  ryoku-transcrie --mic 15
+  ryoku-transcrie --lang ro nota_vocala.m4a
+EOF
+}
+
+MODEL_KIND="base"
+LANG_CODE="ro"
+MIC_SEC=0
+INPUT=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --lang) LANG_CODE="${2:-ro}"; shift 2 ;;
+    --model) MODEL_KIND="${2:-base}"; shift 2 ;;
+    --mic) MIC_SEC="${2:-10}"; shift 2 ;;
+    *) INPUT="$1"; shift ;;
+  esac
+done
+
+MODEL_DIR="${HOME}/.local/share/whisper"
+MODEL_FILE="${MODEL_DIR}/ggml-${MODEL_KIND}.bin"
+mkdir -p "$MODEL_DIR" "${HOME}/Documente/Transcrieri"
+
+ensure_model() {
+  [[ -s "$MODEL_FILE" ]] && return 0
+  echo -e "${RYOKU_C_YELLOW}Modelul Whisper (ggml-${MODEL_KIND}.bin) nu este descărcat încă. Îl descarc...${RYOKU_C_RESET}"
+  curl -fL --progress-bar "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${MODEL_KIND}.bin" -o "${MODEL_FILE}.part"
+  mv "${MODEL_FILE}.part" "$MODEL_FILE"
+}
+
+if [[ "$MIC_SEC" -gt 0 ]]; then
+  ensure_model
+  STAMP=$(date +%Y%m%d_%H%M%S)
+  WAV="/tmp/ryoku_mic_${STAMP}.wav"
+  OUT_BASE="${HOME}/Documente/Transcrieri/microfon_${STAMP}"
+  ryoku_banner "Ryoku Transcrie · Înregistrare Microfon (${MIC_SEC}s)"
+  echo -e "${RYOKU_C_GREEN}Vorbește acum... (oprire automată după ${MIC_SEC}s)${RYOKU_C_RESET}"
+  timeout "${MIC_SEC}s" pw-record --rate=16000 --channels=1 "$WAV" || true
+  whisper-cli -m "$MODEL_FILE" -l "$LANG_CODE" -otxt -osrt -of "$OUT_BASE" "$WAV" >/dev/null
+  rm -f "$WAV"
+  TXT=$(cat "${OUT_BASE}.txt" 2>/dev/null || true)
+  echo -e "\n${RYOKU_C_CYAN}Transcriere:${RYOKU_C_RESET}\n${TXT}\n"
+  ryoku_clip_copy "$TXT"
+  echo -e "${RYOKU_C_GREEN}✔ Salvat: ${OUT_BASE}.txt (+ .srt) · Copiat în clipboard.${RYOKU_C_RESET}"
+  exit 0
+fi
+
+if [[ -z "$INPUT" ]]; then
+  if command -v fzf >/dev/null 2>&1; then
+    INPUT=$(find "${HOME}/Descărcări" "${HOME}/Documente" "${HOME}/Audio" "${HOME}/Video" -maxdepth 3 -type f \( -iname '*.mp3' -o -iname '*.wav' -o -iname '*.m4a' -o -iname '*.ogg' -o -iname '*.mp4' -o -iname '*.mkv' \) 2>/dev/null | fzf --prompt="Alege fișier audio/video pentru transcriere > " || true)
+  fi
+fi
+
+[[ -n "$INPUT" && -f "$INPUT" ]] || { usage; exit 1; }
+ensure_model
+ryoku_banner "Ryoku Transcrie · $(basename "$INPUT")"
+
+WAV="/tmp/ryoku_tr_$$.wav"
+trap 'rm -f "$WAV"' EXIT
+ffmpeg -y -loglevel error -i "$INPUT" -ar 16000 -ac 1 -c:a pcm_s16le "$WAV"
+
+OUT_BASE="${HOME}/Documente/Transcrieri/$(basename "${INPUT%.*}")"
+whisper-cli -m "$MODEL_FILE" -l "$LANG_CODE" -otxt -osrt -of "$OUT_BASE" "$WAV" >/dev/null
+TXT=$(cat "${OUT_BASE}.txt" 2>/dev/null || true)
+echo -e "${RYOKU_C_GREEN}Text transcris (${LANG_CODE}):${RYOKU_C_RESET}\n${TXT}\n"
+ryoku_clip_copy "$TXT"
+
+if RES=$(ryoku_ask_ollama "Ești un asistent în limba română. Rezumă clar în 3-5 puncte textul transcris." "$TXT" 2>/dev/null); then
+  echo -e "${RYOKU_C_CYAN}Rezumat AI (Ollama):${RYOKU_C_RESET}\n${RES}\n"
+fi
+echo -e "${RYOKU_C_GREEN}✔ Salvat: ${OUT_BASE}.txt & ${OUT_BASE}.srt · Copiat în clipboard.${RYOKU_C_RESET}"

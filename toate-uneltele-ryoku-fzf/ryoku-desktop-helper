@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")"
+mkdir -p "${DESKTOP_DIR}"
+
+cmd="${1:-}"
+shift || true
+
+case "${cmd}" in
+    open)
+        target="${1:?}"
+        if [[ -d "${target}" ]]; then
+            nohup setsid -f /usr/local/bin/flea --gui "${target}" >/dev/null 2>&1 </dev/null &
+        elif [[ "${target}" == *.desktop ]]; then
+            nohup setsid -f gio launch "${target}" >/dev/null 2>&1 </dev/null || \
+                nohup setsid -f xdg-open "${target}" >/dev/null 2>&1 </dev/null &
+        else
+            nohup setsid -f xdg-open "${target}" >/dev/null 2>&1 </dev/null &
+        fi
+        ;;
+    open-flea|open-nautilus)
+        nohup setsid -f /usr/local/bin/flea --gui "${DESKTOP_DIR}" >/dev/null 2>&1 </dev/null &
+        ;;
+    mkdir)
+        name="${1:-Folder nou}"
+        name="${name//\//_}"
+        target="${DESKTOP_DIR}/${name}"
+        i=1
+        while [[ -e "${target}" ]]; do
+            target="${DESKTOP_DIR}/${name} (${i})"
+            ((i++))
+        done
+        mkdir -p "${target}"
+        ;;
+    ask-mkdir)
+        name="$(python3 -c '
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+d = Gtk.Dialog(title="Creare Folder Nou")
+d.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OK, Gtk.ResponseType.OK)
+d.set_default_response(Gtk.ResponseType.OK)
+box = d.get_content_area()
+box.set_margin_top(12); box.set_margin_bottom(12); box.set_margin_start(14); box.set_margin_end(14)
+lbl = Gtk.Label(label="Nume folder nou pe Desktop:")
+entry = Gtk.Entry()
+entry.set_text("Folder nou")
+entry.set_activates_default(True)
+box.pack_start(lbl, False, False, 4)
+box.pack_start(entry, False, False, 6)
+d.show_all()
+resp = d.run()
+val = entry.get_text().strip() if resp == Gtk.ResponseType.OK else ""
+d.destroy()
+print(val)
+' 2>/dev/null || true)"
+        [[ -n "${name}" ]] && exec "$0" mkdir "${name}"
+        ;;
+    ask-mkfile)
+        name="$(python3 -c '
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+d = Gtk.Dialog(title="Creare Fișier Nou")
+d.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OK, Gtk.ResponseType.OK)
+d.set_default_response(Gtk.ResponseType.OK)
+box = d.get_content_area()
+box.set_margin_top(12); box.set_margin_bottom(12); box.set_margin_start(14); box.set_margin_end(14)
+lbl = Gtk.Label(label="Nume fișier nou pe Desktop:")
+entry = Gtk.Entry()
+entry.set_text("Notă nouă.txt")
+entry.set_activates_default(True)
+box.pack_start(lbl, False, False, 4)
+box.pack_start(entry, False, False, 6)
+d.show_all()
+resp = d.run()
+val = entry.get_text().strip() if resp == Gtk.ResponseType.OK else ""
+d.destroy()
+print(val)
+' 2>/dev/null || true)"
+        [[ -n "${name}" ]] && exec "$0" mkfile "${name}"
+        ;;
+    mkfile)
+        name="${1:-Fișier nou.txt}"
+        name="${name//\//_}"
+        target="${DESKTOP_DIR}/${name}"
+        i=1
+        while [[ -e "${target}" ]]; do
+            stem="${name%.*}"
+            ext="${name##*.}"
+            if [[ "${stem}" != "${name}" ]]; then
+                target="${DESKTOP_DIR}/${stem} (${i}).${ext}"
+            else
+                target="${DESKTOP_DIR}/${name} (${i})"
+            fi
+            ((i++))
+        done
+        touch "${target}"
+        ;;
+    rename)
+        src="${1:?}"
+        newname="${2:?}"
+        newname="${newname//\//_}"
+        mv -n "${src}" "$(dirname "${src}")/${newname}"
+        ;;
+    trash)
+        target="${1:?}"
+        gio trash "${target}" 2>/dev/null || rm -rf "${target}"
+        ;;
+    paste)
+        if wl-paste -t text/uri-list >/dev/null 2>&1; then
+            while IFS= read -r uri; do
+                uri="${uri//$'\r'/}"
+                [[ "${uri}" == file://* ]] || continue
+                path="$(python3 -c 'import urllib.parse, sys; print(urllib.parse.unquote(sys.argv[1][7:]))' "${uri}")"
+                [[ -e "${path}" ]] && cp -rn "${path}" "${DESKTOP_DIR}/" || true
+            done < <(wl-paste -t text/uri-list 2>/dev/null || true)
+        elif wl-paste >/dev/null 2>&1; then
+            ts="$(date '+%Y%m%d_%H%M%S')"
+            wl-paste > "${DESKTOP_DIR}/Notă_lipită_${ts}.txt"
+        fi
+        ;;
+esac

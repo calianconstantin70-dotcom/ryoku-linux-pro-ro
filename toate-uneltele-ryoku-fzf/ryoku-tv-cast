@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-tv-cast [--scan] [--stop] [<fișier_video_imagine_sau_url>]
+Descoperă automat televizorul Sony (DLNA/UPnP) din rețea și proiectează wireless fișiere media
+sau link-uri video direct de pe iMac Ryoku Linux.
+EOF
+}
+
+SCAN_ONLY=0
+STOP_ONLY=0
+TARGET=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --scan) SCAN_ONLY=1; shift ;;
+    --stop) STOP_ONLY=1; shift ;;
+    *) TARGET="$1"; shift ;;
+  esac
+done
+
+ryoku_banner "Ryoku TV Cast · Proiectare Wireless pe TV Sony"
+IP=$(ryoku_lan_ip)
+
+python3 - "$SCAN_ONLY" "$STOP_ONLY" "$TARGET" "$IP" <<'PY'
+import html, http.server, os, pathlib, re, socket, socketserver, sys, threading, urllib.request, xml.etree.ElementTree as ET
+
+scan_only, stop_only, target, lan_ip = sys.argv[1] == "1", sys.argv[2] == "1", sys.argv[3], sys.argv[4]
+
+def discover_dlna(timeout=2.5):
+    msg = (
+        "M-SEARCH * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        'MAN: "ssdp:discover"\r\n'
+        "MX: 2\r\n"
+        "ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n"
+    ).encode()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.settimeout(timeout)
+    sock.sendto(msg, ("239.255.255.250", 1900))
+    locs = set()
+    while True:
+        try:
+            data, _ = sock.recvfrom(4096)
+            for line in data.decode(errors="ignore").splitlines():
+                if line.lower().startswith("location:"):
+                    locs.add(line.split(":", 1)[1].strip())
+        except Exception:
+            break
+    devices = []
+    for loc in sorted(locs):
+        try:
+            xml_txt = urllib.request.urlopen(loc, timeout=2.5).read().decode(errors="ignore")
+            m_name = re.search(r"<friendlyName>([^<]+)</friendlyName>", xml_txt)
+            name = m_name.group(1) if m_name else loc
+            base = re.match(r"https?://[^/]+", loc).group(0)
+            m_ctrl = re.search(r"AVTransport.*?<controlURL>([^<]+)</controlURL>", xml_txt, re.S)
+            ctrl = m_ctrl.group(1) if m_ctrl else "/upnp/control/AVTransport1"
+            if not ctrl.startswith("http"):
+                ctrl = base + (ctrl if ctrl.startswith("/") else "/" + ctrl)
+            devices.append((name, ctrl))
+        except Exception:
+            pass
+    return devices
+
+devs = discover_dlna()
+if not devs:
+    print("Nu am detectat un TV DLNA/UPnP activ pe rețeaua LAN (verifică să fie TV Sony pornit pe același Wi-Fi/LAN).")
+    sys.exit(0 if scan_only else 1)
+
+print("Televizoare / dispozitive găsite:")
+for idx, (n, c) in enumerate(devs, 1):
+    print(f"  {idx}) {n} ({c})")
+
+if scan_only:
+    sys.exit(0)
+
+ctrl_url = devs[0][1]
+for n, c in devs:
+    if "sony" in n.lower() or "bravia" in n.lower():
+        ctrl_url = c
+        print(f"✔ Selectat automat TV Sony: {n}")
+        break
+
+def soap(action, inner):
+    body = f"""<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+  <s:Body><u:{action} xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">{inner}</u:{action}></s:Body>
+</s:Envelope>""".encode()
+    req = urllib.request.Request(ctrl_url, data=body, headers={
+        "Content-Type": 'text/xml; charset="utf-8"',
+        "SOAPAction": f'"urn:schemas-upnp-org:service:AVTransport:1#{action}"',
+    })
+    urllib.request.urlopen(req, timeout=5).read()
+
+if stop_only:
+    soap("Stop", "<InstanceID>0</InstanceID>")
+    print("⏹ Oprit redarea pe TV Sony.")
+    sys.exit(0)
+
+if not target:
+    print("Specifică un fișier local video/audio/foto sau URL: ex. ryoku-tv-cast film.mp4")
+    sys.exit(0)
+
+serve_path = pathlib.Path(target)
+if not serve_path.is_file():
+    print("Eroare: fișier inexistent:", target)
+    sys.exit(1)
+
+port = 8779
+class MediaHandler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        return str(serve_path)
+socketserver.TCPServer.allow_reuse_address = True
+srv = socketserver.ThreadingTCPServer(("0.0.0.0", port), MediaHandler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+media_url = f"http://{lan_ip}:{port}/{serve_path.name}"
+soap("SetAVTransportURI", f"<InstanceID>0</InstanceID><CurrentURI>{html.escape(media_url)}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>")
+soap("Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+print(f"📺 Se redă pe TV Sony: {serve_path.name} ({media_url}). Apasă Enter pentru oprire.")
+try:
+    input()
+finally:
+    try: soap("Stop", "<InstanceID>0</InstanceID>")
+    except Exception: pass
+    srv.shutdown()
+PY

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dacă primește argumente, păstrăm comportamentul CLI al /usr/bin/ryoku-pkg-remove
+if (( $# > 0 )) && [[ -x /usr/bin/ryoku-pkg-remove ]]; then
+    exec /usr/bin/ryoku-pkg-remove "$@"
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+selection=$(
+    pacman -Qqe | sort | fzf \
+        --ansi \
+        --multi \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 󰆴 Ryoku • Eliminare Pachete Instalate " \
+        --border-label-pos=3 \
+        --prompt="Găsire pachet ❯ " \
+        --pointer="▶" \
+        --marker="✓" \
+        --header="TAB: selecție multiplă │ ENTER: elimină │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --preview='pacman -Qi {} 2>/dev/null' \
+        --preview-window="right:55%:wrap:border-rounded"
+) || exit 0
+
+mapfile -t pkgs < <(echo "${selection}" | awk '{print $1}' | sed '/^$/d')
+
+if [[ ${#pkgs[@]} -eq 0 ]]; then
+    exit 0
+fi
+
+clear
+echo "Se vor elimina pachetele selectate (cu dependențele nefolosite):"
+printf '  • %s\n' "${pkgs[@]}"
+echo ""
+sudo pacman -Rns "${pkgs[@]}" || true
+ryoku_pkg_pause

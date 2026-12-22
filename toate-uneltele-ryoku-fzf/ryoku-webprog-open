@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Deschide un URL în modul curat --app=<URL> pe browsere Chromium-based,
+# sau într-o fereastră dedicată Firefox dacă nu există un browser Chromium instalat.
+url="${1:-}"
+if [[ -z "${url}" ]]; then
+    exit 1
+fi
+
+for browser in chromium google-chrome-stable google-chrome brave brave-browser vivaldi microsoft-edge; do
+    if command -v "${browser}" >/dev/null 2>&1; then
+        exec "${browser}" --app="${url}"
+    fi
+done
+
+if command -v firefox >/dev/null 2>&1; then
+    exec firefox --new-window "${url}"
+fi
+
+exec xdg-open "${url}"

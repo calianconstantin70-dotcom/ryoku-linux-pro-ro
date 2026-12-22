@@ -1,0 +1,521 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+ryoku_ensure_single_tty "Ryoku • Tastatură & Keybind-uri" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-input"
+KB_STATE_DIR="${HOME}/.local/state/ryoku-keyboard"
+STATE_ENV="${STATE_DIR}/state.env"
+CUSTOM_BINDS="${HOME}/.config/hypr/custom-keybinds.conf"
+LUA_OVERRIDES="${HOME}/.config/hypr/ryoku-input-overrides.lua"
+mkdir -p "${STATE_DIR}" "${KB_STATE_DIR}" "$(dirname "${CUSTOM_BINDS}")"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_env() {
+    [[ -f "${STATE_ENV}" ]] || cat > "${STATE_ENV}" <<'EOF'
+KB_LAYOUT=""
+REPEAT_RATE=""
+REPEAT_DELAY=""
+MOUSE_SENS=""
+ACCEL_PROFILE=""
+SCROLL_FACTOR=""
+NATURAL_SCROLL=""
+TOUCHPAD_NATURAL=""
+TOUCHPAD_TAP=""
+TOUCHPAD_GESTURE="0"
+EOF
+    [[ -f "${KB_STATE_DIR}/super_locked" ]] || echo "0" > "${KB_STATE_DIR}/super_locked"
+    [[ -f "${CUSTOM_BINDS}" ]] || cat > "${CUSTOM_BINDS}" <<'EOF'
+# Scurtături personalizate create de ryoku-keyboard
+# Format: bind = MODS, KEY, exec, COMMAND # Descriere
+EOF
+}
+
+write_lua_overrides() {
+    init_env
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    {
+        echo "-- Generat automat de ryoku-keyboard / ryoku-maus (nu edita manual)"
+        echo "hl.config({"
+        echo "    input = {"
+        [[ -n "${KB_LAYOUT}" ]]      && echo "        kb_layout = \"${KB_LAYOUT}\","
+        [[ -n "${REPEAT_RATE}" ]]    && echo "        repeat_rate = ${REPEAT_RATE},"
+        [[ -n "${REPEAT_DELAY}" ]]   && echo "        repeat_delay = ${REPEAT_DELAY},"
+        [[ -n "${MOUSE_SENS}" ]]     && echo "        sensitivity = ${MOUSE_SENS},"
+        [[ -n "${ACCEL_PROFILE}" ]]  && echo "        accel_profile = \"${ACCEL_PROFILE}\","
+        [[ -n "${SCROLL_FACTOR}" ]]  && echo "        scroll_factor = ${SCROLL_FACTOR},"
+        [[ -n "${NATURAL_SCROLL}" ]] && echo "        natural_scroll = ${NATURAL_SCROLL},"
+        if [[ -n "${TOUCHPAD_NATURAL}" || -n "${TOUCHPAD_TAP}" ]]; then
+            echo "        touchpad = {"
+            [[ -n "${TOUCHPAD_NATURAL}" ]] && echo "            natural_scroll = ${TOUCHPAD_NATURAL},"
+            [[ -n "${TOUCHPAD_TAP}" ]]     && echo "            [\"tap-to-click\"] = ${TOUCHPAD_TAP},"
+            echo "        },"
+        fi
+        echo "    },"
+        echo "})"
+        if [[ "${TOUCHPAD_GESTURE:-0}" == "1" ]]; then
+            echo "pcall(function() hl.gesture({ fingers = 3, direction = 'horizontal', action = hl.dsp.workspace.next }) end)"
+        fi
+    } > "${LUA_OVERRIDES}"
+}
+
+update_state_var() {
+    local key="$1" val="$2"
+    init_env
+    if grep -qE "^${key}=" "${STATE_ENV}"; then
+        sed -i "s|^${key}=.*|${key}=\"${val}\"|" "${STATE_ENV}"
+    else
+        echo "${key}=\"${val}\"" >> "${STATE_ENV}"
+    fi
+    write_lua_overrides
+}
+
+hypr_eval() {
+    local code="$1"
+    local sig
+    sig="$(ls -1t "/run/user/${UID}/hypr/" 2>/dev/null | head -n1 || true)"
+    if [[ -n "${sig}" ]]; then
+        HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl eval "${code}" >/dev/null 2>&1 || true
+    else
+        hyprctl eval "${code}" >/dev/null 2>&1 || true
+    fi
+}
+
+hypr_cmd() {
+    local sig
+    sig="$(ls -1t "/run/user/${UID}/hypr/" 2>/dev/null | head -n1 || true)"
+    if [[ -n "${sig}" ]]; then
+        HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl "$@"
+    else
+        hyprctl "$@"
+    fi
+}
+
+get_bt_kb_battery() {
+    local dev info model pct state found=0
+    if command -v upower >/dev/null 2>&1; then
+        for dev in $(upower -e 2>/dev/null || true); do
+            info="$(upower -i "${dev}" 2>/dev/null || true)"
+            if echo "${info}" | grep -qiE "keyboard|magic keyboard"; then
+                model="$(echo "${info}" | awk -F: '/model:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+                pct="$(echo "${info}" | awk -F: '/percentage:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+                state="$(echo "${info}" | awk -F: '/state:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+                echo "🔋 ${model:-Tastatură Bluetooth}: ${pct:-?} (${state:-necunoscut})"
+                found=1
+            fi
+        done
+    fi
+    if [[ "${found}" == "0" ]]; then
+        echo "🔌 Nu am detectat baterie HID prin upower (sau este pe fir / sleep)"
+    fi
+}
+
+render_preview() {
+    init_env
+    local kb_name kb_keymap rate delay locked_state custom_cnt
+    kb_name="$(hypr_cmd devices -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    kbs = json.load(sys.stdin).get("keyboards", [])
+    main = next((k for k in kbs if k.get("main")), kbs[0] if kbs else None)
+    if main:
+        mname = main.get("name", "?")
+        mlay = main.get("active_keymap", "?")
+        print(f"{mname} │ Layout: {mlay}")
+    else:
+        print("N/A")
+except Exception:
+    print("Indisponibil")
+')"
+    rate="$(hypr_cmd getoption input:repeat_rate 2>/dev/null | awk '/int:/ {print $2; exit}' || echo "?")"
+    delay="$(hypr_cmd getoption input:repeat_delay 2>/dev/null | awk '/int:/ {print $2; exit}' || echo "?")"
+    locked_state="$(cat "${KB_STATE_DIR}/super_locked" 2>/dev/null || echo "0")"
+    custom_cnt="$(grep -cE '^[[:space:]]*bind[[:space:]]*=' "${CUSTOM_BINDS}" 2>/dev/null || true)"
+    [[ -n "${custom_cnt}" ]] || custom_cnt=0
+
+    echo "⌨️  RYOKU KEYBOARD • TASTATURĂ & KEYBIND-URI"
+    echo "────────────────────────────────────────────────────────"
+    get_bt_kb_battery
+    echo "🖮 Activ     : ${kb_name}"
+    echo "⚡ Repetare  : repeat_rate=${rate}/sec │ repeat_delay=${delay} ms"
+    if [[ "${locked_state}" == "1" ]]; then
+        echo "🎮 Mod Gaming: 🔒 TASTA SUPER BLOCATĂ (CTRL+SHIFT+F12 deblochează)"
+    else
+        echo "🎮 Mod Gaming: 🔓 Normal (Tasta Command/SUPER activă)"
+    fi
+    echo "🧩 Keybind-uri custom: ${custom_cnt} (în ~/.config/hypr/custom-keybinds.conf)"
+    echo ""
+    echo "🍎 Corespondență Apple Magic Keyboard 2 (Ryoku Linux):"
+    echo "   • Control (⌃)           = CTRL"
+    echo "   • Option (⌥) Stânga     = ALT"
+    echo "   • Option (⌥) Dreapta    = ALT / MOD5 (diacritice pe layout RO)"
+    echo "   • Command (⌘)           = SUPER (tasta de sistem Hyprland)"
+    echo "   • Fn + ⬆ / ⬇            = Page Up / Page Down"
+    echo "   • Fn + ⬅ / ➡            = Home / End"
+    echo "   • Fn + Backspace (⌫)    = Delete"
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+check_and_install_deps() {
+    local needed=(upower bluez-utils fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt instalate (${needed[*]})."
+        ryoku_pkg_pause
+        return 0
+    fi
+    echo "📦 Pachete lipsă: ${missing[*]}"
+    sudo pacman -S --needed "${missing[@]}" || true
+    ryoku_pkg_pause
+}
+
+show_magic_kb_map_and_binds() {
+    clear
+    cat <<'EOF'
+╔══════════════════════════════════════════════════════════════════════════╗
+║           🍎 HARTĂ VIZUALĂ — APPLE MAGIC KEYBOARD 2 (RYOKU)             ║
+╠══════════════════════════════════════════════════════════════════════════╣
+║  [Esc] [F1..F12 (Media / Fn+F1..F12)]                            [Lock]  ║
+║  [`~] [1! ă] [2@ î] [3#] [4$] [5%] [6^] [7&] [8*] [9(] [0)] [-_] [+=][⌫] ║
+║  [Tab ] [Q] [W] [E] [R] [T] [Y] [U] [I] [O] [P] [ă{[ ] [î}] ] [\ |]     ║
+║  [Caps ] [A] [S] [D] [F] [G] [H] [J] [K] [L] [ș;:] [ț'"] [Enter ⏎]       ║
+║  [Shift ⇧] [Z] [X] [C] [V] [B] [N] [M] [, <] [. >] [/ ?] [Shift ⇧]      ║
+║  [Fn] [⌃Ctrl] [⌥Option=ALT] [⌘Cmd=SUPER] [  Space  ] [⌘SUPER] [⌥] [◀▼▲▶] ║
+╚══════════════════════════════════════════════════════════════════════════╝
+Sfaturi utile:
+ • SUPER + K          → Deschide ryoku-kit (Ghid complet de scurtături)
+ • CTRL + SHIFT + F12 → Deblochează tasta SUPER dacă ai activat Game Mode
+EOF
+    echo ""
+    echo "Se încarcă harta tuturor scurtăturilor active din Hyprland..."
+    hypr_cmd binds -j 2>/dev/null | python3 -c '
+import json, sys
+MOD_NAMES = [(64,"SUPER"),(8,"ALT"),(1,"SHIFT"),(4,"CTRL"),(128,"MOD5")]
+for b in json.load(sys.stdin):
+    m = b.get("modmask", 0)
+    mods = [name for bit, name in MOD_NAMES if m & bit]
+    combo = " + ".join(mods + [str(b.get("key",""))])
+    disp = b.get("dispatcher","")
+    arg = b.get("arg","")
+    print(f"{combo:<30} │ {disp} {arg}")
+' | fzf \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" ⌨️  Harta Tuturor Scurtăturilor Active Hyprland (Caută...) " \
+        --border-label-pos=3 \
+        --prompt="Caută tastă/comandă ❯ " \
+        --pointer="▶" \
+        --header="ENTER / ESC: înapoi" \
+        --color="${FZF_COLORS}" >/dev/null || true
+}
+
+menu_layout() {
+    local choice
+    choice=$(
+        printf '%s\n' \
+            "🇷🇴 Română (ro) — Implicit cu diacritice pe AltGr" \
+            "🇺🇸 English US (us) — Standard programare / gaming" \
+            "🇬🇧 English UK (gb)" \
+            "🌐 Comutare RO + US (ro,us)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🌍 Layout Tastatură (Apple Magic Keyboard 2) " \
+            --border-label-pos=3 \
+            --prompt="Alege layout ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    local new_layout=""
+    case "${choice}" in
+        *"Română"*) new_layout="ro" ;;
+        *"English US"*) new_layout="us" ;;
+        *"English UK"*) new_layout="gb" ;;
+        *"Comutare RO"*) new_layout="ro,us" ;;
+        *"Înapoi"*) return 0 ;;
+    esac
+
+    update_state_var "KB_LAYOUT" "${new_layout}"
+    hypr_eval "hl.config({ input = { kb_layout = '${new_layout}' } })"
+    echo "✅ Layout schimbat instant pe: ${new_layout}"
+    sleep 1
+}
+
+list_all_apps_for_bind() {
+    {
+        for f in "${HOME}/.local/bin/"*; do
+            [[ -x "${f}" && ! -d "${f}" ]] || continue
+            local bn
+            bn="$(basename "${f}")"
+            case "${bn}" in _*) continue ;; esac
+            if [[ "${bn}" == ryoku-* ]]; then
+                echo "🛠️ ${bn} │ kitty --class ryoku-pkg-tui --title 'Ryoku • ${bn}' -e ${f}"
+            else
+                echo "⚡ ${bn} │ ${f}"
+            fi
+        done
+        python3 -c '
+import glob, os, re
+seen = set()
+for d in [os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"]:
+    for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+        name = exec_cmd = ""
+        nodisplay = False
+        try:
+            with open(path, encoding="utf-8", errors="ignore") as fh:
+                in_entry = False
+                for line in fh:
+                    line = line.strip()
+                    if line == "[Desktop Entry]":
+                        in_entry = True
+                        continue
+                    if line.startswith("[") and in_entry:
+                        break
+                    if not in_entry:
+                        continue
+                    if line.startswith("Name=") and not name:
+                        name = line.split("=", 1)[1]
+                    elif line.startswith("Exec=") and not exec_cmd:
+                        exec_cmd = re.sub(r"\s+%[fFuUdDnNickvm]", "", line.split("=", 1)[1]).strip()
+                    elif line == "NoDisplay=true":
+                        nodisplay = True
+        except Exception:
+            pass
+        if not nodisplay and name and exec_cmd and name not in seen:
+            seen.add(name)
+            print(f"📦 {name} │ {exec_cmd}")
+'
+        echo "⌨️  Comandă manuală personalizată │ CUSTOM"
+    }
+}
+
+creator_custom_keybind() {
+    local mods key app_pick app_name exec_cmd custom_cmd
+    mods=$(
+        printf '%s\n' \
+            "SUPER ALT" \
+            "SUPER SHIFT" \
+            "SUPER CTRL" \
+            "SUPER SHIFT ALT" \
+            "SUPER" \
+            "ALT" \
+            "CTRL ALT" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🧩 Pasul 1/3: Alege Tastele Modificatoare " \
+            --border-label-pos=3 \
+            --prompt="Modificatori ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    key=$(
+        {
+            printf '%s\n' A B C D E F G H I J K L M N O P Q R S T U V W X Y Z \
+                1 2 3 4 5 6 7 8 9 0 Return Space Tab BackSpace grave \
+                F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Left Right Up Down
+        } | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🧩 Pasul 2/3: Alege Tasta Principală (${mods} + ?) " \
+            --border-label-pos=3 \
+            --prompt="Tastă ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || return 0
+
+    app_pick=$(
+        list_all_apps_for_bind | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🧩 Pasul 3/3: Alege Programul pentru ${mods} + ${key} " \
+            --border-label-pos=3 \
+            --prompt="Aplicație ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || return 0
+
+    app_name="${app_pick%% │*}"
+    exec_cmd="${app_pick##*│ }"
+    if [[ "${exec_cmd}" == "CUSTOM" ]]; then
+        read -r -p "Scrie comanda exactă de rulat: " custom_cmd || true
+        [[ -z "${custom_cmd}" ]] && return 0
+        exec_cmd="${custom_cmd}"
+        app_name="${custom_cmd}"
+    fi
+
+    init_env
+    # Elimină un eventual bind vechi pe aceeași combinație din custom-keybinds.conf
+    python3 -c '
+import sys, re
+path, mods, key = sys.argv[1], sys.argv[2].strip(), sys.argv[3].strip().lower()
+lines = open(path, encoding="utf-8").read().splitlines()
+out = []
+for ln in lines:
+    m = re.match(r"^\s*bind\s*=\s*([^,]+)\s*,\s*([^,]+)\s*,", ln)
+    if m and m.group(1).strip() == mods and m.group(2).strip().lower() == key:
+        continue
+    out.append(ln)
+open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
+' "${CUSTOM_BINDS}" "${mods}" "${key}"
+
+    printf 'bind = %s, %s, exec, %s # %s\n' "${mods}" "${key}" "${exec_cmd}" "${app_name}" >> "${CUSTOM_BINDS}"
+
+    hypr_cmd reload >/dev/null 2>&1 || true
+    clear
+    echo "✅ Scurtătură creată și salvată în ${CUSTOM_BINDS}:"
+    echo "   Combinație : ${mods} + ${key}"
+    echo "   Acțiune    : ${exec_cmd}"
+    echo "🔄 Hyprland a fost reîncărcat (hyprctl reload)!"
+    ryoku_pkg_pause
+}
+
+manage_custom_keybinds() {
+    init_env
+    local pick
+    pick=$(
+        grep -nE '^[[:space:]]*bind[[:space:]]*=' "${CUSTOM_BINDS}" 2>/dev/null | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 📋 Scurtături Personalizate (~/.config/hypr/custom-keybinds.conf) " \
+            --border-label-pos=3 \
+            --prompt="Selectează pt ștergere (sau ESC) ❯ " \
+            --header="ENTER: șterge regula selectată │ ESC: înapoi" \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || return 0
+
+    local lno="${pick%%:*}"
+    [[ "${lno}" =~ ^[0-9]+$ ]] || return 0
+    sed -i "${lno}d" "${CUSTOM_BINDS}"
+    hypr_cmd reload >/dev/null 2>&1 || true
+    echo "🗑️  Regula #${lno} a fost eliminată și Hyprland reîncărcat."
+    ryoku_pkg_pause
+}
+
+menu_gaming_keyboard() {
+    while true; do
+        local locked_state lock_label
+        locked_state="$(cat "${KB_STATE_DIR}/super_locked" 2>/dev/null || echo "0")"
+        if [[ "${locked_state}" == "1" ]]; then
+            lock_label="🔓 Deblochează Tasta SUPER (ieși din Game Mode)"
+        else
+            lock_label="🔒 Blochează Tasta SUPER (Game Mode pt Modern Warships)"
+        fi
+
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "⚡ Profil Ultra-Fast Gaming (rate=55/s, delay=180ms)" \
+                "🚀 Profil Fast Echilibrat (rate=38/s, delay=230ms)" \
+                "📝 Profil Normal Typing (rate=25/s, delay=300ms)" \
+                "⌨️  Rate & Delay Manual" \
+                "${lock_label}" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🎮 Funcții Gaming Tastatură " \
+                --border-label-pos=3 \
+                --prompt="Gaming ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Ultra-Fast"*)
+                update_state_var "REPEAT_RATE" "55"
+                update_state_var "REPEAT_DELAY" "180"
+                hypr_eval "hl.config({ input = { repeat_rate = 55, repeat_delay = 180 } })"
+                ;;
+            *"Fast Echilibrat"*)
+                update_state_var "REPEAT_RATE" "38"
+                update_state_var "REPEAT_DELAY" "230"
+                hypr_eval "hl.config({ input = { repeat_rate = 38, repeat_delay = 230 } })"
+                ;;
+            *"Normal Typing"*)
+                update_state_var "REPEAT_RATE" "25"
+                update_state_var "REPEAT_DELAY" "300"
+                hypr_eval "hl.config({ input = { repeat_rate = 25, repeat_delay = 300 } })"
+                ;;
+            *"Rate & Delay Manual"*)
+                read -r -p "repeat_rate (viteză repetare 15..90, ex. 50): " rr || true
+                read -r -p "repeat_delay (întârziere inițială ms 120..600, ex. 200): " rd || true
+                if [[ "${rr}" =~ ^[0-9]+$ && "${rd}" =~ ^[0-9]+$ ]]; then
+                    update_state_var "REPEAT_RATE" "${rr}"
+                    update_state_var "REPEAT_DELAY" "${rd}"
+                    hypr_eval "hl.config({ input = { repeat_rate = ${rr}, repeat_delay = ${rd} } })"
+                fi
+                ;;
+            *"Blochează Tasta SUPER"*)
+                echo "1" > "${KB_STATE_DIR}/super_locked"
+                hypr_eval "hl.dispatch(hl.dsp.submap('gamemode'))"
+                hypr_cmd notify -1 3500 0 "🔒 Game Mode ACTIV: Tasta SUPER blocată! Apasă CTRL+SHIFT+F12 sau SUPER+ALT+K pt deblocare." >/dev/null 2>&1 || true
+                ;;
+            *"Deblochează Tasta SUPER"*)
+                echo "0" > "${KB_STATE_DIR}/super_locked"
+                hypr_eval "hl.dispatch(hl.dsp.submap('reset'))"
+                hypr_cmd notify -1 2500 0 "🔓 Tasta SUPER deblocată!" >/dev/null 2>&1 || true
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🧩 Creează Scurtătură Nouă (Creator Interactiv Keybind)" \
+            "📋 Vezi / Șterge Scurtăturile Tale Personalizate" \
+            "🗺️  Harta Tastaturii Apple Magic Keyboard 2 & Toate Scurtăturile" \
+            "🌍 Schimbă Layout Tastatură (RO / US / UK)" \
+            "🎮 Mod Gaming (Repeat Rate/Delay & Blocare Tastă SUPER)" \
+            "🔋 Reîmprospătează Baterie Bluetooth & Status" \
+            "📦 Verifică Dependențe (upower, bluez-utils, fzf)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" ⌨️  Ryoku Keyboard • Apple Magic Keyboard 2 & Keybind Creator " \
+            --border-label-pos=3 \
+            --prompt="Alege opțiunea ❯ " \
+            --pointer="▶" \
+            --header="ENTER: deschide │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Creează Scurtătură"*) creator_custom_keybind ;;
+        *"Scurtăturile Tale Personalizate"*) manage_custom_keybinds ;;
+        *"Harta Tastaturii"*) show_magic_kb_map_and_binds ;;
+        *"Schimbă Layout"*) menu_layout ;;
+        *"Mod Gaming"*) menu_gaming_keyboard ;;
+        *"Reîmprospătează"*) : ;;
+        *"Dependențe"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

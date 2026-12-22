@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Ryoku AI Fă — Traduce cerințe în limba română în comenzi Linux exacte (cu confirmare)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
+
+
+def ask_ollama(prompt_text: str, model: str = "qwen2.5-coder:7b") -> str:
+    payload = {
+        "model": model,
+        "stream": False,
+        "prompt": (
+            "Ești un asistent Linux expert pe CachyOS/Arch Linux cu Hyprland. "
+            "Transformă cererea de mai jos într-o SINGURĂ comandă bash sigură, clară, fără explicații extra, fără markdown:\n"
+            f"Cerere: {prompt_text}"
+        ),
+    }
+    req = urllib.request.Request(
+        OLLAMA_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        out = data.get("response", "").strip()
+        if out.startswith("```"):
+            out = "\n".join(l for l in out.splitlines() if not l.strip().startswith("```")).strip()
+        return out
+
+
+def main() -> int:
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+        print('Utilizare: ryoku-ai-fa "Descriere în română"\nExemplu:   ryoku-ai-fa "Arată cele mai mari 10 foldere din Home"')
+        return 0
+    goal = " ".join(sys.argv[1:])
+    print(f"🔎 Generez comanda pentru: {goal}")
+    try:
+        cmd = ask_ollama(goal)
+    except urllib.error.URLError:
+        print("❌ Ollama nu are un model descărcat sau nu răspunde. Rulează: ollama pull qwen2.5-coder:7b")
+        return 1
+    if not cmd:
+        print("❌ Nu s-a putut genera o comandă.")
+        return 1
+    print(f"\nComandă propusă:\n  {cmd}\n")
+    ans = input("Execuți această comandă? [d/N]: ").strip().lower()
+    if ans in ("d", "da", "y", "yes"):
+        return subprocess.call(["bash", "-lc", cmd])
+    print("Anulat.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

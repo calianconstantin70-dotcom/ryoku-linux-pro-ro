@@ -1,0 +1,375 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Telefon pe Ecran & Sunet iMac" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-telefonecran"
+STATE_ENV="${STATE_DIR}/config.env"
+REC_DIR="${HOME}/Videos/Telefon-Inregistrari"
+PULL_DIR="${HOME}/Pictures/Galaxy-Transfer"
+mkdir -p "${STATE_DIR}" "${REC_DIR}" "${PULL_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_conf() {
+    [[ -f "${STATE_ENV}" ]] || cat > "${STATE_ENV}" <<'EOF'
+SERIAL=""
+MIRROR_AUDIO="1"
+MIRROR_FPS="60"
+MIRROR_BITRATE="32M"
+SCREEN_ORIENT="0"
+EOF
+    grep -q '^MIRROR_AUDIO=' "${STATE_ENV}"   || echo 'MIRROR_AUDIO="1"' >> "${STATE_ENV}"
+    grep -q '^MIRROR_FPS=' "${STATE_ENV}"     || echo 'MIRROR_FPS="60"' >> "${STATE_ENV}"
+    grep -q '^MIRROR_BITRATE=' "${STATE_ENV}" || echo 'MIRROR_BITRATE="32M"' >> "${STATE_ENV}"
+    grep -q '^SCREEN_ORIENT=' "${STATE_ENV}"  || echo 'SCREEN_ORIENT="0"' >> "${STATE_ENV}"
+}
+
+save_conf_var() {
+    local k="$1" v="$2"
+    init_conf
+    if grep -qE "^${k}=" "${STATE_ENV}"; then
+        sed -i "s|^${k}=.*|${k}=\"${v}\"|" "${STATE_ENV}"
+    else
+        echo "${k}=\"${v}\"" >> "${STATE_ENV}"
+    fi
+}
+
+check_and_install_deps() {
+    clear
+    local needed=(scrcpy android-tools fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt instalate (${needed[*]})."
+    else
+        echo "📦 Pachete lipsă detectate: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+get_active_serial() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    if [[ -n "${SERIAL}" ]]; then
+        if command -v adb >/dev/null 2>&1 && adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}' | grep -qx "${SERIAL}"; then
+            echo "${SERIAL}"
+            return 0
+        fi
+    fi
+    if command -v adb >/dev/null 2>&1; then
+        adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}'
+    fi
+}
+
+scrcpy_target() {
+    local s
+    s="$(get_active_serial || true)"
+    if [[ -n "${s}" ]]; then
+        scrcpy -s "${s}" "$@"
+    else
+        scrcpy "$@"
+    fi
+}
+
+render_preview() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+
+    echo "📱 RYOKU TELEFON ECRAN • GALAXY S24 ULTRA / TAB S10 ULTRA"
+    echo "────────────────────────────────────────────────────────"
+
+    local sc_st adb_st
+    command -v scrcpy >/dev/null 2>&1 && sc_st="instalat ($(scrcpy --version 2>/dev/null | head -n1 | awk '{print $2}'))" || sc_st="LIPSEȘTE"
+    command -v adb >/dev/null 2>&1 && adb_st="instalat" || adb_st="LIPSEȘTE"
+
+    echo "🛠️ scrcpy : ${sc_st} │ adb: ${adb_st}"
+    echo ""
+    echo "⚙️ Profil Oglindire Ecran:"
+    echo "   • Calitate   : Rezoluție Nativă Maximă (${MIRROR_BITRATE} @ ${MIRROR_FPS} FPS)"
+    echo "   • Sunet iMac : $( [[ "${MIRROR_AUDIO}" == "1" ]] && echo "🔊 PORNIT (redă audio telefon pe boxele iMac!)" || echo "🔇 Oprit" )"
+    echo "   • Înregistrări: ${REC_DIR}"
+    echo "   • Transfer   : ${PULL_DIR}"
+    echo ""
+
+    if command -v adb >/dev/null 2>&1; then
+        local devs
+        devs="$(adb devices -l 2>/dev/null | awk 'NR>1 && NF>0')"
+        if [[ -z "${devs}" ]]; then
+            echo "📡 Dispozitive ADB:"
+            echo "   ⚠️ Niciun telefon/tabletă conectată acum prin USB / Wi-Fi."
+            echo "   💡 Conectează cablul USB (cu Depanare USB pornită)"
+            echo "      sau folosește 'Conectare ADB prin Wi-Fi'."
+        else
+            echo "📡 Dispozitive conectate:"
+            echo "${devs}" | sed 's/^/   • /'
+            local act_s
+            act_s="$(get_active_serial || true)"
+            if [[ -n "${act_s}" ]]; then
+                local model bat res
+                model="$(adb -s "${act_s}" shell getprop ro.product.model 2>/dev/null | tr -d '\r' || echo "?")"
+                bat="$(adb -s "${act_s}" shell dumpsys battery 2>/dev/null | awk '/level:/{print $2"%"; exit}' || echo "?")"
+                res="$(adb -s "${act_s}" shell wm size 2>/dev/null | awk -F': ' '{print $2; exit}' | tr -d '\r' || echo "?")"
+                echo ""
+                echo "🎯 Dispozitiv Activ [${act_s}]:"
+                echo "   Model: ${model} │ Baterie: ${bat} │ Ecran: ${res}"
+            fi
+        fi
+    fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+ensure_tools_ready() {
+    if ! command -v scrcpy >/dev/null 2>&1 || ! command -v adb >/dev/null 2>&1; then
+        check_and_install_deps
+        command -v scrcpy >/dev/null 2>&1 && command -v adb >/dev/null 2>&1
+    fi
+}
+
+start_screen_mirror() {
+    local mode="${1:-highres}" # highres | screenoff | record
+    ensure_tools_ready || return 0
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+
+    local act_s
+    act_s="$(get_active_serial || true)"
+    if [[ -z "${act_s}" ]]; then
+        clear
+        echo "⚠️  Niciun telefon sau tabletă detectată prin ADB!"
+        echo "👉 Verifică:"
+        echo "   1. Cablul USB este conectat și telefonul e deblocat."
+        echo "   2. Setări -> Opțiuni dezvoltator -> Depanare USB este PORNIT."
+        echo "   3. Sau folosește opțiunea 'Conectare ADB prin Wi-Fi'."
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    pkill -f "[s]crcpy.*Ryoku Telefon Ecran" 2>/dev/null || true
+    sleep 0.2
+
+    local args=(
+        "--video-bit-rate=${MIRROR_BITRATE}"
+        "--max-fps=${MIRROR_FPS}"
+        "--stay-awake"
+        "--window-title=Ryoku Telefon Ecran • S24 Ultra / Tab S10 Ultra"
+    )
+    if [[ "${MIRROR_AUDIO}" == "1" ]]; then
+        args+=(--audio-source=output --audio-buffer=50)
+    else
+        args+=(--no-audio)
+    fi
+    if [[ "${mode}" == "screenoff" ]]; then
+        args+=(--turn-screen-off)
+    fi
+    local rec_path=""
+    if [[ "${mode}" == "record" ]]; then
+        rec_path="${REC_DIR}/Telefon_Ecran_$(date '+%Y%m%d_%H%M%S').mp4"
+        args+=("--record=${rec_path}")
+    fi
+
+    clear
+    echo "🖥️  Pornesc Oglindire Ecran la Rezoluție Mare (${MIRROR_BITRATE} @ ${MIRROR_FPS} FPS)..."
+    if [[ "${MIRROR_AUDIO}" == "1" ]]; then
+        echo "🔊 Sunetul din telefon/jocuri/YouTube se aude direct pe boxele iMac-ului!"
+    fi
+    [[ -n "${rec_path}" ]] && echo "🔴 Înregistrez în: ${rec_path}"
+    echo "💡 Scurtături în fereastră: ALT + F = Fullscreen | SUPER + F = Fullscreen Hyprland"
+    echo ""
+
+    local rc=0
+    scrcpy_target "${args[@]}" || rc=$?
+    if [[ ${rc} -ne 0 && "${MIRROR_AUDIO}" == "1" ]]; then
+        echo ""
+        echo "⚠️  Pornirea cu audio a dat eroare (cod ${rc}) — reîncerc automat fără audio..."
+        local noaud_args=("--video-bit-rate=${MIRROR_BITRATE}" "--max-fps=${MIRROR_FPS}" "--stay-awake" "--no-audio" "--window-title=Ryoku Telefon Ecran • S24 Ultra / Tab S10 Ultra")
+        [[ "${mode}" == "screenoff" ]] && noaud_args+=(--turn-screen-off)
+        [[ -n "${rec_path}" ]] && noaud_args+=("--record=${rec_path}")
+        rc=0
+        scrcpy_target "${noaud_args[@]}" || rc=$?
+    fi
+    if [[ -n "${rec_path}" && -f "${rec_path}" ]]; then
+        echo "✅ Înregistrare salvată: ${rec_path}"
+        ryoku_pkg_pause
+    elif [[ ${rc} -ne 0 ]]; then
+        echo ""
+        echo "⚠️  Oglindirea s-a oprit (cod ${rc}). Verifică dacă telefonul este deblocat și conectat."
+        ryoku_pkg_pause
+    fi
+}
+
+menu_wifi_adb() {
+    while true; do
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "📡 Conectare ADB prin Wi-Fi (IP:Port din Depanare wireless)" \
+                "🔗 Asociere Nouă Wi-Fi ADB (adb pair cu cod din 6 cifre)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 📡 Conectare Wi-Fi ADB (Fără Cablu USB) " \
+                --border-label-pos=3 --prompt="Opțiune ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Conectare ADB"*)
+                clear
+                echo "📡 Conectare ADB prin Wi-Fi:"
+                echo "   Pe telefon: Setări -> Opțiuni dezvoltator -> Depanare wireless (PORNEȘTE)"
+                adb mdns services 2>/dev/null || true
+                echo ""
+                read -r -p "Introdu IP:Port (ex. 192.168.1.45:41235): " addr || true
+                if [[ -n "${addr}" ]]; then
+                    adb connect "${addr}" || true
+                    save_conf_var "SERIAL" "${addr}"
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"Asociere Nouă"*)
+                clear
+                echo "🔗 Asociere Nouă Wi-Fi ADB:"
+                echo "   1. Pe telefon: Setări -> Opțiuni dezvoltator -> Depanare wireless"
+                echo "   2. Apasă 'Asociați dispozitivul cu cod de asociere'"
+                echo ""
+                read -r -p "IP:Port asociere (cu cod 6 cifre): " paddr || true
+                read -r -p "Cod din 6 cifre: " pcode || true
+                [[ -n "${paddr}" && -n "${pcode}" ]] && adb pair "${paddr}" "${pcode}" || true
+                echo ""
+                adb mdns services 2>/dev/null || true
+                read -r -p "IP:Port principal Depanare wireless pt conectare: " caddr || true
+                if [[ -n "${caddr}" ]]; then
+                    adb connect "${caddr}" || true
+                    save_conf_var "SERIAL" "${caddr}"
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+choose_device() {
+    ensure_tools_ready || return 0
+    local pick ser
+    pick=$(adb devices -l 2>/dev/null | awk 'NR>1 && $2=="device"' | fzf \
+        --layout=reverse --border=rounded --border-label=" 📱 Alege Dispozitivul Activ " \
+        --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded") || return 0
+    ser="$(echo "${pick}" | awk '{print $1}')"
+    [[ -n "${ser}" ]] && save_conf_var "SERIAL" "${ser}"
+}
+
+adb_pull_browser() {
+    ensure_tools_ready || return 0
+    local s
+    s="$(get_active_serial || true)"
+    [[ -n "${s}" ]] || { echo "❌ Niciun dispozitiv ADB conectat."; ryoku_pkg_pause; return 0; }
+    local selected dest
+    selected=$(adb -s "${s}" shell 'find /sdcard/DCIM/Camera /sdcard/Download /sdcard/Pictures -maxdepth 2 -type f 2>/dev/null | head -n 150' 2>/dev/null | tr -d '\r' | fzf \
+        --multi --layout=reverse --border=rounded --border-label=" 📥 Transfer Rapid (TAB = selecție multiplă) " \
+        --pointer="▶" --marker="✓" --color="${FZF_COLORS}") || return 0
+    clear
+    while IFS= read -r remote; do
+        [[ -z "${remote}" ]] && continue
+        dest="${PULL_DIR}/$(basename "${remote}")"
+        adb -s "${s}" pull "${remote}" "${dest}" || true
+    done <<< "${selected}"
+    echo "✅ Transfer finalizat în ${PULL_DIR}!"
+    ryoku_pkg_pause
+}
+
+menu_settings() {
+    while true; do
+        init_conf
+        # shellcheck source=/dev/null
+        source "${STATE_ENV}"
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🔊 Sunet Telefon pe Boxele iMac: $( [[ "${MIRROR_AUDIO}" == "1" ]] && echo "PORNIT ✅" || echo "OPRIT 🔇" )" \
+                "🎞️  FPS Oglindire: ${MIRROR_FPS} FPS (60 / 120)" \
+                "💎 Bitrate Video: ${MIRROR_BITRATE} (16M / 32M / 48M)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded --border-label=" ⚙️ Setări Oglindire Ecran & Sunet iMac " \
+                --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Sunet Telefon"*)
+                [[ "${MIRROR_AUDIO}" == "1" ]] && save_conf_var "MIRROR_AUDIO" "0" || save_conf_var "MIRROR_AUDIO" "1"
+                ;;
+            *"FPS Oglindire"*)
+                [[ "${MIRROR_FPS}" == "60" ]] && save_conf_var "MIRROR_FPS" "120" || save_conf_var "MIRROR_FPS" "60"
+                ;;
+            *"Bitrate Video"*)
+                case "${MIRROR_BITRATE}" in
+                    32M) save_conf_var "MIRROR_BITRATE" "48M" ;;
+                    48M) save_conf_var "MIRROR_BITRATE" "16M" ;;
+                    *)   save_conf_var "MIRROR_BITRATE" "32M" ;;
+                esac
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+while true; do
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    audio_badge="$( [[ "${MIRROR_AUDIO}" == "1" ]] && echo "🔊 Sunet pe iMac PORNIT" || echo "🔇 Sunet Oprit" )"
+    choice=$(
+        printf '%s\n' \
+            "🖥️  Oglindire Ecran Telefon + Sunet pe iMac (Rezoluție Nativă 1440x3120)" \
+            "🌑 Oglindire Ecran + Sunet pe iMac (Cu Ecranul Telefonului Stins)" \
+            "⏺️  Oglindire Ecran + Înregistrare Video MP4 cu Sunet" \
+            "${audio_badge}  [Apasă ENTER pentru comutare]" \
+            "⚙️  Setări FPS, Bitrate & Audio" \
+            "📡 Conectare ADB prin Wi-Fi (Fără Cablu USB)" \
+            "📥 Transfer Rapid Poze & Video pe PC (adb pull)" \
+            "📱 Alege Dispozitivul Activ (S24 Ultra / Tab S10 Ultra)" \
+            "📦 Verifică / Instalează Pachete" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📱 Ryoku Telefon Ecran • Oglindire & Sunet pe iMac " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: pornește │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Cu Ecranul Telefonului Stins"*) start_screen_mirror "screenoff" ;;
+        *"Înregistrare Video MP4"*) start_screen_mirror "record" ;;
+        *"Oglindire Ecran Telefon"*) start_screen_mirror "highres" ;;
+        *"Sunet pe iMac PORNIT"*|*"Sunet Oprit"*)
+            [[ "${MIRROR_AUDIO}" == "1" ]] && save_conf_var "MIRROR_AUDIO" "0" || save_conf_var "MIRROR_AUDIO" "1"
+            ;;
+        *"Setări FPS"*) menu_settings ;;
+        *"Conectare ADB"*) menu_wifi_adb ;;
+        *"Transfer Rapid"*) adb_pull_browser ;;
+        *"Alege Dispozitivul"*) choose_device ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

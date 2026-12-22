@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+ensure_top_bar() {
+    # Curăță eventuale instanțe rămase din ryoshot la ieșirea cu ESC sau semnal
+    pkill -f "qs -c ryoshot" >/dev/null 2>&1 || true
+
+    # Asigură că bara de sus (ryoku-shell / qs -c shell) este pornită și activă
+    if ! pgrep -f "qs -c shell" >/dev/null 2>&1; then
+        systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
+    fi
+
+    # Fallback dacă există și waybar instalat
+    if command -v waybar >/dev/null 2>&1; then
+        if pgrep -x waybar >/dev/null 2>&1; then
+            pkill -SIGUSR2 waybar >/dev/null 2>&1 || true
+        else
+            waybar >/dev/null 2>&1 &
+        fi
+    fi
+}
+
+trap ensure_top_bar EXIT INT TERM
+
+/usr/bin/ryoku-cmd-ryoshot "$@"

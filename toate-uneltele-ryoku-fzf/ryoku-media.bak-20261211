@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Descărcare Video & Audio (URL)" "${BASH_SOURCE[0]}" "$@"
+
+if [[ -d "${HOME}/Descărcări-Stocare" ]]; then
+    SAVE_DIR="${HOME}/Descărcări-Stocare/Ryoku-Media"
+elif [[ -d "${HOME}/Descărcari-Stocare" ]]; then
+    SAVE_DIR="${HOME}/Descărcari-Stocare/Ryoku-Media"
+else
+    SAVE_DIR="${HOME}/Downloads/Ryoku-Media"
+fi
+mkdir -p "${SAVE_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+check_and_install_deps() {
+    clear
+    local needed=(yt-dlp ffmpeg aria2 wl-clipboard mpv fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt deja instalate!"
+    else
+        echo "📦 Pachete lipsă: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+get_clipboard_url() {
+    local c
+    c="$(wl-paste 2>/dev/null | head -n1 | tr -d '\r\n' || true)"
+    if [[ "${c}" =~ ^https?:// ]]; then
+        printf '%s' "${c}"
+    fi
+}
+
+prompt_url() {
+    local clip_url url
+    clip_url="$(get_clipboard_url || true)"
+    clear
+    echo "🔗 Introduce link-ul (YouTube, X/Twitter, TikTok, Vimeo, Twitch, SoundCloud etc.):"
+    if [[ -n "${clip_url}" ]]; then
+        echo "   📋 Detectat în clipboard: ${clip_url}"
+        read -r -p "Apasă ENTER ca să folosești link-ul din clipboard (sau lipește alt URL): " url || true
+        [[ -z "${url}" ]] && url="${clip_url}"
+    else
+        read -r -p "URL > " url || true
+    fi
+    url="$(printf '%s' "${url}" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    [[ "${url}" =~ ^https?:// ]] || return 1
+    printf '%s' "${url}"
+}
+
+yt_common_args() {
+    YT_ARGS=(--no-overwrites --embed-metadata --add-metadata --progress)
+    if command -v aria2c >/dev/null 2>&1; then
+        YT_ARGS+=(--downloader aria2c --downloader-args "aria2c:-x 8 -k 2M")
+    fi
+}
+
+render_preview() {
+    local clip_url
+    clip_url="$(get_clipboard_url || true)"
+    echo "📥 RYOKU MEDIA • DESCĂRCARE VIDEO & AUDIO PRO"
+    echo "────────────────────────────────────────────────────────"
+    echo "📁 Salvare în   : ${SAVE_DIR}"
+    echo "💾 Spațiu liber : $(df -h "${SAVE_DIR}" 2>/dev/null | awk 'NR==2{print $4" liberi"}')"
+    echo ""
+    if [[ -n "${clip_url}" ]]; then
+        echo "📋 Link detectat automat în clipboard:"
+        echo "   ${clip_url:0:65}"
+    else
+        echo "📋 Clipboard    : (copiază un link cu CTRL+C înainte)"
+    fi
+    echo ""
+    echo "🛠️ Motoare:"
+    command -v yt-dlp >/dev/null 2>&1 && echo "   ✅ yt-dlp ($(yt-dlp --version 2>/dev/null))" || echo "   ❌ yt-dlp lipsește"
+    command -v ffmpeg >/dev/null 2>&1 && echo "   ✅ ffmpeg" || echo "   ❌ ffmpeg lipsește"
+    command -v aria2c >/dev/null 2>&1 && echo "   ✅ aria2c (descărcare accelerată multi-conexiune)" || echo "   ℹ️  aria2c opțional (instalează din meniu)"
+    echo ""
+    echo "🎞️  Ultimele fișiere descărcate:"
+    ls -1t "${SAVE_DIR}" 2>/dev/null | head -n 6 | sed 's/^/   • /' || echo "   (folder gol)"
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+action_download_video() {
+    local url q fmt label
+    url="$(prompt_url)" || { echo "❌ Link invalid."; ryoku_pkg_pause; return 0; }
+
+    q=$(
+        printf '%s\n' \
+            "🏆 4K Ultra HD (2160p MP4 — Calitate Maximă)" \
+            "💎 2K Quad HD (1440p MP4)" \
+            "📺 Full HD 1080p 60FPS (MP4)" \
+            "📱 HD 720p Rapid (MP4 — Fișier mic)" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 🎬 Alege Calitatea Video MP4 " --color="${FZF_COLORS}"
+    ) || return 0
+    [[ "${q}" == *"Înapoi"* ]] && return 0
+
+    case "${q}" in
+        *"2160p"*) fmt="bestvideo[height<=2160]+bestaudio/best[height<=2160]"; label="4K" ;;
+        *"1440p"*) fmt="bestvideo[height<=1440]+bestaudio/best[height<=1440]"; label="2K" ;;
+        *"1080p"*) fmt="bestvideo[height<=1080]+bestaudio/best[height<=1080]"; label="1080p" ;;
+        *)         fmt="bestvideo[height<=720]+bestaudio/best[height<=720]"; label="720p" ;;
+    esac
+
+    yt_common_args
+    clear
+    echo "🎬 Descarc Video (${label} MP4) în ${SAVE_DIR}..."
+    yt-dlp "${YT_ARGS[@]}" --no-playlist -f "${fmt}" --merge-output-format mp4 --embed-thumbnail \
+        -o "${SAVE_DIR}/%(title)s [%(height)sp].%(ext)s" "${url}" || true
+    ryoku_pkg_pause
+}
+
+action_download_audio() {
+    local url q ext
+    url="$(prompt_url)" || { echo "❌ Link invalid."; ryoku_pkg_pause; return 0; }
+
+    q=$(
+        printf '%s\n' \
+            "🎵 MP3 320 kbps (Calitate Maximă + Copertă Album)" \
+            "💿 FLAC (Lossless Audio fără pierderi + Copertă)" \
+            "🍏 M4A / AAC (Apple / Telefon)" \
+            "🔊 WAV (Studio Necomprimat)" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 🎵 Alege Formatul Audio " --color="${FZF_COLORS}"
+    ) || return 0
+    [[ "${q}" == *"Înapoi"* ]] && return 0
+
+    case "${q}" in
+        *"MP3"*)  ext="mp3" ;;
+        *"FLAC"*) ext="flac" ;;
+        *"M4A"*)  ext="m4a" ;;
+        *)        ext="wav" ;;
+    esac
+
+    yt_common_args
+    clear
+    echo "🎵 Descarc Audio (${ext^^}) cu copertă și metadate..."
+    yt-dlp "${YT_ARGS[@]}" --no-playlist -x --audio-format "${ext}" --audio-quality 0 --embed-thumbnail \
+        -o "${SAVE_DIR}/%(title)s.%(ext)s" "${url}" || true
+    ryoku_pkg_pause
+}
+
+action_download_playlist() {
+    local url mode
+    url="$(prompt_url)" || { echo "❌ Link invalid."; ryoku_pkg_pause; return 0; }
+
+    mode=$(
+        printf '%s\n' \
+            "🎬 Playlist / Canal complet ──▶ Video MP4 (1080p Max)" \
+            "🎵 Playlist / Canal complet ──▶ Muzică MP3 320 kbps" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 📑 Mod Playlist / Canal " --color="${FZF_COLORS}"
+    ) || return 0
+    [[ "${mode}" == *"Înapoi"* ]] && return 0
+
+    yt_common_args
+    clear
+    echo "📑 Descarc Playlist / Canal în ${SAVE_DIR}/%(playlist_title)s/..."
+    if [[ "${mode}" == *"MP3"* ]]; then
+        yt-dlp "${YT_ARGS[@]}" --yes-playlist -x --audio-format mp3 --audio-quality 0 --embed-thumbnail \
+            -o "${SAVE_DIR}/%(playlist_title,channel)s/%(playlist_index)02d - %(title)s.%(ext)s" "${url}" || true
+    else
+        yt-dlp "${YT_ARGS[@]}" --yes-playlist -f "bestvideo[height<=1080]+bestaudio/best[height<=1080]" --merge-output-format mp4 \
+            -o "${SAVE_DIR}/%(playlist_title,channel)s/%(playlist_index)02d - %(title)s.%(ext)s" "${url}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+action_download_cut() {
+    local url t_start t_end
+    url="$(prompt_url)" || { echo "❌ Link invalid."; ryoku_pkg_pause; return 0; }
+    read -r -p "⏱️  Început (ex. 01:15 sau 00:30): " t_start || true
+    read -r -p "⏱️  Sfârșit (ex. 02:45): " t_end || true
+    [[ -n "${t_start}" && -n "${t_end}" ]] || return 0
+
+    yt_common_args
+    clear
+    echo "✂️ Descarc segmentul ${t_start} → ${t_end} în MP4..."
+    yt-dlp "${YT_ARGS[@]}" --no-playlist --download-sections "*${t_start}-${t_end}" --force-keyframes-at-cuts \
+        -f "bestvideo[height<=1080]+bestaudio/best" --merge-output-format mp4 \
+        -o "${SAVE_DIR}/%(title)s [decupat].%(ext)s" "${url}" || true
+    ryoku_pkg_pause
+}
+
+action_download_subs() {
+    local url
+    url="$(prompt_url)" || { echo "❌ Link invalid."; ryoku_pkg_pause; return 0; }
+    yt_common_args
+    clear
+    echo "💬 Descarc Video 1080p MP4 + Subtitrări automate (Română & Engleză)..."
+    yt-dlp "${YT_ARGS[@]}" --no-playlist -f "bestvideo[height<=1080]+bestaudio/best[height<=1080]" \
+        --merge-output-format mp4 --write-subs --write-auto-subs --sub-langs "ro,en" --embed-subs \
+        -o "${SAVE_DIR}/%(title)s [Sub RO-EN].%(ext)s" "${url}" || true
+    ryoku_pkg_pause
+}
+
+action_play_latest() {
+    local latest
+    latest="$(ls -1t "${SAVE_DIR}"/*.{mp4,mkv,webm,mp3,flac,m4a,wav} 2>/dev/null | head -n1 || true)"
+    if [[ -z "${latest}" ]]; then
+        echo "ℹ️  Încă nu există fișiere descărcate în ${SAVE_DIR}."
+        ryoku_pkg_pause
+        return 0
+    fi
+    nohup setsid -f mpv "${latest}" >/dev/null 2>&1 </dev/null &
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🎬 Descărcare Video MP4 (4K 2160p / 2K 1440p / 1080p 60FPS / 720p)" \
+            "🎵 Descărcare Audio / Muzică (MP3 320k, FLAC, M4A, WAV + Copertă)" \
+            "📑 Descărcare Playlist Întreg sau Canal" \
+            "✂️  Decupare Porțiune Video din Link (minut X → minut Y)" \
+            "💬 Descărcare Video + Subtitrări Automate (RO / EN)" \
+            "▶️  Redă ultimul fișier descărcat în mpv" \
+            "📂 Deschide folderul Descărcări (${SAVE_DIR##*/})" \
+            "📦 Verifică / Instalează Pachete (yt-dlp, ffmpeg, aria2)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📥 Ryoku Media • Descărcare Video & Audio din URL " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: pornește │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Video MP4"*) action_download_video ;;
+        *"Audio / Muzică"*) action_download_audio ;;
+        *"Playlist Întreg"*) action_download_playlist ;;
+        *"Decupare Porțiune"*) action_download_cut ;;
+        *"Subtitrări Automate"*) action_download_subs ;;
+        *"Redă ultimul"*) action_play_latest ;;
+        *"Deschide folderul"*) nohup setsid -f xdg-open "${SAVE_DIR}" >/dev/null 2>&1 </dev/null & ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

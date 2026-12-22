@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "store": "item",
+  "pages": [
+    {
+      "id": "bar",
+      "title": "Bară & Capsulă",
+      "icon": "dock_to_bottom",
+      "sections": [
+        {"id": "buttons", "title": "Elemente Bară"}
+      ],
+      "rows": [
+        {
+          "id": "launcherButton",
+          "section": "buttons",
+          "label": "Buton Programe",
+          "control": "toggle",
+          "key": "launcherButton",
+          "default": true
+        },
+        {
+          "id": "showMediaCapsule",
+          "section": "buttons",
+          "label": "Capsulă Media Noctalia",
+          "control": "toggle",
+          "key": "showMediaCapsule",
+          "default": true
+        },
+        {
+          "id": "showTelemetry",
+          "section": "buttons",
+          "label": "Telemetrie CPU / GPU",
+          "control": "toggle",
+          "key": "showTelemetry",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

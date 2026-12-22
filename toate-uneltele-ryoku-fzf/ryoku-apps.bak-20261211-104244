@@ -1,0 +1,334 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+preview_cmd='
+case {} in
+    *"Instalare Pachete Oficiale"*)
+        echo "📦 Instalare Pachete Oficiale (pacman)"
+        echo "────────────────────────────────────────"
+        echo "• Listează toate pachetele din depozitele oficiale"
+        echo "• Indică pachetele deja instalate cu [instalat]"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER pentru instalare cu: sudo pacman -S --needed"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + I"
+        ;;
+    *"Instalare Programe AUR"*)
+        echo "󰣇 Instalare Programe AUR (paru / yay)"
+        echo "────────────────────────────────────────"
+        echo "• Găsește în întregul catalog AUR"
+        echo "• Afișează detalii PKGBUILD în previzualizare"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER pentru compilare și instalare"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + A"
+        ;;
+    *"Eliminare Pachete"*)
+        echo "🗑️  Eliminare Pachete / Programe (pacman -Rns)"
+        echo "────────────────────────────────────────"
+        echo "• Listează toate pachetele instalate pe sistem"
+        echo "• Afișează detaliile și dependențele inverse (pactree)"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER pentru dezinstalare curată (-Rns)"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + X"
+        ;;
+    *"Lansator Comenzi"*)
+        echo "⚡ Lansator Comenzi ($PATH)"
+        echo "────────────────────────────────────────"
+        echo "• Scanează toate executabilele din \$PATH (istoric recent primul)"
+        echo "• Previzualizare cu cale, pachet pacman și primele linii"
+        echo "• ENTER: rulează detașat în fundal (Hyprland)"
+        echo "• ALT + ENTER: rulează într-un terminal Kitty"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + R"
+        ;;
+    *"Flathub"*)
+        echo " Ryoku • Manager Flathub"
+        echo "────────────────────────────────────────"
+        echo "• Instalare & Eliminare programe Flathub (TAB selecție multiplă)"
+        echo "• Previzualizare versiune, dimensiune, descriere și permisiuni"
+        echo "• Curățare automată runtime-uri nefolosite la dezinstalare"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + B"
+        ;;
+    *"AMD Radeon"*)
+        echo "󰢮 Ryoku AMD • Adrenalin Control Center"
+        echo "────────────────────────────────────────"
+        echo "• Profiluri Performance / Balanced / Eco pentru Radeon Pro 580X"
+        echo "• Control Ventilatoare, CAS 75%, Anti-Lag, VRR, 10bpc, Vivid Gaming"
+        echo "• Monitorizare live GPU, temperatură, Watti și Steam Launch Options"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + C"
+        ;;
+    *"Programe Web"*)
+        echo "🌐 Programe Web (WebApps)"
+        echo "────────────────────────────────────────"
+        echo "• Creează sau elimină aplicații web (.desktop)"
+        echo "• Deschidere curată în fereastră dedicată (--app)"
+        echo "• Pornește direct fără întrebare de keybind"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + W"
+        ;;
+    *"Convertor Media"*)
+        echo "🎬 Convertor Media Universal (Imagini & Video)"
+        echo "────────────────────────────────────────"
+        echo "• Convertește imagini (WebP, AVIF, PNG, JPG, ICO, TIFF, BMP)"
+        echo "• Convertește video/audio (WhatsApp MP4, WebM, MKV, MOV, GIF, MP3, WAV)"
+        echo "• Preset rapid Web / Date mobile (calitate 80%)"
+        echo "• Salvează rezultatele în subdirectoarele converted/"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + E"
+        ;;
+    *"Grup Ferestre"*)
+        echo "🪟 Grup Ferestre (Tab-uri Hyprland / Omarchy)"
+        echo "────────────────────────────────────────"
+        echo "• Listează toate ferestrele deschise"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER unește ferestrele alese într-un singur grup cu tab-uri"
+        echo ""
+        echo "Scurtături: SUPER + G │ SUPER + ALT + G │ SUPER + ALT + TAB │ SUPER + ALT + T"
+        ;;
+    *"Volum & Vizualizator"*)
+        echo "🔊 Ryoku Volum • Centru Audio Pro & Vizualizator Cava"
+        echo "────────────────────────────────────────"
+        echo "• Vizualizator live cava personalizabil (bare, waves, oglindă, culori)"
+        echo "• Volum Master & Boost >100%, mixer separat pe aplicație"
+        echo "• Microfon + Noise Suppression WebRTC, dispozitive & test L/R"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + L"
+        ;;
+    *"Tastatură & Keybind-uri"*)
+        echo "⌨️  Ryoku Keyboard • Apple Magic Keyboard 2"
+        echo "────────────────────────────────────────"
+        echo "• Baterie live Bluetooth, layout RO/US/UK și hartă taste"
+        echo "• Creator interactiv de keybind-uri (custom-keybinds.conf)"
+        echo "• Gaming Repeat Rate/Delay & Blocare tastă SUPER"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + K"
+        ;;
+    *"Mouse & Trackpad"*)
+        echo "🖱️  Ryoku Maus • Control Pointer & Mod Gaming"
+        echo "────────────────────────────────────────"
+        echo "• Baterie live mouse/trackpad Bluetooth (upower)"
+        echo "• Sensibilitate (-1..+1), Accelerare Flat Raw vs Adaptive"
+        echo "• Scroll, Tap-to-Click și Gesturi 3 degete"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + ALT + M"
+        ;;
+    *"Telefon pe Ecran"*)
+        echo "📱 Ryoku Telefon Ecran • S24 Ultra & Tab S10 Ultra"
+        echo "────────────────────────────────────────"
+        echo "• Oglindire Ecran la Rezoluție Mare (1440x3120)"
+        echo "• Sunetul din telefon/jocuri/YouTube redat pe iMac"
+        echo "• Înregistrare MP4 cu sunet & Transfer rapid"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + ALT + C"
+        ;;
+    *"Stație Meteo"*)
+        echo "🌦️  Ryoku Vreme • Stație Meteo Completă"
+        echo "────────────────────────────────────────"
+        echo "• Localități favorite (Valea Budului implicit, Mărgineni, Grays)"
+        echo "• Prognoză 48h, 15 zile, ICA/AQI, Polen, UV, Vânt, Presiune, Lună"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + ALT + W"
+        ;;
+    *"Înregistrare Audio"*)
+        echo "🎙️  Ryoku Studio Înregistrare Audio"
+        echo "────────────────────────────────────────"
+        echo "• Microfon, Sunet Sistem sau Mixt simultan"
+        echo "• WAV 24-bit, FLAC, MP3 320k, OGG, M4A + filtre studio live"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + ALT + I"
+        ;;
+    *"Telecomandă"*)
+        echo "📺  Ryoku Telecomandă Smart TV (Wi-Fi)"
+        echo "────────────────────────────────────────"
+        echo "• Scanare Wi-Fi, Sony Bravia, Samsung, LG, Android TV, Philips"
+        echo "• Wake-on-LAN, Volum, HDMI 1-4, YouTube/Netflix & Tastatură PC->TV"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + ALT + T"
+        ;;
+    *"Tastatură Virtuală"*)
+        echo "⌨️  Ryoku • Tastatură Virtuală pe Ecran (Wayland OSK)"
+        echo "────────────────────────────────────────"
+        echo "• Toggle On-Screen Keyboard (wvkbd / squeekboard)"
+        echo "• Layout RO (ăâîșț), US, Complet F1-F12, NumPad, Emoji/Simboluri"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + K"
+        ;;
+    *"Traducător Universal"*)
+        echo "🌐  Ryoku Traducere • Interpret Vocal Samsung Style"
+        echo "────────────────────────────────────────"
+        echo "• Traducere 100+ limbi, TTS audio, Voice-to-Voice & Dictator Vocal"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + Y"
+        ;;
+    *"Documente Word"*)
+        echo "📘  Ryoku World • Studio Documente Word & Office"
+        echo "────────────────────────────────────────"
+        echo "• Documente .docx/.odt/.pdf (CV, Contract, Factură) & conversie rapidă"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + O"
+        ;;
+    *"Foi de Calcul"*)
+        echo "📗  Ryoku Exel • Studio Foi de Calcul & Tabele"
+        echo "────────────────────────────────────────"
+        echo "• Tabele .xlsx/.ods/.csv (Buget, Vânzări, Deviz) + sume/medii automate"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + U"
+        ;;
+    *"Editare Video"*)
+        echo "🎬  Ryoku Video • Studio Editare & Efecte (Clipchamp Style)"
+        echo "────────────────────────────────────────"
+        echo "• Kdenlive (1080p60/4K/9:16), Trim, Slow-Mo, Stabilizare, Filtre & AI Sub"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + ALT + V"
+        ;;
+    *"Test Viteză"*)
+        echo "🚀 Ryoku Viteză • Internet & SSD/NVMe Pro"
+        echo "────────────────────────────────────────"
+        echo "• Test Viteză Internet Pro (Download, Upload, Ping, Jitter RO/EU)"
+        echo "• Test SSD / NVMe Read/Write MB/s + 4K IOPS + Sănătate SMART"
+        echo "• Test Ping & Stabilitate Gaming (Modern Warships / WoWS EU)"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + J"
+        ;;
+    *"Descărcare Video"*)
+        echo "📥 Ryoku Media • Descărcare Video & Audio din URL"
+        echo "────────────────────────────────────────"
+        echo "• Auto-detectare URL din clipboard (YouTube, X, Twitch, SoundCloud)"
+        echo "• Video MP4 4K / 2K / 1080p60 / 720p & Audio MP3 320k / FLAC / M4A / WAV"
+        echo "• Playlist-uri, Decupare minut X→Y & Subtitrări automate RO/EN"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + H"
+        ;;
+    *"Manager Plugin-uri"*)
+        echo "🧩 Ryoku Plugin • Manager Plugin-uri Bara Python"
+        echo "────────────────────────────────────────"
+        echo "• Instalează și convertește automat plugin-uri GitHub Omarchy"
+        echo "• Activează / Dezactivează / Elimină plugin-uri din bara Python"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + Q"
+        ;;
+esac
+'
+
+choice=$(
+    printf '%s\n' \
+        "📦 Instalare Pachete Oficiale (pacman)" \
+        "󰣇 Instalare Programe AUR (paru)" \
+        "🗑️  Eliminare Pachete / Programe (-Rns)" \
+        "⚡ Lansator Comenzi (Run)" \
+        " Flathub (Instalare & Eliminare)" \
+        "󰢮 AMD Radeon Pro 580X Control (Adrenalin)" \
+        "🌐 Programe Web (WebApps)" \
+        "🎬 Convertor Media (Imagini, Video & Audio)" \
+        "🔊 Volum & Vizualizator Ritm (cava)" \
+        "⌨️  Tastatură & Keybind-uri (Magic Keyboard 2)" \
+        "🖱️  Mouse & Trackpad (Baterie & Mod Gaming)" \
+        "📱 Telefon pe Ecran & Sunet iMac (ryoku-telefonecran)" \
+        "🌦️  Stație Meteo Completă (Vreme 15 zile & Polen)" \
+        "🎙️  Studio Înregistrare Audio (Mic / Sistem / Mixt)" \
+        "📺  Telecomandă Smart TV Wi-Fi (Sony Bravia & All TV)" \
+        "⌨️  Tastatură Virtuală pe Ecran (Wayland OSK)" \
+        "🌐  Traducător Universal & Interpret Vocal" \
+        "📘  Documente Word & Office (ryoku-world)" \
+        "📗  Foi de Calcul & Excel (ryoku-exel)" \
+        "🎬  Studio Editare Video & Efecte (ryoku-video)" \
+        "🚀  Test Viteză Internet & SSD/NVMe (ryoku-viteza)" \
+        "📥  Descărcare Video & Audio din Link (ryoku-media)" \
+        "🧩  Manager Plugin-uri Bara Python (ryoku-plugin)" \
+        "🪟 Grup Ferestre (Tab-uri Hyprland)" | fzf \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 󰣇 Ryoku • Meniu Central Pachete " \
+        --border-label-pos=3 \
+        --prompt="Alege acțiunea ❯ " \
+        --pointer="▶" \
+        --header="ENTER: deschide │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --preview="${preview_cmd}" \
+        --preview-window="right:55%:wrap:border-rounded"
+) || exit 0
+
+case "${choice}" in
+    *"Instalare Pachete Oficiale"*)
+        exec "${SCRIPT_DIR}/ryoku-pkg-install"
+        ;;
+    *"Instalare Programe AUR"*)
+        exec "${SCRIPT_DIR}/ryoku-aur-install"
+        ;;
+    *"Eliminare Pachete"*)
+        exec "${SCRIPT_DIR}/ryoku-pkg-remove"
+        ;;
+    *"Lansator Comenzi"*)
+        exec "${SCRIPT_DIR}/ryoku-run"
+        ;;
+    *"Flathub"*)
+        exec "${SCRIPT_DIR}/ryoku-flathub"
+        ;;
+    *"AMD Radeon"*)
+        exec "${SCRIPT_DIR}/ryoku-amd"
+        ;;
+    *"Programe Web"*)
+        exec "${SCRIPT_DIR}/ryoku-webprog"
+        ;;
+    *"Convertor Media"*)
+        exec "${SCRIPT_DIR}/ryoku-media-convert"
+        ;;
+    *"Grup Ferestre"*)
+        exec "${SCRIPT_DIR}/ryoku-group"
+        ;;
+    *"Volum & Vizualizator"*)
+        exec "${SCRIPT_DIR}/ryoku-volum"
+        ;;
+    *"Tastatură & Keybind-uri"*)
+        exec "${SCRIPT_DIR}/ryoku-keyboard"
+        ;;
+    *"Mouse & Trackpad"*)
+        exec "${SCRIPT_DIR}/ryoku-maus"
+        ;;
+    *"Telefon pe Ecran"*)
+        exec "${SCRIPT_DIR}/ryoku-telefonecran"
+        ;;
+    *"Stație Meteo"*)
+        exec "${SCRIPT_DIR}/ryoku-vreme"
+        ;;
+    *"Înregistrare Audio"*)
+        exec "${SCRIPT_DIR}/ryoku-inregistrare-audio"
+        ;;
+    *"Telecomandă"*)
+        exec "${SCRIPT_DIR}/ryoku-telecomanda"
+        ;;
+    *"Tastatură Virtuală"*)
+        exec "${SCRIPT_DIR}/ryoku-keyboard-ecran"
+        ;;
+    *"Traducător Universal"*)
+        exec "${SCRIPT_DIR}/ryoku-traducere"
+        ;;
+    *"Documente Word"*)
+        exec "${SCRIPT_DIR}/ryoku-world"
+        ;;
+    *"Foi de Calcul"*)
+        exec "${SCRIPT_DIR}/ryoku-exel"
+        ;;
+    *"Editare Video"*)
+        exec "${SCRIPT_DIR}/ryoku-video"
+        ;;
+    *"Test Viteză"*)
+        exec "${SCRIPT_DIR}/ryoku-viteza"
+        ;;
+    *"Descărcare Video"*)
+        exec "${SCRIPT_DIR}/ryoku-media"
+        ;;
+    *"Manager Plugin-uri"*)
+        exec "${SCRIPT_DIR}/ryoku-plugin"
+        ;;
+esac

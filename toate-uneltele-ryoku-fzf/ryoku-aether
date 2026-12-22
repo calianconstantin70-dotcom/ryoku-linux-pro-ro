@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+THEMES_DIR="${HOME}/.config/omarchy/themes"
+mkdir -p "${THEMES_DIR}"
+
+apply_from_image() {
+    local img="$1"
+    [[ -f "$img" ]] || { echo "❌ Fișierul nu există: $img"; return 1; }
+    local base slug out_dir
+    base="$(basename "$img")"
+    base="${base%.*}"
+    slug="$(printf '%s' "$base" | tr '[:upper:]_ ' '[:lower:]--' | sed -E 's/[^a-z0-9-]+/-/g; s/-+/-/g; s/^-|-$//g')"
+    [[ -n "$slug" ]] || slug="aether-tema"
+    slug="aether-${slug}"
+    out_dir="${THEMES_DIR}/${slug}"
+
+    echo "🎨 Extrag culorile și generez tema '${slug}' cu Aether..."
+    if /usr/bin/aether --generate --output "$out_dir" "$img"; then
+        echo "✅ Temă salvată în ${out_dir}"
+        if command -v omarchy-theme-set >/dev/null 2>&1; then
+            omarchy-theme-set "$slug" || true
+        fi
+        if command -v ryogami >/dev/null 2>&1; then
+            ryogami wallpaper set "$img" >/dev/null 2>&1 || true
+        fi
+        notify-send -a "Aether" "Temă Aether aplicată" "Tema '${slug}' a fost generată din $(basename "$img") și activată!" 2>/dev/null || true
+    else
+        echo "❌ Eroare la generarea temei cu Aether."
+        return 1
+    fi
+}
+
+# Dacă a fost lansat cu o poză (ex. click dreapta -> Creează Temă cu Aether)
+if (( $# > 0 )) && [[ -f "$1" ]]; then
+    ryoku_ensure_single_tty "Aether • Creează Temă din Poză" "${BASH_SOURCE[0]}" "$@"
+    apply_from_image "$1"
+    echo ""
+    read -r -p "Apasă ENTER pentru a închide..." _
+    exit 0
+fi
+
+ryoku_ensure_single_tty "Aether • Studio Teme din Wallpaper" "${BASH_SOURCE[0]}" "$@"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+while true; do
+    choice=$(printf '%s\n' \
+        "🎨 Deschide Aether GUI (Editor complet de Teme & Wallpapers)" \
+        "🖼️  Creează & Aplică Temă din Poză (Alege wallpaper din PC)" \
+        "📁 Aplică o Temă Salvata Aether / Omarchy" \
+        "🔄 Restabilește Tema Implicită Ryoku" \
+        "📂 Deschide Folderul de Teme (~/.config/omarchy/themes)" \
+        "🚪 Ieșire" | fzf \
+        --ansi --no-sort --reverse \
+        --prompt="Aether Teme ❯ " \
+        --header="Generator de teme Aether (Omarchy + Hyprland + Bară + Terminal + Neovim)" \
+        --color="${FZF_COLORS}") || exit 0
+
+    case "$choice" in
+        "🎨 Deschide"*)
+            setsid env LANGUAGE=ro LC_ALL=ro_RO.UTF-8 /usr/bin/aether >/dev/null 2>&1 &
+            exit 0
+            ;;
+        "🖼️  Creează"*)
+            img=$(find "${HOME}/Poze" "${HOME}/Pictures" "${HOME}/Descărcări" /usr/share/backgrounds \
+                -maxdepth 4 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | \
+                fzf --reverse --prompt="Alege Poza ❯ " --color="${FZF_COLORS}") || continue
+            clear
+            apply_from_image "$img" || true
+            read -r -p "Apasă ENTER pentru a continua..." _
+            ;;
+        "📁 Aplică"*)
+            theme=$(find "${THEMES_DIR}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort | \
+                fzf --reverse --prompt="Alege Tema ❯ " --color="${FZF_COLORS}") || continue
+            clear
+            omarchy-theme-set "$theme" || true
+            read -r -p "Apasă ENTER pentru a continua..." _
+            ;;
+        "🔄 Restabilește"*)
+            clear
+            omarchy-theme-set ryoku || true
+            read -r -p "Apasă ENTER pentru a continua..." _
+            ;;
+        "📂 Deschide"*)
+            setsid xdg-open "${THEMES_DIR}" >/dev/null 2>&1 &
+            ;;
+        *)
+            exit 0
+            ;;
+    esac
+done

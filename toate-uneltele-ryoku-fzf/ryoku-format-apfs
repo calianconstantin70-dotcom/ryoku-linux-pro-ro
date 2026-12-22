@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+  echo "Utilizare: ryoku-format-apfs <dispozitiv_sau_partitie> [eticheta]"
+  echo "Exemplu:   ryoku-format-apfs /dev/nvme1n1p1 \"MacData\""
+  lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL
+  exit 0
+fi
+
+DEV="$1"
+LABEL="${2:-RyokuAPFS}"
+
+if ! command -v mkfs.apfs >/dev/null 2>&1; then
+  echo "❌ mkfs.apfs nu este instalat încă. Rulează:"
+  echo "   sudo pacman -S --needed apfsprogs"
+  exit 1
+fi
+
+echo "⚠️  ATENȚIE: Toate datele de pe ${DEV} vor fi șterse permanent!"
+read -r -p "Scrie DA pentru a formata ${DEV} ca APFS (etichetă '${LABEL}'): " confirm
+[[ "${confirm}" == "DA" ]] || { echo "Anulat."; exit 1; }
+
+sudo mkfs.apfs -L "${LABEL}" "${DEV}"
+echo "✔ ${DEV} a fost formatat ca APFS (${LABEL})."

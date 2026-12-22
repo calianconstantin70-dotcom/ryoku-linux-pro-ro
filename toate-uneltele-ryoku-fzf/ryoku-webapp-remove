@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$APP_DIR"
+
+mapfile -t webapps < <(
+    for f in "$APP_DIR"/*.desktop; do
+        [[ -f "$f" ]] || continue
+        if grep -qE "omarchy-launch-webapp|--app=" "$f" 2>/dev/null; then
+            name="$(grep -m1 '^Name=' "$f" | cut -d= -f2-)"
+            printf '%s\t%s\n' "${name:-$(basename "$f" .desktop)}" "$f"
+        fi
+    done | sort
+)
+
+if (( ${#webapps[@]} == 0 )); then
+    echo "ℹ️ Nu există programe Web (Web Apps) instalate de eliminat."
+    read -r -n 1 -s -p "Apasă orice tastă pentru închidere..." || true
+    exit 0
+fi
+
+selection=$(
+    printf '%s\n' "${webapps[@]}" | fzf \
+        --ansi \
+        --multi \
+        --with-nth=1 \
+        --delimiter=$'\t' \
+        --color="$FZF_COLORS" \
+        --border=rounded \
+        --margin=1,2 \
+        --padding=1 \
+        --prompt="🌐 Elimină Program Web ❯ " \
+        --header="ENTER / TAB: selectează programele Web de șters │ ESC: renunță" \
+        --preview='cat {2}' \
+        --preview-window=right:55%:wrap
+) || exit 0
+
+[[ -n "$selection" ]] || exit 0
+
+while IFS=$'\t' read -r name filepath; do
+    [[ -f "$filepath" ]] || continue
+    rm -f "$filepath"
+    echo "🗑️  Eliminat program Web: $name"
+done <<<"$selection"
+
+update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
+echo "✅ Gata!"
+sleep 1

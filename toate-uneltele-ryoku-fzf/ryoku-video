@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Studio Editare Video & Efecte" "${BASH_SOURCE[0]}" "$@"
+
+VIDS_DIR="${HOME}/Videos"
+PROJ_DIR="${VIDS_DIR}/Proiecte"
+OUT_DIR="${VIDS_DIR}/Editate"
+mkdir -p "${VIDS_DIR}" "${PROJ_DIR}" "${OUT_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+check_and_install_deps() {
+    clear
+    local needed=(omaedit ffmpeg fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        command -v "${p}" >/dev/null 2>&1 || pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        if command -v yay >/dev/null 2>&1; then
+            yay -S --needed --noconfirm "${missing[@]}" || sudo pacman -S --needed "${missing[@]}" || true
+        elif command -v paru >/dev/null 2>&1; then
+            paru -S --needed --noconfirm "${missing[@]}" || sudo pacman -S --needed "${missing[@]}" || true
+        else
+            sudo pacman -S --needed "${missing[@]}" || true
+        fi
+    fi
+    if ! command -v whisper >/dev/null 2>&1; then
+        echo "📦 Opțional pentru subtitrări AI: sudo pacman -S --needed python-openai-whisper"
+    fi
+    ryoku_pkg_pause
+}
+
+collect_videos() {
+    find "${VIDS_DIR}" "${HOME}/Video-Stocare" "${HOME}/Video" "${HOME}/Downloads" -maxdepth 3 \
+        -type f \( -iname '*.mp4' -o -iname '*.mkv' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.avi' \) \
+        -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2- | head -n 40
+}
+
+render_preview() {
+    echo "🎬 RYOKU VIDEO • STUDIO EDITARE & EFECTE (OMAEDIT)"
+    echo "────────────────────────────────────────────────────────"
+    command -v omaedit >/dev/null 2>&1 && echo "   ✅ omaedit : instalat" || echo "   ⚠️  omaedit : lipsește (apasă Instalează Pachete)"
+    command -v ffmpeg >/dev/null 2>&1   && echo "   ✅ FFmpeg (AMD VA-API)    : instalat" || echo "   ❌ ffmpeg lipsește"
+    command -v whisper >/dev/null 2>&1  && echo "   ✅ Whisper Subtitrări AI  : instalat" || echo "   ⚠️  openai-whisper : opțional pt subtitrări AI"
+    [[ -e /dev/dri/renderD128 ]] && echo "   🚀 Accelerare GPU AMD     : /dev/dri/renderD128 activ"
+    echo ""
+    echo "🎞️ Clipuri recente (rezoluție & FPS):"
+    local cnt=0 f info sz
+    while IFS= read -r f; do
+        [[ -z "${f}" ]] && continue
+        sz="$(du -h "${f}" 2>/dev/null | awk '{print $1}')"
+        info="$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0:s=x "${f}" 2>/dev/null | head -n1 || echo "?")"
+        echo "   • $(basename "${f}") │ ${info} │ ${sz}"
+        ((cnt++)) || true
+        [[ ${cnt} -ge 8 ]] && break
+    done < <(collect_videos)
+    if [[ ${cnt} -eq 0 ]]; then echo "   (Niciun clip video găsit încă)"; fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+menu_omaedit() {
+    if ! command -v omaedit >/dev/null 2>&1; then
+        clear
+        echo "⚠️  omaedit nu este instalat. Îl instalez..."
+        if command -v yay >/dev/null 2>&1; then
+            yay -S --needed --noconfirm omaedit || { ryoku_pkg_pause; return 0; }
+        elif command -v paru >/dev/null 2>&1; then
+            paru -S --needed --noconfirm omaedit || { ryoku_pkg_pause; return 0; }
+        else
+            sudo pacman -S --needed omaedit || { ryoku_pkg_pause; return 0; }
+        fi
+    fi
+    local prof
+    prof=$(
+        printf '%s\n' \
+            "🖥️  Proiect Nou YouTube / Desktop — 1080p @ 60 FPS (16:9)" \
+            "🎥 Proiect Nou Ultra HD — 4K (3840x2160) @ 60 FPS (16:9)" \
+            "📱 Proiect Nou TikTok / YouTube Shorts / Reels — Vertical 1080x1920 @ 60 FPS (9:16)" \
+            "🚀 Deschide OmaEdit Direct (Alegi manual în studio)" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 🎬 OmaEdit • Alege Profilul Proiectului " --color="${FZF_COLORS}"
+    ) || return 0
+
+    local w=1920 h=1080 tag="1080p60"
+    case "${prof}" in
+        *"4K"*) w=3840; h=2160; tag="4K60" ;;
+        *"Vertical"*) w=1080; h=1920; tag="Shorts9x16" ;;
+        *"Direct"*) nohup setsid -f omaedit >/dev/null 2>&1 </dev/null & return 0 ;;
+        *"Înapoi"*) return 0 ;;
+    esac
+
+    local proj="${PROJ_DIR}/Proiect_${tag}_$(date +%Y%m%d_%H%M%S).omaedit"
+    /usr/bin/omaedit new "${proj}" --timeline "{\"width\":${w},\"height\":${h},\"fpsNum\":60,\"fpsDen\":1}" >/dev/null 2>&1 || true
+    if [[ -f "${proj}" ]]; then
+        nohup setsid -f omaedit "${proj}" >/dev/null 2>&1 </dev/null &
+    else
+        nohup setsid -f omaedit >/dev/null 2>&1 </dev/null &
+    fi
+}
+
+pick_video_clip() {
+    collect_videos | fzf \
+        --layout=reverse --border=rounded --border-label=" 🎞️ Alege Clipul Video " --color="${FZF_COLORS}" \
+        --preview='ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of default=noprint_wrappers=1 {1} 2>/dev/null' \
+        --preview-window="right:55%:wrap:border-rounded"
+}
+
+encode_fast_mp4() {
+    local src="$1" vf="$2" af="$3" out="$4" extra="${5:-}"
+    local vargs=() aargs=()
+    [[ -n "${vf}" ]] && vargs=(-vf "${vf}")
+    if [[ -n "${af}" ]]; then
+        aargs=(-af "${af}" -c:a aac -b:a 192k)
+    else
+        aargs=(-c:a aac -b:a 192k)
+    fi
+    # Încearcă mai întâi accelerare AMD VA-API dacă e disponibilă, altfel libx264 CPU curat
+    if [[ -e /dev/dri/renderD128 && -z "${vf}" && -z "${extra}" ]]; then
+        ffmpeg -y -hide_banner -loglevel warning -stats -vaapi_device /dev/dri/renderD128 -i "${src}" -vf "format=nv12,hwupload" -c:v h264_vaapi -qp 20 "${aargs[@]}" -movflags +faststart "${out}" && return 0
+    fi
+    # shellcheck disable=SC2086
+    ffmpeg -y -hide_banner -loglevel warning -stats -i "${src}" "${vargs[@]}" -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p "${aargs[@]}" ${extra} -movflags +faststart "${out}"
+}
+
+menu_quick_effects() {
+    local src
+    src="$(pick_video_clip || true)"
+    [[ -f "${src}" ]] || return 0
+
+    local fx
+    fx=$(
+        printf '%s\n' \
+            "✂️  Tăiere / Decupare Clip (Trim Start -> Durată/End)" \
+            "🐌 Slow Motion 0.5x (Efect cinematic încetinit)" \
+            "⚡ Fast Speed 2x (Accelerează clipul 2x)" \
+            "🎥 Stabilizare Imagine (Anti-tremurat vidstab)" \
+            "🎨 Filtru Alb-Negru Cinema" \
+            "🌅 Filtru Vintage / Cald Retro" \
+            "🌈 Filtru Vivid Color Boost (Culori intense)" \
+            "🌗 Fade In & Fade Out (Apariție/Dispariție lină 1s)" \
+            "💬 Subtitrări Automate AI (Whisper -> .srt lipit pe video)" \
+            "📤 Export & Comprimare: YouTube 1080p 60fps" \
+            "📱 Export & Comprimare: TikTok / Shorts Vertical 9:16" \
+            "🌐 Export & Comprimare: Web / WhatsApp Rapid" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" ✨ Efect Rapid: $(basename "${src}") " --color="${FZF_COLORS}"
+    ) || return 0
+
+    local stem ts out=""
+    stem="$(basename "${src%.*}")"
+    ts="$(date +%Y%m%d_%H%M%S)"
+    clear
+
+    case "${fx}" in
+        *"Tăiere"*)
+            read -r -p "Început (ex. 00:00:05): " ss || true
+            read -r -p "Sfârșit (ex. 00:00:35): " to || true
+            out="${OUT_DIR}/${stem}_trim_${ts}.mp4"
+            ffmpeg -y -hide_banner -loglevel warning -stats -ss "${ss:-00:00:00}" -to "${to:-00:00:30}" -i "${src}" -c copy -movflags +faststart "${out}"
+            ;;
+        *"Slow Motion"*)
+            out="${OUT_DIR}/${stem}_slow05_${ts}.mp4"
+            encode_fast_mp4 "${src}" "setpts=2.0*PTS" "atempo=0.5" "${out}"
+            ;;
+        *"Fast Speed"*)
+            out="${OUT_DIR}/${stem}_fast2x_${ts}.mp4"
+            encode_fast_mp4 "${src}" "setpts=0.5*PTS" "atempo=2.0" "${out}"
+            ;;
+        *"Stabilizare"*)
+            out="${OUT_DIR}/${stem}_stabilizat_${ts}.mp4"
+            local trf="/tmp/ryoku-vidstab-${UID}.trf"
+            echo "🔍 Pasul 1/2: Analizez mișcarea camerei..."
+            ffmpeg -y -hide_banner -loglevel warning -stats -i "${src}" -vf "vidstabdetect=shakiness=7:accuracy=15:result=${trf}" -f null -
+            echo "🎥 Pasul 2/2: Aplic stabilizarea..."
+            encode_fast_mp4 "${src}" "vidstabtransform=input=${trf}:smoothing=15,unsharp=5:5:0.8:3:3:0.4" "" "${out}"
+            rm -f "${trf}"
+            ;;
+        *"Alb-Negru"*)
+            out="${OUT_DIR}/${stem}_bw_${ts}.mp4"
+            encode_fast_mp4 "${src}" "hue=s=0,eq=contrast=1.12" "" "${out}"
+            ;;
+        *"Vintage"*)
+            out="${OUT_DIR}/${stem}_vintage_${ts}.mp4"
+            encode_fast_mp4 "${src}" "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,eq=contrast=1.05:saturation=0.85" "" "${out}"
+            ;;
+        *"Vivid"*)
+            out="${OUT_DIR}/${stem}_vivid_${ts}.mp4"
+            encode_fast_mp4 "${src}" "eq=contrast=1.12:saturation=1.35:brightness=0.02" "" "${out}"
+            ;;
+        *"Fade In"*)
+            out="${OUT_DIR}/${stem}_fade_${ts}.mp4"
+            local dur st_out
+            dur="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "${src}" | awk '{printf "%.2f", $1}')"
+            st_out="$(awk "BEGIN{v=${dur}-1.0; if(v<0)v=0; printf \"%.2f\", v}")"
+            encode_fast_mp4 "${src}" "fade=t=in:st=0:d=1,fade=t=out:st=${st_out}:d=1" "afade=t=in:st=0:d=1,afade=t=out:st=${st_out}:d=1" "${out}"
+            ;;
+        *"Subtitrări Automate"*)
+            if ! command -v whisper >/dev/null 2>&1; then
+                echo "⚠️  Instalez python-openai-whisper..."
+                sudo pacman -S --needed python-openai-whisper || { ryoku_pkg_pause; return 0; }
+            fi
+            local sdir="/tmp/ryoku-sub-${UID}"
+            mkdir -p "${sdir}"
+            echo "🧠 Generez subtitrările AI cu Whisper..."
+            whisper "${src}" --model base --output_format srt --output_dir "${sdir}"
+            local srt
+            srt="$(ls -1 "${sdir}"/*.srt | head -n1)"
+            out="${OUT_DIR}/${stem}_subtitrat_${ts}.mp4"
+            encode_fast_mp4 "${src}" "subtitles='${srt}'" "" "${out}"
+            cp -f "${srt}" "${OUT_DIR}/${stem}_subtitrat_${ts}.srt"
+            rm -rf "${sdir}"
+            ;;
+        *"YouTube 1080p"*)
+            out="${OUT_DIR}/${stem}_youtube1080p60_${ts}.mp4"
+            encode_fast_mp4 "${src}" "scale='min(1920,iw)':-2:flags=lanczos,fps=60" "" "${out}"
+            ;;
+        *"TikTok / Shorts"*)
+            out="${OUT_DIR}/${stem}_shorts9x16_${ts}.mp4"
+            encode_fast_mp4 "${src}" "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=60" "" "${out}"
+            ;;
+        *"Web / WhatsApp"*)
+            out="${OUT_DIR}/${stem}_web_${ts}.mp4"
+            encode_fast_mp4 "${src}" "scale='trunc(min(1280,iw)/2)*2':-2:flags=lanczos,fps=30" "" "${out}" "-b:a 128k"
+            ;;
+        *) return 0 ;;
+    esac
+
+    if [[ -n "${out}" && -s "${out}" ]]; then
+        echo ""
+        echo "✅ Video procesat cu succes: ${out}"
+    fi
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🎬 Deschide Studio Video OmaEdit (Proiecte YouTube 1080p / 4K / TikTok 9:16)" \
+            "✨ Efecte & Acțiuni Rapide FFmpeg (Trim, Slow-Mo, Stabilizare, Filtre, Subtitrări AI)" \
+            "📂 Deschide Folder Video Editate (~/Videos/Editate/)" \
+            "📦 Verifică / Instalează Pachete (omaedit, ffmpeg, whisper)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🎬 Ryoku Video • Studio Editare & Efecte (OmaEdit) " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: execută │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Studio Video OmaEdit"*) menu_omaedit ;;
+        *"Efecte & Acțiuni Rapide"*) menu_quick_effects ;;
+        *"Deschide Folder"*) nohup setsid -f /usr/local/bin/flea --gui "${OUT_DIR}" >/dev/null 2>&1 </dev/null & ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

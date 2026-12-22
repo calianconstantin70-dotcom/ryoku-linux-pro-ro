@@ -1,0 +1,46 @@
+#:schema https://raw.githubusercontent.com/Ryoku-dev/ryostore/main/schema/item.schema.json
+
+id = "noctalia-nomarchy"
+name = "Noctalia Nomarchy Pro"
+version = "1.0.0"
+summary = "Capsule Noctalia + funcționalitate Nomarchy complet adaptate stilurilor Ryoku (RO/EN)."
+description = "Subshell complet (bară tip capsulă, dock adaptiv, lansator cu calculator inline și centru de control) construit nativ pe tokenii Ryoku pentru Lithic, Material, Adwaita și Fluent în mod Light/Dark."
+license = "GPL-3.0-or-later"
+authors = ["Andrei Calian <calianconstantin70-dotcom>"]
+tags = ["subshell", "bar", "dock", "launcher", "ro", "nomarchy", "noctalia"]
+origin = "ryoku-original"
+repo = "https://github.com/calianconstantin70-dotcom/ryoku-subshell-noctalia-nomarchy"
+ryoku = "2.0"
+preview = "preview.webp"
+screenshots = [
+  "screenshots/01-bara-capsula-ro.webp",
+  "screenshots/02-dock-nomarchy.webp",
+  "screenshots/03-lansator-calculator.webp",
+  "screenshots/04-centru-control.webp",
+  "screenshots/05-stiluri-teme.webp"
+]
+
+[access]
+commands = "Folosește comenzi de sistem (playerctl, wl-copy), controlează spațiile de lucru Hyprland și detectează opțional uneltele instalate (ascunzând automat butoanele absente pe o instalare Ryoku curată); metricile se citesc nativ prin Ryoku StatsFeed."
+clipboard = "Copiază rezultatul calculului matematic din lansator la apăsarea Enter sau click."
+
+[requires]
+windowManager = "hyprland"
+
+[shell]
+entry = "qml/components/bar/noctalia-nomarchy/Main.qml"
+standaloneBar = true
+frameHost = "each"
+owns = []
+modules = []
+barScreenshots = ["screenshots/01-bara-capsula-ro.webp"]
+
+[[provides.settings]]
+id = "noctalia-nomarchy-settings"
+name = "Noctalia Nomarchy Pro"
+file = "data/settings/noctalia-nomarchy-settings.json"
+
+[[provides.preset]]
+id = "noctalia-nomarchy-default"
+name = "Noctalia Nomarchy Pro"
+file = "data/presets/noctalia-nomarchy-default.json"

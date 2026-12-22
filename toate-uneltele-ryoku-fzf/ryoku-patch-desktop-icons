@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Traduce în limba română pluginul io.github.linuts.desktop-icons și permite
+# trecerea click-ului dreapta de pe zona goală a desktop-ului către meniul Ryoku.
+
+patch_file() {
+  local f="$1"
+  [[ -f "$f" ]] || return 0
+  python3 - "$f" <<'PY'
+import sys, pathlib
+
+p = pathlib.Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+
+# 1. Traduceri meniu contextual și etichete
+repls = [
+    ('MenuSectionTitle { text: "Sort By" }', 'MenuSectionTitle { text: "Sortează după" }'),
+    ('MenuRadioRow { label: "Name";', 'MenuRadioRow { label: "Nume";'),
+    ('MenuRadioRow { label: "Type";', 'MenuRadioRow { label: "Tip";'),
+    ('MenuRadioRow { label: "Size";', 'MenuRadioRow { label: "Mărime";'),
+    ('MenuToggleRow { label: "Reverse order";', 'MenuToggleRow { label: "Ordine inversă";'),
+    ('MenuSectionTitle { text: "Appearance" }', 'MenuSectionTitle { text: "Aspect" }'),
+    ('MenuRadioRow { label: "Align left";', 'MenuRadioRow { label: "Aliniere stânga";'),
+    ('MenuRadioRow { label: "Align center";', 'MenuRadioRow { label: "Aliniere centru";'),
+    ('MenuRadioRow { label: "Align right";', 'MenuRadioRow { label: "Aliniere dreapta";'),
+    ('MenuRadioRow { label: "Small icons";', 'MenuRadioRow { label: "Iconițe mici";'),
+    ('MenuRadioRow { label: "Medium icons";', 'MenuRadioRow { label: "Iconițe medii";'),
+    ('MenuRadioRow { label: "Large icons";', 'MenuRadioRow { label: "Iconițe mari";'),
+    ('MenuToggleRow { label: "Show labels";', 'MenuToggleRow { label: "Arată etichete";'),
+    ('MenuToggleRow { label: "Hide while windows open";', 'MenuToggleRow { label: "Ascunde când sunt ferestre deschise";'),
+    ('MenuSectionTitle { text: "Show On Desktop" }', 'MenuSectionTitle { text: "Arată pe Desktop" }'),
+    ('MenuToggleRow { label: "Desktop files";', 'MenuToggleRow { label: "Fișiere Desktop";'),
+    ('MenuToggleRow { label: "Mounted drives";', 'MenuToggleRow { label: "Discuri montate";'),
+    ('MenuToggleRow { label: "Network mounts";', 'MenuToggleRow { label: "Partajări rețea";'),
+    ('MenuToggleRow { label: "Home folder";', 'MenuToggleRow { label: "Dosar Acasă";'),
+    ('MenuToggleRow { label: "Trash";', 'MenuToggleRow { label: "Coș de gunoi";'),
+    ('MenuActionRow { label: "Refresh";', 'MenuActionRow { label: "Reîmprospătează";'),
+]
+for old, new in repls:
+    txt = txt.replace(old, new)
+
+# 2. Restricționăm mask-ul ferestrei doar la zona iconițelor atunci când meniul
+#    propriu nu este deschis, astfel încât click dreapta pe desktopul gol să
+#    ajungă direct la meniul desktop Ryoku!
+marker = "// ryoku-mask-passthrough"
+if marker not in txt:
+    txt = txt.replace(
+        '      exclusionMode: ExclusionMode.Ignore\n',
+        '      exclusionMode: ExclusionMode.Ignore\n'
+        '      ' + marker + '\n'
+        '      mask: (root.ctxOpen || panel.inKeysMode) ? fullMaskRegion : (panel.showDesktopIcons ? gridMaskRegion : emptyMaskRegion)\n'
+        '      Region { id: emptyMaskRegion }\n'
+        '      Region { id: fullMaskRegion; item: desktopSurface }\n'
+        '      Region { id: gridMaskRegion; item: grid }\n',
+        1
+    )
+
+# Pe backdrop acceptăm doar click stânga (navigation / focus); click dreapta pe desktopul gol trece la Ryoku
+txt = txt.replace(
+    '        MouseArea {\n          id: backdrop\n          anchors.fill: parent\n          enabled: panel.showDesktopIcons\n          acceptedButtons: Qt.LeftButton | Qt.RightButton',
+    '        MouseArea {\n          id: backdrop\n          anchors.fill: parent\n          enabled: panel.showDesktopIcons\n          acceptedButtons: Qt.LeftButton'
+)
+
+p.write_text(txt, encoding="utf-8")
+PY
+}
+
+for d in \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.linuts.desktop-icons" \
+  "${XDG_CACHE_HOME:-$HOME/.cache}/ryoku/nomarchy-plugins"/io.github.linuts.desktop-icons*; do
+  [[ -f "$d/DesktopIcons.qml" ]] && patch_file "$d/DesktopIcons.qml"
+done

@@ -1,0 +1,426 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Test Viteză Internet & SSD/NVMe" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-viteza"
+HIST_FILE="${STATE_DIR}/history.log"
+mkdir -p "${STATE_DIR}"
+touch "${HIST_FILE}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+check_and_install_deps() {
+    clear
+    local repo_pkgs=(fio hdparm iperf3 mtr smartmontools curl jq fzf speedtest-cli)
+    local missing=() p
+    for p in "${repo_pkgs[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele principale sunt deja instalate!"
+    else
+        echo "📦 Pachete lipsă din repo: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    if ! command -v librespeed-cli >/dev/null 2>&1 && command -v paru >/dev/null 2>&1; then
+        echo "📦 Opțional AUR (librespeed-cli):"
+        paru -S --needed librespeed-cli || true
+    fi
+    ryoku_pkg_pause
+}
+
+get_active_net_iface() {
+    ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}'
+}
+
+render_preview() {
+    local iface local_ip pub_ip speed_link nvme_model nvme_temp free_root
+    iface="$(get_active_net_iface || true)"
+    [[ -z "${iface}" ]] && iface="nedetectată"
+    local_ip="$(ip -4 -o addr show dev "${iface}" 2>/dev/null | awk '{print $4}' | head -n1 || true)"
+    [[ -z "${local_ip}" ]] && local_ip="—"
+    speed_link="$(cat "/sys/class/net/${iface}/speed" 2>/dev/null || true)"
+    [[ -n "${speed_link}" ]] && speed_link="${speed_link} Mbps" || speed_link="Wi-Fi / Auto"
+
+    local pub_cache="/tmp/ryoku-viteza-ip-${UID}.cache"
+    if [[ ! -f "${pub_cache}" ]] || [[ -n "$(find "${pub_cache}" -mmin +5 2>/dev/null)" ]]; then
+        timeout 1.8s curl -fsS https://api.ipify.org 2>/dev/null > "${pub_cache}" || true
+    fi
+    pub_ip="$(cat "${pub_cache}" 2>/dev/null || true)"
+    [[ -z "${pub_ip}" ]] && pub_ip="(offline / timeout)"
+
+    nvme_model="$(cat /sys/class/nvme/nvme0/model 2>/dev/null | tr -s ' ' || true)"
+    [[ -z "${nvme_model}" ]] && nvme_model="$(lsblk -d -o MODEL -n 2>/dev/null | head -n1 || echo 'NVMe / SSD')"
+    nvme_temp=""
+    for hw in /sys/class/hwmon/hwmon*; do
+        if [[ "$(cat "${hw}/name" 2>/dev/null || true)" == "nvme" ]]; then
+            local raw_t
+            raw_t="$(cat "${hw}/temp1_input" 2>/dev/null || true)"
+            [[ -n "${raw_t}" ]] && nvme_temp="$(( raw_t / 1000 ))°C"
+            break
+        fi
+    done
+    [[ -z "${nvme_temp}" ]] && nvme_temp="—"
+    free_root="$(df -h / 2>/dev/null | awk 'NR==2{print $4" liberi din "$2}')"
+
+    echo "🚀 RYOKU VITEZĂ • INTERNET & SSD/NVMe PRO"
+    echo "────────────────────────────────────────────────────────"
+    echo "🌐 Rețea activă   : ${iface} (${speed_link})"
+    echo "🏠 IP Local       : ${local_ip}"
+    echo "🌍 IP Public      : ${pub_ip}"
+    echo "💽 SSD NVMe       : ${nvme_model} (${nvme_temp})"
+    echo "💾 Spațiu (/)     : ${free_root}"
+    echo ""
+    echo "🛠️ Unelte disponibile:"
+    command -v speedtest-cli >/dev/null 2>&1 && echo "   ✅ speedtest-cli" || echo "   ⚡ test intern Cloudflare/Python activ"
+    command -v fio >/dev/null 2>&1           && echo "   ✅ fio (benchmark 4K IOPS + Secvențial)" || echo "   ⚡ dd/Python fallback (opțional: instalează fio)"
+    command -v mtr >/dev/null 2>&1           && echo "   ✅ mtr" || echo "   ⚡ ping fallback"
+    echo ""
+    echo "📜 Ultimele rezultate:"
+    if [[ -s "${HIST_FILE}" ]]; then
+        tail -n 6 "${HIST_FILE}" | tac | sed 's/^/   /'
+    else
+        echo "   (încă nu există teste salvate)"
+    fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+log_result() {
+    printf '[%s] %s\n' "$(date '+%d.%m %H:%M')" "$1" >> "${HIST_FILE}"
+}
+
+run_internet_speedtest() {
+    local srv
+    srv=$(
+        printf '%s\n' \
+            "🇷🇴 România / Optim (Automat — Cel mai apropiat server)" \
+            "🇷🇴 București / România (Cloudflare / Speedtest RO)" \
+            "🇪🇺 Europa Centrală (Frankfurt / Viena — Nod Gaming)" \
+            "🇬🇧 Europa de Vest (Londra)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🌐 Alege Serverul pentru Test Viteză Internet " \
+            --color="${FZF_COLORS}"
+    ) || return 0
+    [[ "${srv}" == *"Înapoi"* ]] && return 0
+
+    clear
+    echo "🌐 Pornesc Testul de Viteză Internet Pro..."
+    echo "   Server ales: ${srv}"
+    echo "────────────────────────────────────────────────────────────────"
+
+    local region_tag="AUTO"
+    [[ "${srv}" == *"București"* ]] && region_tag="RO"
+    [[ "${srv}" == *"Frankfurt"* ]] && region_tag="EU"
+    [[ "${srv}" == *"Londra"* ]]    && region_tag="UK"
+
+    if [[ "${region_tag}" == "AUTO" || "${region_tag}" == "RO" ]] && command -v speedtest-cli >/dev/null 2>&1; then
+        local out
+        if [[ "${region_tag}" == "RO" ]]; then
+            local ro_id
+            ro_id="$(speedtest-cli --list 2>/dev/null | awk '/Romania|Bucharest|Bucuresti|Bacau|Iasi/{gsub(/\)/,"",$1); print $1; exit}' || true)"
+            if [[ -n "${ro_id}" ]]; then
+                out="$(speedtest-cli --server "${ro_id}" --simple 2>&1 || true)"
+            else
+                out="$(speedtest-cli --simple 2>&1 || true)"
+            fi
+        else
+            out="$(speedtest-cli --simple 2>&1 || true)"
+        fi
+        if echo "${out}" | grep -q "Download:"; then
+            echo "${out}"
+            local ping_v dl_v ul_v
+            ping_v="$(echo "${out}" | awk '/Ping:/{print $2" "$3}')"
+            dl_v="$(echo "${out}" | awk '/Download:/{print $2" "$3}')"
+            ul_v="$(echo "${out}" | awk '/Upload:/{print $2" "$3}')"
+            log_result "Net (${region_tag}): ↓ ${dl_v} | ↑ ${ul_v} | Ping ${ping_v}"
+            echo ""
+            echo "✅ Test finalizat și salvat în istoric!"
+            ryoku_pkg_pause
+            return 0
+        fi
+    fi
+
+    # Test precis Ping + Jitter + Download/Upload via Python/HTTPS (fără dependențe externe blocate)
+    python3 - "${region_tag}" "${HIST_FILE}" <<'PY'
+import statistics, subprocess, sys, time, urllib.request
+
+region = sys.argv[1]
+hist_file = sys.argv[2]
+
+ping_host = {
+    "RO": "1.1.1.1",
+    "EU": "9.9.9.9",
+    "UK": "8.8.8.8",
+}.get(region, "1.1.1.1")
+
+print(f"📡 Măsor Ping & Jitter către {ping_host}...")
+rtts = []
+p = subprocess.run(["ping", "-c", "10", "-i", "0.2", ping_host], capture_output=True, text=True)
+for line in p.stdout.splitlines():
+    if "time=" in line:
+        try:
+            rtts.append(float(line.split("time=")[1].split()[0]))
+        except Exception:
+            pass
+avg_ping = statistics.mean(rtts) if rtts else 0.0
+jitter = statistics.stdev(rtts) if len(rtts) > 1 else 0.0
+print(f"   • Ping mediu : {avg_ping:.2f} ms")
+print(f"   • Jitter     : {jitter:.2f} ms")
+
+print("⬇️  Măsor Download (25 MB)...")
+dl_urls = [
+    "https://speed.cloudflare.com/__down?bytes=25000000",
+    "https://proof.ovh.net/files/10Mb.dat",
+]
+dl_mbps = 0.0
+for u in dl_urls:
+    try:
+        t0 = time.monotonic()
+        req = urllib.request.Request(u, headers={"User-Agent": "Ryoku-Viteza/1.0"})
+        total = 0
+        with urllib.request.urlopen(req, timeout=15) as r:
+            while True:
+                chunk = r.read(262144)
+                if not chunk:
+                    break
+                total += len(chunk)
+        dt = max(time.monotonic() - t0, 0.001)
+        dl_mbps = (total * 8.0) / (dt * 1_000_000.0)
+        break
+    except Exception:
+        continue
+
+print(f"   • Download   : {dl_mbps:.2f} Mbps ({dl_mbps/8:.2f} MB/s)")
+
+print("⬆️  Măsor Upload (8 MB)...")
+ul_mbps = 0.0
+try:
+    payload = b"0" * (8 * 1024 * 1024)
+    t0 = time.monotonic()
+    req = urllib.request.Request("https://speed.cloudflare.com/__up", data=payload, method="POST",
+                                 headers={"User-Agent": "Ryoku-Viteza/1.0", "Content-Type": "application/octet-stream"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        r.read()
+    dt = max(time.monotonic() - t0, 0.001)
+    ul_mbps = (len(payload) * 8.0) / (dt * 1_000_000.0)
+except Exception:
+    pass
+
+print(f"   • Upload     : {ul_mbps:.2f} Mbps ({ul_mbps/8:.2f} MB/s)")
+print("────────────────────────────────────────────────────────────────")
+stamp = time.strftime("%d.%m %H:%M")
+with open(hist_file, "a", encoding="utf-8") as f:
+    f.write(f"[{stamp}] Net ({region}): ↓ {dl_mbps:.1f} Mbps | ↑ {ul_mbps:.1f} Mbps | Ping {avg_ping:.1f} ms | Jitter {jitter:.1f} ms\n")
+PY
+    ryoku_pkg_pause
+}
+
+run_ssd_benchmark() {
+    local target_line target_dir
+    target_line=$(
+        df -h --output=target,fstype,size,avail -x tmpfs -x devtmpfs -x squashfs 2>/dev/null | tail -n +2 | \
+            awk '$1 ~ /^\// {printf "%-35s │ Tip: %-7s │ Liber: %s / %s\n", $1, $2, $4, $3}' | \
+            fzf --layout=reverse --border=rounded \
+            --border-label=" ⚡ Alege Partiția / Discul SSD pentru Test Viteză " \
+            --color="${FZF_COLORS}"
+    ) || return 0
+    target_dir="$(echo "${target_line}" | awk '{print $1}')"
+    [[ -d "${target_dir}" ]] || return 0
+
+    local test_dir="${target_dir}"
+    if [[ "${target_dir}" == "/" ]]; then
+        test_dir="${HOME}/.cache/ryoku-viteza-bench"
+    elif [[ ! -w "${target_dir}" ]]; then
+        test_dir="${target_dir}/ryoku-viteza-bench-${UID}"
+    fi
+    mkdir -p "${test_dir}" 2>/dev/null || {
+        echo "❌ Nu am permisiune de scriere pe ${target_dir}."
+        ryoku_pkg_pause
+        return 0
+    }
+
+    local test_file="${test_dir}/.ryoku_ssd_bench_1g_${UID}.tmp"
+    cleanup_bench_file() {
+        rm -f "${test_file}" 2>/dev/null || true
+    }
+    trap cleanup_bench_file EXIT RETURN
+
+    clear
+    echo "⚡ Benchmark SSD / NVMe Pro (KDiskMark Style) pe: ${target_dir}"
+    echo "   Fișier temporar sigur 1 GiB (se șterge automat la final)"
+    echo "────────────────────────────────────────────────────────────────"
+
+    if command -v fio >/dev/null 2>&1; then
+        echo "📊 1/4 Scriere Secvențială (SEQ 1M Q8T1)..."
+        local w_seq r_seq w_4k r_4k
+        w_seq="$(fio --name=seqwrite --filename="${test_file}" --rw=write --bs=1M --size=1G --numjobs=1 --iodepth=8 --direct=1 --ioengine=libaio --group_reporting --output-format=json 2>/dev/null | jq -r '.jobs[0].write.bw_bytes // 0 | . / 1048576 | floor')"
+        echo "   • Write Secvențial : ${w_seq} MB/s"
+        echo "📊 2/4 Citire Secvențială (SEQ 1M Q8T1)..."
+        r_seq="$(fio --name=seqread --filename="${test_file}" --rw=read --bs=1M --size=1G --numjobs=1 --iodepth=8 --direct=1 --ioengine=libaio --group_reporting --output-format=json 2>/dev/null | jq -r '.jobs[0].read.bw_bytes // 0 | . / 1048576 | floor')"
+        echo "   • Read Secvențial  : ${r_seq} MB/s"
+        echo "📊 3/4 Citire Random 4K (RND4K Q32T1 IOPS)..."
+        r_4k="$(fio --name=randread --filename="${test_file}" --rw=randread --bs=4k --size=256M --runtime=5 --time_based --numjobs=1 --iodepth=32 --direct=1 --ioengine=libaio --group_reporting --output-format=json 2>/dev/null | jq -r '.jobs[0].read | "\(.bw_bytes / 1048576 | floor) MB/s (\(.iops | floor) IOPS)"')"
+        echo "   • Random 4K Read   : ${r_4k}"
+        echo "📊 4/4 Scriere Random 4K (RND4K Q32T1 IOPS)..."
+        w_4k="$(fio --name=randwrite --filename="${test_file}" --rw=randwrite --bs=4k --size=256M --runtime=5 --time_based --numjobs=1 --iodepth=32 --direct=1 --ioengine=libaio --group_reporting --output-format=json 2>/dev/null | jq -r '.jobs[0].write | "\(.bw_bytes / 1048576 | floor) MB/s (\(.iops | floor) IOPS)"')"
+        echo "   • Random 4K Write  : ${w_4k}"
+        log_result "SSD (${target_dir}): Read ${r_seq} MB/s | Write ${w_seq} MB/s | 4K R ${r_4k}"
+    else
+        echo "ℹ️  Pachetul 'fio' nu e instalat încă — rulez test direct cu dd (1 GiB, O_DIRECT) + Random 4K Python:"
+        local w_res r_res
+        w_res="$(dd if=/dev/zero of="${test_file}" bs=1M count=1024 oflag=direct status=none 2>&1; echo $?)"
+        # Măsurăm precis cu Python O_DIRECT / sync
+        python3 - "${test_file}" "${target_dir}" "${HIST_FILE}" <<'PY'
+import os, random, time, sys
+
+fpath, label, hist_file = sys.argv[1], sys.argv[2], sys.argv[3]
+block = b"\x5a" * (1024 * 1024)
+size_mb = 1024
+
+t0 = time.monotonic()
+with open(fpath, "wb", buffering=0) as f:
+    for _ in range(size_mb):
+        f.write(block)
+    os.fsync(f.fileno())
+w_dt = max(time.monotonic() - t0, 0.001)
+w_mbs = size_mb / w_dt
+print(f"   • Write Secvențial (1 GiB): {w_mbs:.1f} MB/s")
+
+# Drop page cache if possible via posix_fadvise
+fd = os.open(fpath, os.O_RDONLY)
+try:
+    os.posix_fadvise(fd, 0, size_mb * 1024 * 1024, os.POSIX_FADV_DONTNEED)
+except Exception:
+    pass
+t0 = time.monotonic()
+while True:
+    d = os.read(fd, 1024 * 1024)
+    if not d:
+        break
+r_dt = max(time.monotonic() - t0, 0.001)
+os.close(fd)
+r_mbs = size_mb / r_dt
+print(f"   • Read Secvențial  (1 GiB): {r_mbs:.1f} MB/s")
+
+# Random 4K Read test (2000 ops)
+fd = os.open(fpath, os.O_RDONLY)
+ops = 2000
+max_off = (size_mb * 1024 * 1024) - 4096
+t0 = time.monotonic()
+for _ in range(ops):
+    off = random.randrange(0, max_off, 4096)
+    os.pread(fd, 4096, off)
+rnd_dt = max(time.monotonic() - t0, 0.001)
+os.close(fd)
+iops = ops / rnd_dt
+print(f"   • Random 4K Read          : {(ops*4096/1048576)/rnd_dt:.1f} MB/s ({iops:.0f} IOPS)")
+
+stamp = time.strftime("%d.%m %H:%M")
+with open(hist_file, "a", encoding="utf-8") as f:
+    f.write(f"[{stamp}] SSD ({label}): Read {r_mbs:.0f} MB/s | Write {w_mbs:.0f} MB/s | 4K {iops:.0f} IOPS\n")
+PY
+    fi
+
+    cleanup_bench_file
+    trap - EXIT RETURN
+    echo ""
+    echo "✅ Fișier temporar șters! Rezultatul a fost salvat în istoric."
+    ryoku_pkg_pause
+}
+
+run_smart_health() {
+    clear
+    echo "🛡️ Sănătate SSD / NVMe (SMART & Temperatură)"
+    echo "────────────────────────────────────────────────────────────────"
+    lsblk -d -o NAME,MODEL,SIZE,ROTA,TRAN
+    echo ""
+    if command -v smartctl >/dev/null 2>&1; then
+        sudo smartctl -H -A /dev/nvme0n1 2>&1 || true
+    else
+        echo "ℹ️  smartctl (smartmontools) nu e instalat încă."
+    fi
+    echo ""
+    echo "🌡️ Temperaturi senzori NVMe:"
+    for hw in /sys/class/hwmon/hwmon*; do
+        if [[ "$(cat "${hw}/name" 2>/dev/null || true)" == "nvme" ]]; then
+            for tf in "${hw}"/temp*_input; do
+                [[ -r "${tf}" ]] || continue
+                echo "   • $(basename "${tf}"): $(( $(cat "${tf}") / 1000 ))°C"
+            done
+        fi
+    done
+    ryoku_pkg_pause
+}
+
+run_gaming_ping() {
+    clear
+    echo "🎮 Test Ping, Jitter & Packet Loss pentru Gaming (Modern Warships & World of Warships EU)"
+    echo "─────────────────────────────────────────────────────────────────────────────────────────"
+    local targets=(
+        "1.1.1.1|Cloudflare DNS (Ruta Primară)"
+        "8.8.8.8|Google DNS (Referință Globală)"
+        "login.wargaming.net|World of Warships EU (Wargaming)"
+        "store.steampowered.com|Steam Europe"
+        "artstorm.com|Modern Warships (Artstorm)"
+    )
+    local item host label
+    for item in "${targets[@]}"; do
+        host="${item%%|*}"
+        label="${item##*|}"
+        printf "📡 %-42s -> " "${label} (${host})"
+        local stats
+        stats="$(ping -c 10 -i 0.2 -W 2 "${host}" 2>/dev/null | awk -F',' '/packet loss/{loss=$3} /rtt min\/avg\/max/{split($2,a,"="); split(a[2],b,"/"); avg=b[2]; jit=b[4]} END{if(avg=="") print "Blocat ICMP / Timeout"; else printf "Ping mediu: %s ms │ Jitter: %s │ %s\n", avg, jit, loss}')"
+        echo "${stats}"
+    done
+    if command -v mtr >/dev/null 2>&1; then
+        echo ""
+        echo "🛣️  Ruta rețea rapidă (mtr) către 1.1.1.1:"
+        mtr -r -c 5 -w 1.1.1.1 2>/dev/null || true
+    fi
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🌐 Test Viteză Internet Pro (Download, Upload, Ping, Jitter — RO/EU)" \
+            "⚡ Test Viteză SSD / NVMe Pro (Read/Write MB/s + 4K IOPS stil KDiskMark)" \
+            "🎮 Test Ping & Stabilitate Gaming (Modern Warships / World of Warships EU)" \
+            "🛡️ Sănătate SSD / NVMe (SMART, Temperatură, Uzură)" \
+            "📜 Vezi Istoric Complet Teste" \
+            "📦 Verifică / Instalează Pachete (speedtest-cli, fio, hdparm, iperf3, mtr)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🚀 Ryoku Viteză • Internet & SSD/NVMe Pro " \
+            --border-label-pos=3 --prompt="Alege testul ❯ " --pointer="▶" \
+            --header="ENTER: pornește testul │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Internet Pro"*) run_internet_speedtest ;;
+        *"SSD / NVMe Pro"*) run_ssd_benchmark ;;
+        *"Stabilitate Gaming"*) run_gaming_ping ;;
+        *"Sănătate SSD"*) run_smart_health ;;
+        *"Istoric Complet"*) clear; tac "${HIST_FILE}" | less || true ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Manager Plugin-uri Bara Python" "${BASH_SOURCE[0]}" "$@"
+
+CORE="${HOME}/.local/lib/ryoku-plugin-core.py"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+install_github_plugin() {
+    clear
+    echo "🌐 INSTALARE PLUGIN DIN GITHUB (OMARCHY PLUGIN → BARA PYTHON)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "Lipește link-ul unui repository GitHub (ex. https://github.com/user/plugin):"
+    echo ""
+    read -r -p "Link GitHub ❯ " gh_url || return 0
+    [[ -z "${gh_url}" ]] && return 0
+    echo ""
+    python3 "${CORE}" github "${gh_url}" || true
+    ryoku_pkg_pause
+}
+
+activate_plugins() {
+    local sel
+    sel=$(
+        python3 "${CORE}" list all | fzf \
+            --ansi --multi --layout=reverse --border=rounded \
+            --border-label=" ⚡ Activare Plugin-uri în Bara Python " \
+            --border-label-pos=3 --prompt="Caută plugin ❯ " --pointer="▶" --marker="✓" \
+            --header="TAB: selecție multiplă │ ENTER: activează & reîncarcă bara │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="pid=\$(echo {} | awk '{print \$1}'); python3 '${CORE}' preview \"\$pid\"" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    mapfile -t pids < <(echo "${sel}" | awk '{print $1}' | sed '/^$/d')
+    [[ ${#pids[@]} -eq 0 ]] && return 0
+    clear
+    echo "⚡ Activez în bara Python: ${pids[*]}"
+    python3 "${CORE}" activate "${pids[@]}"
+    echo "✅ Bara Python a fost reîncărcată!"
+    sleep 1
+}
+
+deactivate_plugins() {
+    local list_out
+    list_out="$(python3 "${CORE}" list active)"
+    if [[ -z "${list_out}" ]]; then
+        clear
+        echo "ℹ️ Niciun plugin activ în bara Python."
+        ryoku_pkg_pause
+        return 0
+    fi
+    local sel
+    sel=$(
+        echo "${list_out}" | fzf \
+            --ansi --multi --layout=reverse --border=rounded \
+            --border-label=" ⏸️ Dezactivare Plugin-uri (rămân instalate) " \
+            --border-label-pos=3 --prompt="Alege plugin ❯ " --pointer="▶" --marker="✓" \
+            --header="TAB: selecție multiplă │ ENTER: scoate din bară │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="pid=\$(echo {} | awk '{print \$1}'); python3 '${CORE}' preview \"\$pid\"" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    mapfile -t pids < <(echo "${sel}" | awk '{print $1}' | sed '/^$/d')
+    [[ ${#pids[@]} -eq 0 ]] && return 0
+    clear
+    echo "⏸️ Dezactivez din bara Python: ${pids[*]}"
+    python3 "${CORE}" deactivate "${pids[@]}"
+    echo "✅ Plugin-urile au fost scoase vizual din bară și reîncărcate!"
+    sleep 1
+}
+
+remove_plugins() {
+    local sel
+    sel=$(
+        python3 "${CORE}" list all | fzf \
+            --ansi --multi --layout=reverse --border=rounded \
+            --border-label=" 🗑️ Eliminare Completă Plugin " \
+            --border-label-pos=3 --prompt="Alege plugin ❯ " --pointer="▶" --marker="✓" \
+            --header="TAB: selecție multiplă │ ENTER: dezinstalează complet │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="pid=\$(echo {} | awk '{print \$1}'); python3 '${CORE}' preview \"\$pid\"" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    mapfile -t pids < <(echo "${sel}" | awk '{print $1}' | sed '/^$/d')
+    [[ ${#pids[@]} -eq 0 ]] && return 0
+    clear
+    echo "⚠️ Ești sigur că vrei să ștergi complet: ${pids[*]} ?"
+    read -r -p "Scrie 'da' pentru confirmare: " ans || return 0
+    if [[ "${ans,,}" == "da" ]]; then
+        python3 "${CORE}" uninstall "${pids[@]}"
+        echo "✅ Plugin-urile au fost eliminate complet!"
+    else
+        echo "Anulat."
+    fi
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "1) Instalare plugin (din link GitHub Omarchy Plugin → convertire bara Python)" \
+            "2) Activare plugin" \
+            "3) Dezactivare plugin" \
+            "4) Eliminare plugin" \
+            "5) Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🧩 Ryoku Plugin • Manager Bara Python " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: selectează │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="python3 '${CORE}' list all" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        "1)"*) install_github_plugin ;;
+        "2)"*) activate_plugins ;;
+        "3)"*) deactivate_plugins ;;
+        "4)"*) remove_plugins ;;
+        "5)"*) exit 0 ;;
+    esac
+done

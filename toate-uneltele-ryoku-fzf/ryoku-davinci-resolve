@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+RESOLVE_BIN="/home/andrei15/.local/opt/resolve/bin/resolve"
+if [[ ! -x "$RESOLVE_BIN" ]] && file /opt/resolve/bin/resolve 2>/dev/null | grep -q "ELF"; then
+    RESOLVE_BIN="/opt/resolve/bin/resolve"
+fi
+
+if [[ ! -x "$RESOLVE_BIN" ]]; then
+    notify-send -u critical "DaVinci Resolve" "Binarul Resolve lipsește! Rulează repara-davinci-resolve-system.sh"
+    exit 1
+fi
+
+unset QT_QPA_PLATFORMTHEME
+export QT_QPA_PLATFORM=xcb
+export QT_PLUGIN_PATH="/home/andrei15/.local/opt/resolve/libs/plugins"
+unset OCL_ICD_VENDORS
+export OPENCL_VENDOR_PATH="/home/andrei15/.local/share/ryoku-ocl-vendors"
+export OCL_ICD_FILENAMES="/usr/lib/libRusticlOpenCL.so.1"
+export RUSTICL_ENABLE=radeonsi
+export LD_LIBRARY_PATH="/home/andrei15/.local/opt/resolve/libs:/home/andrei15/.local/opt/resolve/libs/plugins:/home/andrei15/.local/opt/resolve/libs/Fusion:/home/andrei15/.local/opt/resolve/BlackmagicRAWPlayer:${LD_LIBRARY_PATH:-}"
+
+# Curata eventuale procese blocate ramase din bucla veche sh /opt/resolve/bin/resolve
+pkill -f '/usr/bin/sh /opt/resolve/bin/resolve' 2>/dev/null || true
+
+cd /home/andrei15/.local/opt/resolve
+exec "$RESOLVE_BIN" "$@"

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DOC_DESKTOP="${HOME}/Birou/tmux-comenzi-magic-keyboard-2.txt"
+DOC_HOME="${HOME}/tmux-comenzi-magic-keyboard-2.txt"
+
+if [[ -f "${DOC_DESKTOP}" ]]; then
+    FILE="${DOC_DESKTOP}"
+elif [[ -f "${DOC_HOME}" ]]; then
+    FILE="${DOC_HOME}"
+else
+    printf 'Nu am găsit fișierul %s sau %s.\n' "${DOC_DESKTOP}" "${DOC_HOME}" >&2
+    exit 1
+fi
+
+if [[ "${1:-}" == "--edit" ]] || [[ "${1:-}" == "-e" ]]; then
+    exec "${EDITOR:-nvim}" "${FILE}"
+fi
+
+cat "${FILE}"

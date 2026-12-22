@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-repara [--foto imagine] ["descrierea problemei"]
+Asistent DIY în limba română pentru reparații casnice, instalații electrice și sanitare,
+cu avertismente stricte de siguranță, pași verificați și listă de scule/piese.
+EOF
+}
+
+PHOTO=""
+DESC=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --foto|-f) PHOTO="${2:-}"; shift 2 ;;
+    *) DESC="${DESC:+$DESC }$1"; shift ;;
+  esac
+done
+
+ryoku_banner "Ryoku Repară · Asistent DIY, Electric & Sanitar"
+echo -e "${RYOKU_C_RED}${RYOKU_C_BOLD}⚠ SIGURANȚĂ ÎNAINTE DE ORICE INTERVENȚIE:${RYOKU_C_RESET}"
+echo -e "  • ${RYOKU_C_YELLOW}Electric:${RYOKU_C_RESET} Oprește întotdeauna siguranța generală din tablou și verifică absența tensiunii cu creionul de tensiune / multimetrul!"
+echo -e "  • ${RYOKU_C_YELLOW}Sanitar:${RYOKU_C_RESET} Închide robinetul de trecere (apă rece/caldă) și pregătește un lighean + cârpă."
+echo -e "  • ${RYOKU_C_RED}Gaz / Panou 380V:${RYOKU_C_RESET} Nu interveni DIY la scăpări de gaz sau branșamente sigilate — sună imediat distribuitorul autorizat.\n"
+
+if [[ -n "$PHOTO" && -f "$PHOTO" ]] && command -v chafa >/dev/null 2>&1; then
+  chafa --size=48x18 "$PHOTO" 2>/dev/null || true
+  echo
+fi
+
+if [[ -z "$DESC" ]]; then
+  cat <<'MENU'
+Categorii rapide offline:
+  1) Priză / Întrerupător slăbit sau fără curent
+  2) Scurgere sub chiuvetă / sifon / baterie picură
+  3) Calorifer rece / aerisire instalație încălzire
+  4) Siguranță declanșată / diferențial RCD sare
+  5) Întrebare liberă pentru asistentul AI
+MENU
+  read -rp "Alege 1-5 sau descrie problema: " CHOICE
+  case "$CHOICE" in
+    1) DESC="Priză sau întrerupător fără tensiune ori contact slab" ;;
+    2) DESC="Scurgere apă la sifonul de chiuvetă sau baterie care picură" ;;
+    3) DESC="Calorifer rece în partea de sus / aer pe instalație" ;;
+    4) DESC="Siguranța diferențială RCD declanșează repetat" ;;
+    5) read -rp "Descrie exact ce s-a defectat: " DESC ;;
+    *) DESC="$CHOICE" ;;
+  esac
+fi
+
+if RES=$(ryoku_ask_ollama "Ești un meșter profesionist (electrician ANRE și instalator) care răspunde strict în limba română. Oferă: 1) Măsuri obligatorii de siguranță, 2) Scule și piese necesare, 3) Pași numerotați clari, 4) Când trebuie chemat un specialist autorizat." "$DESC" "$PHOTO" 2>/dev/null); then
+  echo -e "\n${RYOKU_C_CYAN}Recomandare tehnică AI:${RYOKU_C_RESET}\n${RES}\n"
+else
+  echo -e "\n${RYOKU_C_CYAN}Plan rapid de verificare (${DESC}):${RYOKU_C_RESET}"
+  cat <<'OFFLINE'
+1. Izolează zona (siguranță din tablou pentru electric / robinet general pentru apă).
+2. Inspectează vizual conexiunile (șuruburi slăbite, garnituri îmbătrânite, urme de oxidare sau arsuri).
+3. Scule de bază recomandate: șurubelniță izolată VDE 1000V, multimetru / creion fază, cheie franceză, bandă teflon / garnituri noi, bandă izolatoare.
+4. Dacă observați miros de ars, cabluri topite sau presiune necontrolată, opriți alimentarea și contactați un electrician/instalator autorizat.
+(Notă: pentru diagnostic AI extins pe foto, poți descărca opțional un model Ollama ex: ollama pull qwen2.5:7b)
+OFFLINE
+fi

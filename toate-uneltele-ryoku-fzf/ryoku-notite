@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Ryoku Notițe Rapide — Notițe în limba română cu rezolvare matematică inline (PySide6)."""
+
+from __future__ import annotations
+
+import ast
+import math
+import operator
+import re
+import sys
+import time
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+NOTES_DIR = Path.home() / "Documente" / "Notes"
+ALLOWED_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+SAFE_NAMES = {"pi": math.pi, "e": math.e, "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "round": round}
+
+
+def safe_eval(expr: str) -> float | None:
+    expr = expr.strip().replace(",", ".").replace("^", "**").replace("×", "*").replace("÷", "/")
+    expr = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"(\1/100)", expr)
+    if not expr:
+        return None
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        return None
+
+    def _ev(node):
+        if isinstance(node, ast.Expression):
+            return _ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.BinOp) and type(node.op) in ALLOWED_OPS:
+            return ALLOWED_OPS[type(node.op)](_ev(node.left), _ev(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in ALLOWED_OPS:
+            return ALLOWED_OPS[type(node.op)](_ev(node.operand))
+        if isinstance(node, ast.Name) and node.id in SAFE_NAMES and isinstance(SAFE_NAMES[node.id], float):
+            return SAFE_NAMES[node.id]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in SAFE_NAMES:
+            fn = SAFE_NAMES[node.func.id]
+            if callable(fn) and len(node.args) == 1:
+                return float(fn(_ev(node.args[0])))
+        raise ValueError("Expresie nepermisă")
+
+    try:
+        val = _ev(tree)
+        return val
+    except Exception:
+        return None
+
+
+class NotesWindow(QMainWindow):
+    def __init__(self, quick: bool = False):
+        super().__init__()
+        NOTES_DIR.mkdir(parents=True, exist_ok=True)
+        self.setWindowTitle("Ryoku Notițe Rapide • Matematică Inline" if not quick else "Notiță Rapidă • Ryoku")
+        self.resize(780 if not quick else 540, 520 if not quick else 380)
+        self.setStyleSheet("""
+            QMainWindow, QWidget { background: #101315; color: #e6edf3; font-family: 'JetBrainsMono Nerd Font', sans-serif; }
+            QListWidget { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 4px; }
+            QListWidget::item { padding: 8px; border-radius: 6px; }
+            QListWidget::item:selected { background: #e0563b; color: #ffffff; }
+            QTextEdit { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 12px; font-size: 14px; }
+            QPushButton { background: #21262d; border: 1px solid #30363d; border-radius: 6px; padding: 7px 12px; }
+            QPushButton:hover { background: #30363d; }
+            QPushButton#accent { background: #e0563b; border-color: #e0563b; font-weight: bold; }
+        """)
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        root_lay = QVBoxLayout(central)
+
+        top = QHBoxLayout()
+        btn_new = QPushButton("+ Notiță nouă")
+        btn_new.setObjectName("accent")
+        btn_calc = QPushButton("= Rezolvă matematică (pe rânduri cu =)")
+        btn_del = QPushButton("Șterge")
+        self.lbl_math = QLabel("Scrie orice calcul terminat cu '=' (ex: 120 * 1.19 =) pentru rezultat instant.")
+        self.lbl_math.setStyleSheet("color: #8b949e; font-size: 12px;")
+        top.addWidget(btn_new)
+        top.addWidget(btn_calc)
+        top.addWidget(btn_del)
+        top.addStretch(1)
+        root_lay.addLayout(top)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.list_w = QListWidget()
+        self.list_w.setMaximumWidth(230)
+        self.editor = QTextEdit()
+        self.editor.setFont(QFont("JetBrainsMono Nerd Font Mono", 12))
+        self.editor.setPlaceholderText("Scrie notițe aici...\nExemplu calcul inline:\n250 + 19% =\n(1280 * 2) / 3 =")
+        splitter.addWidget(self.list_w)
+        splitter.addWidget(self.editor)
+        if quick:
+            self.list_w.hide()
+        root_lay.addWidget(splitter, 1)
+        root_lay.addWidget(self.lbl_math)
+
+        self.current_file: Path | None = None
+        self.save_timer = QTimer(self)
+        self.save_timer.setInterval(400)
+        self.save_timer.setSingleShot(True)
+        self.save_timer.timeout.connect(self.save_current)
+
+        btn_new.clicked.connect(self.new_note)
+        btn_calc.clicked.connect(self.solve_inline)
+        btn_del.clicked.connect(self.delete_current)
+        self.list_w.currentTextChanged.connect(self.open_note)
+        self.editor.textChanged.connect(self.on_text_changed)
+
+        self.refresh_list(select_first=True)
+        if quick:
+            self.open_note("Notita-Rapida.md" if (NOTES_DIR / "Notita-Rapida.md").exists() else "")
+            if self.current_file is None:
+                self.current_file = NOTES_DIR / "Notita-Rapida.md"
+
+    def refresh_list(self, select_first: bool = False) -> None:
+        self.list_w.blockSignals(True)
+        self.list_w.clear()
+        files = sorted(NOTES_DIR.glob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for f in files:
+            self.list_w.addItem(f.name)
+        self.list_w.blockSignals(False)
+        if select_first and files:
+            self.list_w.setCurrentRow(0)
+            self.open_note(files[0].name)
+        elif not files:
+            self.new_note()
+
+    def new_note(self) -> None:
+        name = time.strftime("Notita-%Y%m%d-%H%M%S.md")
+        p = NOTES_DIR / name
+        p.write_text("# Notiță nouă\n\n", encoding="utf-8")
+        self.refresh_list(select_first=True)
+
+    def open_note(self, fname: str) -> None:
+        if not fname:
+            return
+        p = NOTES_DIR / fname
+        if p.is_file():
+            self.current_file = p
+            self.editor.blockSignals(True)
+            self.editor.setPlainText(p.read_text(encoding="utf-8"))
+            self.editor.blockSignals(False)
+
+    def on_text_changed(self) -> None:
+        cursor = self.editor.textCursor()
+        line = cursor.block().text()
+        if line.rstrip().endswith("="):
+            expr = line.rstrip()[:-1]
+            res = safe_eval(expr)
+            if res is not None:
+                pretty = f"{int(res)}" if res.is_integer() else f"{res:.4f}".rstrip("0").rstrip(".")
+                self.lbl_math.setText(f"Rezultat instant: {expr.strip()} = {pretty}")
+        self.save_timer.start()
+
+    def solve_inline(self) -> None:
+        lines = self.editor.toPlainText().splitlines()
+        out = []
+        changed = False
+        for line in lines:
+            stripped = line.rstrip()
+            if stripped.endswith("="):
+                expr = stripped[:-1]
+                res = safe_eval(expr)
+                if res is not None:
+                    pretty = f"{int(res)}" if res.is_integer() else f"{res:.4f}".rstrip("0").rstrip(".")
+                    out.append(f"{expr.rstrip()} = {pretty}")
+                    changed = True
+                    continue
+            out.append(line)
+        if changed:
+            self.editor.setPlainText("\n".join(out))
+            self.save_current()
+
+    def save_current(self) -> None:
+        if self.current_file:
+            self.current_file.write_text(self.editor.toPlainText(), encoding="utf-8")
+
+    def delete_current(self) -> None:
+        if not self.current_file:
+            return
+        ans = QMessageBox.question(self, "Confirmare", f"Ștergi notița {self.current_file.name}?")
+        if ans == QMessageBox.StandardButton.Yes:
+            self.current_file.unlink(missing_ok=True)
+            self.current_file = None
+            self.refresh_list(select_first=True)
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    quick = "--quick" in sys.argv or Path(sys.argv[0]).name == "ryoku-quicknote"
+    win = NotesWindow(quick=quick)
+    win.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Mică pauză ca tasta F6 să se elibereze înainte de injectare Wayland
+sleep 0.06
+if wtype -k EuroSign >/dev/null 2>&1; then
+  exit 0
+fi
+if wtype '€' >/dev/null 2>&1; then
+  exit 0
+fi
+# Fallback sigur prin clipboard fără a lăsa clipboard-ul murdar definitiv
+old_clip=""
+if command -v wl-paste >/dev/null 2>&1; then
+  old_clip="$(wl-paste --no-newline 2>/dev/null || true)"
+fi
+printf '€' | wl-copy
+wtype -M ctrl -k v -m ctrl >/dev/null 2>&1 || true
+if [[ -n "${old_clip}" ]]; then
+  (sleep 0.25 && printf '%s' "${old_clip}" | wl-copy) >/dev/null 2>&1 &
+fi

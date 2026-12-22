@@ -1,0 +1,439 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+ryoku_ensure_single_tty "Ryoku • Manager Flathub" "${BASH_SOURCE[0]}" "$@"
+
+FLATHUB_REPO_URL="https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+detect_scope() {
+    if flatpak remotes --system --columns=name 2>/dev/null | grep -Fxq "flathub"; then
+        printf '%s' "--system"
+    elif flatpak remotes --user --columns=name 2>/dev/null | grep -Fxq "flathub"; then
+        printf '%s' "--user"
+    else
+        printf '%s' ""
+    fi
+}
+
+ensure_flatpak_flathub() {
+    if ! command -v flatpak >/dev/null 2>&1; then
+        clear
+        echo "📦 flatpak nu este instalat. Se instalează..."
+        sudo pacman -S --needed flatpak
+    fi
+
+    local scope
+    scope="$(detect_scope)"
+    if [[ -z "${scope}" ]]; then
+        clear
+        echo "🌐 Se adaugă depozitul oficial Flathub..."
+        flatpak remote-add --if-not-exists flathub "${FLATHUB_REPO_URL}"
+        scope="$(detect_scope)"
+    fi
+    SCOPE_FLAG="${scope:---system}"
+}
+
+preview_main() {
+    local line="${1:-}"
+    case "${line}" in
+        *"Instalare programe Flathub"*)
+            printf '📦 Instalare programe Flathub\n'
+            printf '────────────────────────────────────────\n'
+            printf '• Listează aplicațiile disponibile pe Flathub\n'
+            printf '  (Nume, App ID și descriere scurtă)\n'
+            printf '• Marchează cu [instalat] aplicațiile prezente\n'
+            printf '• TAB pentru selecție multiplă\n'
+            printf '• ENTER pentru instalare (flatpak install -y flathub ...)\n'
+            ;;
+        *"Actualizare programe Flathub"*)
+            printf '⬆️  Actualizare programe Flathub\n'
+            printf '────────────────────────────────────────\n'
+            printf '• Verifică actualizările disponibile în Flatpak / Flathub\n'
+            printf '  (atât aplicațiile system, cât și user + runtime-urile)\n'
+            printf '• Poți actualiza TOATE programele printr-un singur click\n'
+            printf '  sau poți selecta individual cu TAB\n'
+            printf '• ENTER pentru actualizare imediată\n'
+            ;;
+        *"Eliminare programe Flathub"*)
+            printf '🗑️  Eliminare programe Flathub\n'
+            printf '────────────────────────────────────────\n'
+            printf '• Listează toate aplicațiile Flatpak instalate\n'
+            printf '• Afișează dimensiunea, versiunea și permisiunile\n'
+            printf '• TAB pentru selecție multiplă\n'
+            printf '• ENTER dezinstalează și curăță runtime-urile nefolosite\n'
+            ;;
+        *"Ieși"*)
+            printf '🚪 Ieșire din Ryoku Flathub\n'
+            printf '────────────────────────────────────────\n'
+            printf '• Închide imediat aplicația și fereastra.\n'
+            ;;
+    esac
+}
+
+preview_remote() {
+    local app_id="${1:-}"
+    [[ -n "${app_id}" ]] || exit 0
+    local scope="${SCOPE_FLAG:---system}"
+
+    flatpak remote-info "${scope}" flathub "${app_id}" 2>/dev/null || echo "Nu am putut prelua informațiile din Flathub pentru ${app_id}."
+    if flatpak info --system "${app_id}" >/dev/null 2>&1 || flatpak info --user "${app_id}" >/dev/null 2>&1; then
+        printf '\n=== Stare locală: \033[36m[instalat]\033[0m ===\n'
+        { flatpak info --system "${app_id}" 2>/dev/null || flatpak info --user "${app_id}" 2>/dev/null; } | grep -E "^(Version|Versiune|Installation|Instalare|Installed|Dimensiune)" || true
+    fi
+}
+
+preview_local() {
+    local scope="${1:-system}"
+    local app_id="${2:-}"
+    [[ -n "${app_id}" ]] || exit 0
+
+    flatpak info "--${scope}" "${app_id}" 2>/dev/null || true
+    printf '\n=== Permisiuni ===\n'
+    flatpak info "--${scope}" --show-permissions "${app_id}" 2>/dev/null || true
+}
+
+list_remote_apps() {
+    local scope="${SCOPE_FLAG:---system}"
+    local installed_ids
+    installed_ids="$(flatpak list --app --columns=application 2>/dev/null || true)"
+
+    awk -F'\t' '
+        NR == FNR {
+            if ($0 != "") inst[$0] = 1
+            next
+        }
+        {
+            name = $1
+            id   = $2
+            desc = $3
+            if (id == "") next
+            if (length(name) > 26) name = substr(name, 1, 25) "…"
+            if (length(id) > 36) id_disp = substr(id, 1, 35) "…"
+            else id_disp = id
+
+            tag = (id in inst) ? " \033[36m[instalat]\033[0m" : ""
+            if (desc != "") {
+                printf "%-26s │ %-36s%s — %s\t%s\n", name, id_disp, tag, desc, id
+            } else {
+                printf "%-26s │ %-36s%s\t%s\n", name, id_disp, tag, id
+            }
+        }
+    ' <(printf '%s\n' "${installed_ids}") \
+      <(flatpak remote-ls "${scope}" --app --columns=name,application,description flathub 2>/dev/null)
+}
+
+list_installed_apps() {
+    local scope raw
+    for scope in system user; do
+        raw="$(flatpak list --app "--${scope}" --columns=name,application,version,size 2>/dev/null || true)"
+        [[ -n "${raw}" ]] || continue
+        awk -F'\t' -v sc="${scope}" '
+            {
+                name = $1
+                id   = $2
+                ver  = ($3 != "" ? $3 : "-")
+                sz   = ($4 != "" ? $4 : "?")
+                if (id == "") next
+                if (length(name) > 26) name = substr(name, 1, 25) "…"
+                printf "%-26s │ %-36s │ %-10s │ %-10s \033[36m[%s]\033[0m\t%s\t%s\n", name, id, ver, sz, sc, sc, id
+            }
+        ' <<< "${raw}"
+    done
+}
+
+install_flow() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+    local selection
+    selection="$(
+        list_remote_apps | fzf \
+            --ansi \
+            --multi \
+            --delimiter=$'\t' \
+            --with-nth=1 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 📦 Ryoku Flathub • Instalare Programe " \
+            --border-label-pos=3 \
+            --prompt="Găsire aplicație Flathub ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="TAB: selecție multiplă │ ENTER: instalează │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="SCOPE_FLAG=${SCOPE_FLAG} \"${SELF_SCRIPT}\" --preview-remote {2}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    local app_ids=()
+    mapfile -t app_ids < <(awk -F'\t' '{print $2}' <<< "${selection}" | sed '/^$/d')
+    [[ ${#app_ids[@]} -gt 0 ]] || return 0
+
+    clear
+    echo "Se vor instala din Flathub (${SCOPE_FLAG#--}):"
+    printf '  • %s\n' "${app_ids[@]}"
+    echo ""
+    flatpak install "${SCOPE_FLAG}" -y flathub "${app_ids[@]}" || true
+    ryoku_pkg_pause
+}
+
+list_update_apps() {
+    local scope raw
+    for scope in system user; do
+        raw="$(flatpak remote-ls --updates "--${scope}" --columns=name,application,version,branch 2>/dev/null || true)"
+        [[ -n "${raw}" ]] || continue
+        awk -F'\t' -v sc="${scope}" '
+            {
+                name = $1
+                id   = $2
+                ver  = ($3 != "" ? $3 : "nouă")
+                br   = ($4 != "" ? $4 : "stable")
+                if (id == "") next
+                if (length(name) > 26) name = substr(name, 1, 25) "…"
+                printf "%-26s │ %-36s │ %-10s │ %-8s \033[33m[%s]\033[0m\t%s\t%s\n", name, id, ver, br, sc, sc, id
+            }
+        ' <<< "${raw}"
+    done
+}
+
+preview_update() {
+    local scope="${1:-all}"
+    local app_id="${2:-ALL}"
+    if [[ "${app_id}" == "ALL" || "${scope}" == "all" ]]; then
+        printf '🔄 Actualizare completă Flatpak / Flathub\n'
+        printf '────────────────────────────────────────\n'
+        printf '• Actualizează toate aplicațiile și runtime-urile\n'
+        printf '  din depozitele system și user.\n\n'
+        printf '=== Pachete cu actualizări detectate ===\n'
+        local found
+        found="$(list_update_apps || true)"
+        if [[ -n "${found}" ]]; then
+            printf '%s\n' "${found}" | awk -F'\t' '{print "  • " $1}'
+        else
+            printf '  (Nicio actualizare raportată încă — apasă ENTER pentru\n'
+            printf '   sincronizare și verificare completă flatpak update)\n'
+        fi
+        return 0
+    fi
+
+    flatpak remote-info "--${scope}" flathub "${app_id}" 2>/dev/null || flatpak info "--${scope}" "${app_id}" 2>/dev/null || true
+}
+
+update_flow() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+    local updates list_input
+    updates="$(list_update_apps || true)"
+    list_input="🔄 Actualizează TOATE aplicațiile și runtime-urile Flathub (system + user)"$'\t'"all"$'\t'"ALL"
+    if [[ -n "${updates}" ]]; then
+        list_input="${list_input}"$'\n'"${updates}"
+    fi
+
+    local selection
+    selection="$(
+        printf '%s\n' "${list_input}" | fzf \
+            --ansi \
+            --multi \
+            --delimiter=$'\t' \
+            --with-nth=1 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" ⬆️  Ryoku Flathub • Actualizare Programe " \
+            --border-label-pos=3 \
+            --prompt="Alege ce actualizezi ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="ENTER: actualizează │ TAB: selecție multiplă │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview-update {2} {3}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    local do_all=0
+    local sys_ids=() usr_ids=()
+    local sc id
+    while IFS=$'\t' read -r _ sc id; do
+        [[ -n "${id}" ]] || continue
+        if [[ "${id}" == "ALL" || "${sc}" == "all" ]]; then
+            do_all=1
+        elif [[ "${sc}" == "user" ]]; then
+            usr_ids+=("${id}")
+        else
+            sys_ids+=("${id}")
+        fi
+    done <<< "${selection}"
+
+    clear
+    if [[ ${do_all} -eq 1 ]]; then
+        echo "⬆️  Se actualizează TOATE aplicațiile și runtime-urile Flathub (în română)..."
+        echo ""
+        if flatpak remotes --system --columns=name 2>/dev/null | grep -q .; then
+            echo "── Actualizare depozite system ──"
+            flatpak update --system -y || true
+            flatpak uninstall --system --unused -y || true
+        fi
+        if flatpak remotes --user --columns=name 2>/dev/null | grep -q .; then
+            echo "── Actualizare depozite user ──"
+            flatpak update --user -y || true
+            flatpak uninstall --user --unused -y || true
+        fi
+    else
+        [[ ${#sys_ids[@]} -gt 0 || ${#usr_ids[@]} -gt 0 ]] || return 0
+        echo "⬆️  Se actualizează aplicațiile Flathub selectate:"
+        [[ ${#sys_ids[@]} -gt 0 ]] && printf '  • [system] %s\n' "${sys_ids[@]}"
+        [[ ${#usr_ids[@]} -gt 0 ]] && printf '  • [user]   %s\n' "${usr_ids[@]}"
+        echo ""
+        if [[ ${#sys_ids[@]} -gt 0 ]]; then
+            flatpak update --system -y "${sys_ids[@]}" || true
+        fi
+        if [[ ${#usr_ids[@]} -gt 0 ]]; then
+            flatpak update --user -y "${sys_ids[@]}" || true
+        fi
+    fi
+
+    if command -v ryoku-i18n-aplica >/dev/null 2>&1 \
+        && [[ -f /var/lib/flatpak/app/org.fedoraproject.MediaWriter/current/active/files/bin/mediawriter ]] \
+        && ! cmp -s /home/andrei15/.local/share/ryoku-i18n/mediawriter/mediawriter /var/lib/flatpak/app/org.fedoraproject.MediaWriter/current/active/files/bin/mediawriter; then
+        echo ""
+        echo "🇷🇴 Se reaplică traducerea completă în română pentru Scriitor Media Fedora..."
+        ryoku-i18n-aplica --reapply-mediawriter || true
+    fi
+    ryoku_pkg_pause
+}
+
+remove_flow() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+    local installed
+    installed="$(list_installed_apps)"
+    if [[ -z "${installed}" ]]; then
+        clear
+        echo "Nu există aplicații Flatpak instalate pe sistem."
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    local selection
+    selection="$(
+        printf '%s\n' "${installed}" | fzf \
+            --ansi \
+            --multi \
+            --delimiter=$'\t' \
+            --with-nth=1 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🗑️  Ryoku Flathub • Eliminare Programe " \
+            --border-label-pos=3 \
+            --prompt="Găsește program instalat ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="TAB: selecție multiplă │ ENTER: dezinstalează │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview-local {2} {3}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    local sys_ids=() usr_ids=()
+    local sc id
+    while IFS=$'\t' read -r _ sc id; do
+        [[ -n "${id}" ]] || continue
+        if [[ "${sc}" == "user" ]]; then
+            usr_ids+=("${id}")
+        else
+            sys_ids+=("${id}")
+        fi
+    done <<< "${selection}"
+
+    [[ ${#sys_ids[@]} -gt 0 || ${#usr_ids[@]} -gt 0 ]] || return 0
+
+    clear
+    echo "Se vor dezinstala aplicațiile Flatpak:"
+    [[ ${#sys_ids[@]} -gt 0 ]] && printf '  • [system] %s\n' "${sys_ids[@]}"
+    [[ ${#usr_ids[@]} -gt 0 ]] && printf '  • [user]   %s\n' "${usr_ids[@]}"
+    echo ""
+
+    if [[ ${#sys_ids[@]} -gt 0 ]]; then
+        flatpak uninstall --system -y "${sys_ids[@]}" || true
+        flatpak uninstall --system --unused -y || true
+    fi
+    if [[ ${#usr_ids[@]} -gt 0 ]]; then
+        flatpak uninstall --user -y "${usr_ids[@]}" || true
+        flatpak uninstall --user --unused -y || true
+    fi
+    ryoku_pkg_pause
+}
+
+SELF_SCRIPT="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")"
+
+case "${1:-}" in
+    --preview-main)
+        shift
+        preview_main "${1:-}"
+        exit 0
+        ;;
+    --preview-remote)
+        shift
+        preview_remote "${1:-}"
+        exit 0
+        ;;
+    --preview-local)
+        shift
+        preview_local "${1:-system}" "${2:-}"
+        exit 0
+        ;;
+    --preview-update)
+        shift
+        preview_update "${1:-all}" "${2:-ALL}"
+        exit 0
+        ;;
+    --list-updates)
+        list_update_apps
+        exit 0
+        ;;
+    --list-remote)
+        ensure_flatpak_flathub
+        list_remote_apps
+        exit 0
+        ;;
+    --list-installed)
+        list_installed_apps
+        exit 0
+        ;;
+esac
+
+ensure_flatpak_flathub
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+while true; do
+    choice="$(
+        printf '%s\n' \
+            "📦 Instalare programe Flathub" \
+            "⬆️  Actualizare programe Flathub" \
+            "🗑️  Eliminare programe Flathub" \
+            "🚪 Ieși" | fzf \
+            --ansi \
+            --layout=reverse \
+            --border=rounded \
+            --border-label="  Ryoku • Manager Flathub " \
+            --border-label-pos=3 \
+            --prompt="Alege opțiunea ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="ENTER: deschide │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview-main {}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || exit 0
+
+    case "${choice}" in
+        *"Instalare programe Flathub"*) install_flow ;;
+        *"Actualizare programe Flathub"*) update_flow ;;
+        *"Eliminare programe Flathub"*) remove_flow ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

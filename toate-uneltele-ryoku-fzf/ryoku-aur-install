@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+AUR_HELPER=""
+if command -v paru >/dev/null 2>&1; then
+    AUR_HELPER="paru"
+elif command -v yay >/dev/null 2>&1; then
+    AUR_HELPER="yay"
+else
+    echo "Eroare: Nu a fost găsit nici paru, nici yay."
+    ryoku_pkg_pause
+    exit 1
+fi
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+list_aur_packages() {
+    awk '
+        NR == FNR { installed[$1] = 1; next }
+        {
+            if ($1 in installed) {
+                printf "%-42s \033[36m[instalat]\033[0m\n", $1
+            } else {
+                printf "%s\n", $1
+            }
+        }
+    ' <(pacman -Qmq) <("${AUR_HELPER}" -Slqa)
+}
+
+selection=$(
+    list_aur_packages | fzf \
+        --ansi \
+        --multi \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 󰣇 Ryoku • Instalare Programe AUR (${AUR_HELPER}) " \
+        --border-label-pos=3 \
+        --prompt="Găsire în AUR ❯ " \
+        --pointer="▶" \
+        --marker="✓" \
+        --header="TAB: selecție multiplă │ ENTER: instalează │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --preview="pkg=\$(echo {} | awk '{print \$1}'); ${AUR_HELPER} -Si \"\$pkg\" 2>/dev/null" \
+        --preview-window="right:55%:wrap:border-rounded"
+) || exit 0
+
+mapfile -t pkgs < <(echo "${selection}" | awk '{print $1}' | sed '/^$/d')
+
+if [[ ${#pkgs[@]} -eq 0 ]]; then
+    exit 0
+fi
+
+clear
+echo "Se vor instala din AUR (${AUR_HELPER}):"
+printf '  • %s\n' "${pkgs[@]}"
+echo ""
+"${AUR_HELPER}" -S --needed "${pkgs[@]}" || true
+ryoku_pkg_pause

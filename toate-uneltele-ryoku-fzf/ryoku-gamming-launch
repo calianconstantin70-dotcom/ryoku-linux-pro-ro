@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export DXVK_CONFIG_FILE="${DXVK_CONFIG_FILE:-$HOME/.config/dxvk.conf}"
+export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-12G}"
+export MESA_SHADER_CACHE_DISABLE=false
+export MESA_VK_WSI_PRESENT_MODE=immediate
+export AMD_VULKAN_ICD=RADV
+export mesa_glthread=true
+export vblank_mode=0
+export PROTON_USE_NTSYNC=1
+export PROTON_NO_WM_DECORATION=1
+export PROTON_ENABLE_NVAPI=0
+export PROTON_ENABLE_WAYLAND=0
+export WINE_FULLSCREEN_FSR="${WINE_FULLSCREEN_FSR:-1}"
+export WINE_FULLSCREEN_FSR_STRENGTH="${WINE_FULLSCREEN_FSR_STRENGTH:-2}"
+export ENABLE_GAMEMODE=1
+export GAMEMODE=1
+
+if command -v gamemoderun >/dev/null 2>&1; then
+    exec gamemoderun "$@"
+fi
+exec "$@"

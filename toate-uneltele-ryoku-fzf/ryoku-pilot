@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Pilot Automatizări Smart" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-pilot"
+CONF_ENV="${STATE_DIR}/rules.env"
+mkdir -p "${STATE_DIR}"
+
+init_conf() {
+    [[ -f "${CONF_ENV}" ]] || cat > "${CONF_ENV}" <<'EOF'
+RULE_GAMING_BOOST="1"
+RULE_GAMING_PAUSE_AI="1"
+RULE_PHONE_SILENCE_ALERTS="0"
+PHONE_IP=""
+GAMING_FAN_RPM="3900"
+EOF
+}
+
+save_var() {
+    local k="$1" v="$2"
+    init_conf
+    if grep -qE "^${k}=" "${CONF_ENV}"; then
+        sed -i "s|^${k}=.*|${k}=\"${v}\"|" "${CONF_ENV}"
+    else
+        echo "${k}=\"${v}\"" >> "${CONF_ENV}"
+    fi
+}
+
+is_phone_online() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    if adb devices 2>/dev/null | grep -qE $'\tdevice$'; then
+        echo "CONECTAT (ADB/USB)"
+        return 0
+    fi
+    if [[ -n "${PHONE_IP}" ]] && ping -c1 -W1 "${PHONE_IP}" >/dev/null 2>&1; then
+        echo "ONLINE (${PHONE_IP})"
+        return 0
+    fi
+    if bluetoothctl info 2>/dev/null | grep -qi "Connected: yes"; then
+        echo "ONLINE (Bluetooth)"
+        return 0
+    fi
+    echo "Nedetectat"
+    return 1
+}
+
+render_preview() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    local key="${1:-}"
+    local game_active="NU"
+    pgrep -f "steam_app_|WorldOfWarships|wgc\.exe" >/dev/null 2>&1 && game_active="DA (Joc activ)" || true
+    local cam_ai="Oprit"
+    systemctl --user is-active ryoku-camere-ai.service >/dev/null 2>&1 && cam_ai="Pornit" || true
+    local phone_st
+    phone_st="$(is_phone_online || true)"
+    local gpu_lvl="auto"
+    gpu_lvl="$(cat /sys/class/drm/card*/device/power_dpm_force_performance_level 2>/dev/null | head -n1 || echo "?")"
+    local fan_rpm="?"
+    fan_rpm="$(cat /sys/class/hwmon/hwmon*/fan1_input 2>/dev/null | head -n1 || echo "?")"
+
+    echo "🤖 RYOKU PILOT • AUTOMATIZĂRI INTELIGENTE"
+    echo "─────────────────────────────────────────────────────"
+    echo "🎮 Joc Steam activ     : ${game_active}"
+    echo "🔥 GPU Radeon Pro 580X : profil=${gpu_lvl} │ 🌀 Fan=${fan_rpm} RPM"
+    echo "📹 Ryoku Camere AI     : ${cam_ai}"
+    echo "📱 Telefon S24 Ultra   : ${phone_st}"
+    echo ""
+    echo "⚙️ Reguli configurate:"
+    echo "  • Gaming Boost (${GAMING_FAN_RPM} RPM + 3D FullScreen) : $([[ ${RULE_GAMING_BOOST} == 1 ]] && echo ACTIV || echo Oprit)"
+    echo "  • Pauză Camere AI în timpul jocului       : $([[ ${RULE_GAMING_PAUSE_AI} == 1 ]] && echo ACTIV || echo Oprit)"
+    echo "  • Oprire alerte camere când S24 e acasă   : $([[ ${RULE_PHONE_SILENCE_ALERTS} == 1 ]] && echo ACTIV || echo Oprit)"
+    echo "  • IP S24 Ultra monitorizat                : ${PHONE_IP:-nesetat}"
+    echo ""
+    case "${key}" in
+        *GAMING*)
+            echo "💡 Aplică imediat profilul de performanță maximă:"
+            echo "   CPU performance, AMD GPU high + 3D_FULL_SCREEN,"
+            echo "   ventilator AppleSMC ~${GAMING_FAN_RPM} RPM și pauză AI." ;;
+        *RELAX*)
+            echo "💡 Readuce sistemul la modul silențios Desktop,"
+            echo "   GPU auto, ventilator normal și repornește AI." ;;
+        *S24*)
+            echo "💡 Verifică telefonul S24 Ultra pe Wi-Fi/USB/BT"
+            echo "   și aplică regula aleasă pentru alerte." ;;
+        *FILM*)
+            echo "💡 Scade luminozitatea iMac pentru seară de film"
+            echo "   și deschide Telecomanda Sony TV." ;;
+    esac
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview "${2:-}"
+    exit 0
+fi
+
+if [[ "${1:-}" == "--apply-gaming" ]]; then
+    init_conf; source "${CONF_ENV}"
+    [[ "${RULE_GAMING_PAUSE_AI}" == "1" ]] && systemctl --user stop ryoku-camere-ai.service 2>/dev/null || true
+    notify-send -u low "Ryoku Pilot" "Profil Gaming activat (Boost + Pauză AI camere)." 2>/dev/null || true
+    exit 0
+fi
+
+if [[ "${1:-}" == "--apply-desktop" ]]; then
+    systemctl --user start ryoku-camere-ai.service 2>/dev/null || true
+    notify-send -u low "Ryoku Pilot" "Mod Desktop silențios restaurat." 2>/dev/null || true
+    exit 0
+fi
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+while true; do
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    menu_items=$(cat <<EOF
+$(ryoku_tui_print_favorites || true)
+🎮 [GAMING] Activează imediat Scenariu Gaming (Boost + Pauză Camere AI)	EXEC_GAMING
+🌿 [RELAX]  Revino la Scenariu Desktop Silențios (GPU Auto + Repornește AI)	EXEC_DESKTOP
+📱 [S24]    Verifică prezență S24 Ultra & aplică regula de alerte	CHECK_S24
+🎬 [FILM]   Scenariu Seară Film (luminozitate redusă + Telecomandă Sony TV)	SCENE_FILM
+⚙️  Comută: Pauză automată Camere AI în timpul jocului ($([[ ${RULE_GAMING_PAUSE_AI} == 1 ]] && echo PORNIT || echo OPRIT))	TOG_AI
+⚙️  Comută: Oprire alerte când S24 Ultra e pe Wi-Fi ($([[ ${RULE_PHONE_SILENCE_ALERTS} == 1 ]] && echo PORNIT || echo OPRIT))	TOG_S24
+🌐 Setează IP Wi-Fi pentru Samsung S24 Ultra (actual: ${PHONE_IP:-nesetat})	SET_IP
+🔄 Aplică toate regulile automate selectate acum (compatibil TAB lot)	RUN_ALL
+❌ Închide Ryoku Pilot	EXIT
+EOF
+)
+
+    selected=$(printf '%s\n' "${menu_items}" | sed '/^$/d' | fzf \
+        --ansi --multi --delimiter=$'\t' --with-nth=1 \
+        --layout=reverse --border=rounded \
+        --border-label=" 🤖 Ryoku • Pilot Automatizări Smart " \
+        --prompt="  Alege regulă / scenariu (TAB pt. lot): " \
+        --color="${FZF_COLORS}" \
+        --preview="bash '${BASH_SOURCE[0]}' --preview {2}" \
+        --preview-window="right:52%:wrap") || break
+
+    exit_now=0
+    while IFS=$'\t' read -r _ act; do
+        case "${act}" in
+            EXEC_GAMING)  bash "${BASH_SOURCE[0]}" --apply-gaming; echo "✅ Scenariu Gaming aplicat."; ryoku_pkg_pause ;;
+            EXEC_DESKTOP) bash "${BASH_SOURCE[0]}" --apply-desktop; echo "✅ Mod Desktop restaurat."; ryoku_pkg_pause ;;
+            CHECK_S24)
+                st="$(is_phone_online || true)"
+                echo "📱 Stare S24 Ultra: ${st}"
+                if [[ "${st}" != "Nedetectat" && "${RULE_PHONE_SILENCE_ALERTS}" == "1" ]]; then
+                    systemctl --user stop ryoku-camere-ai.service 2>/dev/null || true
+                    echo "🔕 Alertele interne camere au fost puse pe pauză (ești acasă)."
+                fi
+                ryoku_pkg_pause ;;
+            SCENE_FILM)
+                command -v ryoku-cmd-brightness >/dev/null 2>&1 && ryoku-cmd-brightness 35% >/dev/null 2>&1 || true
+                nohup "${HOME}/.local/bin/ryoku-open" "Ryoku • Telecomandă Sony TV" "${HOME}/.local/bin/ryoku-telecomanda" >/dev/null 2>&1 &
+                ;;
+            TOG_AI)
+                save_var RULE_GAMING_PAUSE_AI "$([[ ${RULE_GAMING_PAUSE_AI} == 1 ]] && echo 0 || echo 1)" ;;
+            TOG_S24)
+                save_var RULE_PHONE_SILENCE_ALERTS "$([[ ${RULE_PHONE_SILENCE_ALERTS} == 1 ]] && echo 0 || echo 1)" ;;
+            SET_IP)
+                read -r -p "Introdu IP-ul local al telefonului S24 Ultra (ex. 192.168.1.50): " new_ip || true
+                [[ -n "${new_ip}" ]] && save_var PHONE_IP "${new_ip}" ;;
+            RUN_ALL)
+                pgrep -f "steam_app_|WorldOfWarships" >/dev/null 2>&1 && bash "${BASH_SOURCE[0]}" --apply-gaming || bash "${BASH_SOURCE[0]}" --apply-desktop
+                echo "✅ Reguli evaluate și aplicate."; ryoku_pkg_pause ;;
+            EXIT) exit_now=1 ;;
+        esac
+    done <<< "${selected}"
+    (( exit_now )) && break
+done

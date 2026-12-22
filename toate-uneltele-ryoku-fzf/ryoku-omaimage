@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Studio FZF pentru OmaImage (100% în limba română + prompturi AI RO -> EN)
+set -euo pipefail
+
+OMA_BIN="${HOME}/.local/bin/omaimage"
+OUT_DIR="${HOME}/Imagini/OmaImage-AI"
+mkdir -p "${OUT_DIR}"
+
+pick_file() {
+    local title="$1"
+    if command -v fzf >/dev/null 2>&1; then
+        find "${HOME}/Imagini" "${HOME}/Descărcări" "${HOME}/Documente" "${HOME}/Desktop" \
+            -maxdepth 3 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.psd' -o -iname '*.psb' -o -iname '*.dng' -o -iname '*.tif' -o -iname '*.tiff' \) 2>/dev/null \
+            | fzf --prompt="${title} > " --height=75% --layout=reverse --border --header="Alege o imagine (ESC pentru cale manuală)" || true
+    fi
+}
+
+ask_file() {
+    local title="$1"
+    local picked
+    picked="$(pick_file "$title")"
+    if [[ -n "${picked}" ]]; then
+        printf '%s' "${picked}"
+        return 0
+    fi
+    read -r -p "${title} (cale completă fișier): " picked
+    printf '%s' "${picked/#\~/$HOME}"
+}
+
+stamp() { date +%Y%m%d-%H%M%S; }
+
+run_and_pause() {
+    echo ""
+    "$@" || true
+    echo ""
+    read -r -p "Apasă ENTER pentru a reveni în meniu..." _
+}
+
+while true; do
+    clear
+    MENU=$(cat <<'EOF'
+1. 🎨 Deschide OmaImage (Editor Grafic 100% Română)
+2. ✨ Generează imagine din text în română (FLUX.2 / Z-Image)
+3. 🖌️  Editează o imagine cu prompt în română (FLUX.2)
+4. 🎯 Selectează obiect după descriere în română (SAM 3 / AI Select)
+5. 🪄 Șterge obiect / Umplere AI inteligentă (LaMa)
+6. ↔️  Extinde pânza AI (LaMa fără prompt sau FLUX.2 cu prompt RO)
+7. 🔍 Mărește rezoluția AI 2x / 4x (Nomos8k)
+8. 🧠 Modele AI disponibile & Configurare (list / verify / Setup AI)
+9. 📘 Ajutor comenzi CLI OmaImage (în română)
+0. 🚪 Ieșire
+EOF
+)
+    choice="$(printf '%s\n' "$MENU" | fzf --ansi --height=85% --layout=reverse --border \
+        --header="OmaImage • Studio AI & Foto în Limba Română (SUPER + CONTROL + ALT + I)" \
+        --prompt="Alege unealta > " || true)"
+
+    [[ -z "${choice}" || "${choice}" == 0.* ]] && exit 0
+
+    case "${choice}" in
+        1.*)
+            nohup "${OMA_BIN}" >/dev/null 2>&1 &
+            disown || true
+            exit 0
+            ;;
+        2.*)
+            read -r -p "Descrie în română ce imagine vrei să generezi: " prompt
+            [[ -z "${prompt}" ]] && continue
+            read -r -p "Model [auto / flux / z-image] (Enter = auto): " model
+            model="${model:-auto}"
+            out="${OUT_DIR}/gen-$(stamp).png"
+            echo "Se generează în ${out}..."
+            run_and_pause "${OMA_BIN}" ai generate --model "${model}" --prompt "${prompt}" -o "${out}"
+            ;;
+        3.*)
+            src="$(ask_file 'Imagine de editat')"
+            [[ -z "${src}" || ! -f "${src}" ]] && continue
+            read -r -p "Ce vrei să modifici în poză (în română): " prompt
+            [[ -z "${prompt}" ]] && continue
+            out="${OUT_DIR}/edit-$(stamp).png"
+            echo "Se editează în ${out}..."
+            run_and_pause "${OMA_BIN}" ai edit -i "${src}" --prompt "${prompt}" -o "${out}"
+            ;;
+        4.*)
+            src="$(ask_file 'Imagine pentru selecție')"
+            [[ -z "${src}" || ! -f "${src}" ]] && continue
+            read -r -p "Scrie obiectul în română (ex: mașină roșie) sau Enter pt [subject/people/animal/sky]: " desc
+            out="${OUT_DIR}/masca-$(stamp).png"
+            if [[ -n "${desc}" && ! "${desc}" =~ ^(subject|people|animal|sky)$ ]]; then
+                run_and_pause "${OMA_BIN}" ai select -i "${src}" --text "${desc}" -o "${out}"
+            else
+                tool="${desc:-subject}"
+                run_and_pause "${OMA_BIN}" ai select "${tool}" -i "${src}" -o "${out}"
+            fi
+            ;;
+        5.*)
+            src="$(ask_file 'Imagine pentru ștergere obiect')"
+            [[ -z "${src}" || ! -f "${src}" ]] && continue
+            read -r -p "Descriere obiect de șters (ex: mașină roșie) sau mod [subject/sky/animal]: " desc
+            out="${OUT_DIR}/reparat-$(stamp).png"
+            if [[ -n "${desc}" && ! "${desc}" =~ ^(subject|people|animal|sky)$ ]]; then
+                run_and_pause "${OMA_BIN}" ai fill -i "${src}" --text "${desc}" -o "${out}"
+            else
+                tool="${desc:-subject}"
+                run_and_pause "${OMA_BIN}" ai fill -i "${src}" --select "${tool}" -o "${out}"
+            fi
+            ;;
+        6.*)
+            src="$(ask_file 'Imagine de extins')"
+            [[ -z "${src}" || ! -f "${src}" ]] && continue
+            read -r -p "Pixeli stânga [0]: " l; l="${l:-0}"
+            read -r -p "Pixeli dreapta [256]: " r; r="${r:-256}"
+            read -r -p "Pixeli sus [0]: " t; t="${t:-0}"
+            read -r -p "Pixeli jos [0]: " b; b="${b:-0}"
+            read -r -p "Prompt opțional în română pentru continuare (Enter = LaMa automat): " prompt
+            out="${OUT_DIR}/extins-$(stamp).png"
+            if [[ -n "${prompt}" ]]; then
+                run_and_pause "${OMA_BIN}" ai extend -i "${src}" --left "$l" --right "$r" --top "$t" --bottom "$b" --model flux --prompt "${prompt}" -o "${out}"
+            else
+                run_and_pause "${OMA_BIN}" ai extend -i "${src}" --left "$l" --right "$r" --top "$t" --bottom "$b" -o "${out}"
+            fi
+            ;;
+        7.*)
+            src="$(ask_file 'Imagine de mărit')"
+            [[ -z "${src}" || ! -f "${src}" ]] && continue
+            read -r -p "Factor mărire [2 sau 4] (Enter = 2): " fac; fac="${fac:-2}"
+            read -r -p "Intensitate detalii AI [0-100] (Enter = 70): " str; str="${str:-70}"
+            out="${OUT_DIR}/upscale-${fac}x-$(stamp).png"
+            run_and_pause "${OMA_BIN}" ai upscale -i "${src}" --factor "${fac}" --strength "${str}" -o "${out}"
+            ;;
+        8.*)
+            echo ""
+            "${OMA_BIN}" ai list || true
+            echo ""
+            read -r -p "Vrei să deschizi 'Configurare AI Local' în OmaImage GUI? [d/N]: " ans
+            if [[ "${ans,,}" == "d" || "${ans,,}" == "y" ]]; then
+                nohup "${OMA_BIN}" --setup-ai >/dev/null 2>&1 &
+                disown || true
+            else
+                read -r -p "Apasă ENTER..." _
+            fi
+            ;;
+        9.*)
+            run_and_pause "${OMA_BIN}" --help
+            ;;
+    esac
+done

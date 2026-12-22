@@ -1,0 +1,745 @@
+#!/usr/bin/env python3
+import subprocess, json, sys
+
+def main():
+    try:
+        base_out = subprocess.check_output(["ryoku-hub", "keybinds"], text=True)
+        data = json.loads(base_out)
+    except Exception:
+        sys.exit(1)
+
+    cats = data.get("categories", [])
+
+    # Filtram tastele care nu trebuie sa apara in Kit
+    disabled_chords = {
+        "SUPER + E",
+        "SUPER + B",
+        "SUPER + J",
+        "SUPER + SHIFT + N",
+        "SUPER + SHIFT + C",
+        "SUPER + T",
+        "SUPER + O",
+        "SUPER + SHIFT + B",
+        "SUPER + SHIFT + ALT + B",
+        "SUPER + SHIFT + M",
+        "SUPER + L",
+        "SUPER + ALT + L"
+    }
+    for cat in cats:
+        cat["binds"] = [b for b in cat.get("binds", []) if b.get("combo") not in disabled_chords and b.get("chord") not in disabled_chords]
+
+    cat_map = {c["name"]: c for c in cats}
+
+    # 1. Apps
+    apps_cat = cat_map.get("Apps")
+    if apps_cat:
+        apps_cat["binds"].extend([
+            {
+                "id": "omarchy.editor",
+                "category": "Apps",
+                "label": "Editor de text",
+                "hint": "Deschide editorul de text",
+                "keys": ["Super", "N"],
+                "default": "SUPER + N",
+                "chord": "SUPER + N",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Editor de text",
+                "combo": "SUPER + N"
+            },
+            {
+                "id": "omarchy.browser",
+                "category": "Apps",
+                "label": "Browser (Firefox)",
+                "hint": "Deschide Firefox",
+                "keys": ["Super", "Shift", "Enter"],
+                "default": "SUPER + SHIFT + Return",
+                "chord": "SUPER + SHIFT + Return",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Browser (Firefox)",
+                "combo": "SUPER + SHIFT + Return"
+            },
+            {
+                "id": "omarchy.browser_priv",
+                "category": "Apps",
+                "label": "Browser privat (Firefox)",
+                "hint": "Deschide fereastră privată Firefox",
+                "keys": ["Super", "Shift", "Alt", "Enter"],
+                "default": "SUPER + SHIFT + ALT + Return",
+                "chord": "SUPER + SHIFT + ALT + Return",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Browser privat (Firefox)",
+                "combo": "SUPER + SHIFT + ALT + Return"
+            },
+            {
+                "id": "omarchy.files",
+                "category": "Apps",
+                "label": "Manager fișiere (Flea)",
+                "hint": "Deschide managerul de fișiere implicit (Flea)",
+                "keys": ["Super", "Shift", "F"],
+                "default": "SUPER + SHIFT + F",
+                "chord": "SUPER + SHIFT + F",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Manager fișiere",
+                "combo": "SUPER + SHIFT + F"
+            },
+            {
+                "id": "omarchy.calc",
+                "category": "Apps",
+                "label": "Calculator",
+                "hint": "Deschide calculatorul",
+                "keys": ["Super", "Shift", "Q"],
+                "default": "SUPER + SHIFT + Q",
+                "chord": "SUPER + SHIFT + Q",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Calculator",
+                "combo": "SUPER + SHIFT + Q"
+            },
+            {
+                "id": "omarchy.tmux",
+                "category": "Apps",
+                "label": "Terminal (Tmux)",
+                "hint": "Terminal cu sesiune Tmux",
+                "keys": ["Super", "Alt", "Return"],
+                "default": "SUPER + ALT + Return",
+                "chord": "SUPER + ALT + Return",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Terminal (Tmux)",
+                "combo": "SUPER + ALT + Return"
+            },
+            {
+                "id": "omarchy.passwords",
+                "category": "Apps",
+                "label": "Parole",
+                "hint": "Manager parole",
+                "keys": ["Super", "Shift", "/"],
+                "default": "SUPER + SHIFT + SLASH",
+                "chord": "SUPER + SHIFT + SLASH",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Manager parole",
+                "combo": "SUPER + SHIFT + /"
+            },
+            {
+                "id": "omarchy.btop",
+                "category": "Apps",
+                "label": "Monitor sistem",
+                "hint": "Deschide monitorul btop în terminal",
+                "keys": ["Super", "Ctrl", "T"],
+                "default": "SUPER + CONTROL + T",
+                "chord": "SUPER + CONTROL + T",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Monitor sistem (btop)",
+                "combo": "SUPER + CTRL + T"
+            },
+            {
+                "id": "ryoku.game_vibes",
+                "category": "Apps",
+                "label": "Game Vibes (Jocuri Arcade Retro)",
+                "hint": "Deschide Game Vibes Retro-Neon Arcade (Vapor, Curse, Șah, Cărți)",
+                "keys": ["Super", "Ctrl", "G"],
+                "default": "SUPER + CONTROL + G",
+                "chord": "SUPER + CONTROL + G",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Game Vibes (Jocuri Arcade Retro)",
+                "combo": "SUPER + CTRL + G"
+            }
+        ])
+
+    # 2. Windows (Tiling Omarchy)
+    win_cat = cat_map.get("Windows")
+    if win_cat:
+        win_cat["binds"].extend([
+            {
+                "id": "omarchy.split",
+                "category": "Windows",
+                "label": "Comutare split",
+                "hint": "Schimbă direcția de split a ferestrelor (Omarchy)",
+                "keys": ["Super", "J"],
+                "default": "SUPER + J",
+                "chord": "SUPER + J",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Comutare split (Omarchy)",
+                "combo": "SUPER + J"
+            },
+            {
+                "id": "omarchy.maximize",
+                "category": "Windows",
+                "label": "Maximizat",
+                "hint": "Fereastră pe toată lățimea ecranului",
+                "keys": ["Super", "Alt", "F"],
+                "default": "SUPER + ALT + F",
+                "chord": "SUPER + ALT + F",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Maximizat (Full width)",
+                "combo": "SUPER + ALT + F"
+            },
+            {
+                "id": "omarchy.fullscreen",
+                "category": "Windows",
+                "label": "Ecran complet",
+                "hint": "Comută fullscreen complet",
+                "keys": ["Super", "Ctrl", "F"],
+                "default": "SUPER + CONTROL + F",
+                "chord": "SUPER + CONTROL + F",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Ecran complet (Fullscreen)",
+                "combo": "SUPER + CONTROL + F"
+            },
+            {
+                "id": "omarchy.popout",
+                "category": "Windows",
+                "label": "Pop-out fereastră",
+                "hint": "Plutitoare și fixată pe ecran (float & pin)",
+                "keys": ["Super", "A"],
+                "default": "SUPER + A",
+                "chord": "SUPER + A",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Pop-out (Float & Pin)",
+                "combo": "SUPER + A"
+            },
+            {
+                "id": "omarchy.pseudo",
+                "category": "Windows",
+                "label": "Fereastră pseudo",
+                "hint": "Comută modul pseudo-tiling",
+                "keys": ["Super", "P"],
+                "default": "SUPER + P",
+                "chord": "SUPER + P",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Fereastră pseudo",
+                "combo": "SUPER + P"
+            },
+            {
+                "id": "omarchy.group",
+                "category": "Windows",
+                "label": "Grupare tab-uri",
+                "hint": "Grupează ferestrele în tab-uri",
+                "keys": ["Super", "G"],
+                "default": "SUPER + G",
+                "chord": "SUPER + G",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Grupare ferestre (Tabs)",
+                "combo": "SUPER + G"
+            },
+            {
+                "id": "omarchy.group_cycle",
+                "category": "Windows",
+                "label": "Ciclare tab-uri",
+                "hint": "Următorul tab din grup",
+                "keys": ["Super", "Alt", "Tab"],
+                "default": "SUPER + ALT + Tab",
+                "chord": "SUPER + ALT + Tab",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Ciclare tab grup",
+                "combo": "SUPER + ALT + Tab"
+            },
+            {
+                "id": "omarchy.scratchpad",
+                "category": "Windows",
+                "label": "Scratchpad",
+                "hint": "Afișează / ascunde scratchpad",
+                "keys": ["Super", "`"],
+                "default": "SUPER + grave",
+                "chord": "SUPER + grave",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Scratchpad",
+                "combo": "SUPER + `"
+            },
+            {
+                "id": "omarchy.scratchpad_move",
+                "category": "Windows",
+                "label": "Trimite în scratchpad",
+                "hint": "Mută fereastra activă în scratchpad",
+                "keys": ["Super", "Alt", "S"],
+                "default": "SUPER + ALT + S",
+                "chord": "SUPER + ALT + S",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Trimite în scratchpad",
+                "combo": "SUPER + ALT + S"
+            },
+            {
+                "id": "omarchy.cycle_layout",
+                "category": "Windows",
+                "label": "Schimbă mod ferestre (ciclic)",
+                "hint": "Dwindle → Master → Scrolling → Floating",
+                "keys": ["Super", "L"],
+                "default": "SUPER + L",
+                "chord": "SUPER + L",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Comutare ciclică moduri ferestre",
+                "combo": "SUPER + L"
+            }
+        ])
+
+    # 3. Clipboard universal
+    clip_binds = [
+        {
+            "id": "omarchy.copy",
+            "category": "Clipboard",
+            "label": "Copiază",
+            "hint": "Copiere universală (inclusiv terminal)",
+            "keys": ["Super", "C"],
+            "default": "SUPER + C",
+            "chord": "SUPER + C",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Copiază universal",
+            "combo": "SUPER + C"
+        },
+        {
+            "id": "omarchy.paste",
+            "category": "Clipboard",
+            "label": "Lipește",
+            "hint": "Lipire universală (inclusiv terminal)",
+            "keys": ["Super", "V"],
+            "default": "SUPER + V",
+            "chord": "SUPER + V",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Lipește universal",
+            "combo": "SUPER + V"
+        },
+        {
+            "id": "omarchy.cut",
+            "category": "Clipboard",
+            "label": "Taie",
+            "hint": "Taie textul selectat",
+            "keys": ["Super", "X"],
+            "default": "SUPER + X",
+            "chord": "SUPER + X",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Taie",
+            "combo": "SUPER + X"
+        },
+        {
+            "id": "omarchy.ctrl_v_disabled",
+            "category": "Clipboard",
+            "label": "Ctrl + V dezactivat",
+            "hint": "Tasta Ctrl+V nu face nimic (folosește Super+V pentru lipire)",
+            "keys": ["Ctrl", "V"],
+            "default": "CONTROL + V",
+            "chord": "CONTROL + V",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ctrl + V (Dezactivat)",
+            "combo": "CONTROL + V"
+        },
+        {
+            "id": "omarchy.clipboard_mgr",
+            "category": "Clipboard",
+            "label": "Manager clipboard",
+            "hint": "Deschide panoul de istoric clipboard",
+            "keys": ["Super", "Ctrl", "V"],
+            "default": "SUPER + CONTROL + V",
+            "chord": "SUPER + CONTROL + V",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Manager clipboard",
+            "combo": "SUPER + CTRL + V"
+        }
+    ]
+    cats.append({"name": "Clipboard", "binds": clip_binds})
+
+    # 4. Web Apps
+    web_binds = [
+        {
+            "id": "omarchy.chatgpt",
+            "category": "Web Apps",
+            "label": "ChatGPT",
+            "hint": "Deschide ChatGPT",
+            "keys": ["Super", "Shift", "A"],
+            "default": "SUPER + SHIFT + A",
+            "chord": "SUPER + SHIFT + A",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "ChatGPT",
+            "combo": "SUPER + SHIFT + A"
+        },
+        {
+            "id": "omarchy.grok",
+            "category": "Web Apps",
+            "label": "Grok",
+            "hint": "Deschide Grok",
+            "keys": ["Super", "Shift", "Alt", "A"],
+            "default": "SUPER + SHIFT + ALT + A",
+            "chord": "SUPER + SHIFT + ALT + A",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Grok",
+            "combo": "SUPER + SHIFT + ALT + A"
+        },
+        {
+            "id": "omarchy.email",
+            "category": "Web Apps",
+            "label": "Email",
+            "hint": "Deschide Email",
+            "keys": ["Super", "Shift", "E"],
+            "default": "SUPER + SHIFT + E",
+            "chord": "SUPER + SHIFT + E",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Email",
+            "combo": "SUPER + SHIFT + E"
+        },
+        {
+            "id": "omarchy.youtube",
+            "category": "Web Apps",
+            "label": "YouTube",
+            "hint": "Deschide YouTube",
+            "keys": ["Super", "Shift", "Y"],
+            "default": "SUPER + SHIFT + Y",
+            "chord": "SUPER + SHIFT + Y",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "YouTube",
+            "combo": "SUPER + SHIFT + Y"
+        },
+        {
+            "id": "omarchy.whatsapp",
+            "category": "Web Apps",
+            "label": "WhatsApp",
+            "hint": "Deschide WhatsApp Web",
+            "keys": ["Super", "Shift", "Alt", "G"],
+            "default": "SUPER + SHIFT + ALT + G",
+            "chord": "SUPER + SHIFT + ALT + G",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "WhatsApp",
+            "combo": "SUPER + SHIFT + ALT + G"
+        },
+        {
+            "id": "omarchy.photos",
+            "category": "Web Apps",
+            "label": "Google Photos",
+            "hint": "Deschide Google Photos",
+            "keys": ["Super", "Shift", "P"],
+            "default": "SUPER + SHIFT + P",
+            "chord": "SUPER + SHIFT + P",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Google Photos",
+            "combo": "SUPER + SHIFT + P"
+        },
+        {
+            "id": "omarchy.maps",
+            "category": "Web Apps",
+            "label": "Google Maps",
+            "hint": "Deschide Google Maps",
+            "keys": ["Super", "Shift", "S"],
+            "default": "SUPER + SHIFT + S",
+            "chord": "SUPER + SHIFT + S",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Google Maps",
+            "combo": "SUPER + SHIFT + S"
+        },
+        {
+            "id": "omarchy.x",
+            "category": "Web Apps",
+            "label": "X (Twitter)",
+            "hint": "Deschide X / Twitter",
+            "keys": ["Super", "Shift", "X"],
+            "default": "SUPER + SHIFT + X",
+            "chord": "SUPER + SHIFT + X",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "X (Twitter)",
+            "combo": "SUPER + SHIFT + X"
+        }
+    ]
+    cats.append({"name": "Web Apps", "binds": web_binds})
+
+    # 5. Shell Zoom & Keys
+    shell_cat = cat_map.get("Shell")
+    if shell_cat:
+        shell_cat["binds"].extend([
+            {
+                "id": "omarchy.zoom_in",
+                "category": "Shell",
+                "label": "Mărire zoom",
+                "hint": "Mărește factorul de zoom al ecranului",
+                "keys": ["Super", "Ctrl", "Z"],
+                "default": "SUPER + CONTROL + Z",
+                "chord": "SUPER + CONTROL + Z",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Mărire zoom",
+                "combo": "SUPER + CTRL + Z"
+            },
+            {
+                "id": "omarchy.zoom_reset",
+                "category": "Shell",
+                "label": "Resetare zoom",
+                "hint": "Resetează zoom-ul ecranului la normal",
+                "keys": ["Super", "Ctrl", "Alt", "Z"],
+                "default": "SUPER + CONTROL + ALT + Z",
+                "chord": "SUPER + CONTROL + ALT + Z",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Resetare zoom",
+                "combo": "SUPER + CTRL + ALT + Z"
+            },
+            {
+                "id": "omarchy.lock",
+                "category": "Shell",
+                "label": "Blocare ecran",
+                "hint": "Blochează ecranul și sesiunea",
+                "keys": ["Super", "Ctrl", "L"],
+                "default": "SUPER + CONTROL + L",
+                "chord": "SUPER + CONTROL + L",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Blocare ecran",
+                "combo": "SUPER + CTRL + L"
+            },
+            {
+                "id": "omarchy.lock_alt",
+                "category": "Shell",
+                "label": "Blocare ecran (mutat de pe Super+L)",
+                "hint": "Blochează ecranul și sesiunea (ryoku-shell lock)",
+                "keys": ["Super", "Alt", "L"],
+                "default": "SUPER + ALT + L",
+                "chord": "SUPER + ALT + L",
+                "kind": "custom",
+                "rebindable": False,
+                "desc": "Blocare ecran (Alt)",
+                "combo": "SUPER + ALT + L"
+            }
+        ])
+
+    # 6. Ryoku Unelte Pro
+    pro_binds = [
+        {
+            "id": "ryoku.imac_care",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku iMac Care & Thermal Guard",
+            "hint": "Dashboard iMac19,1: grafic 24h AppleSMC RPM, GPU, CPU & Retina 5K",
+            "keys": ["Super", "Ctrl", "I"],
+            "default": "SUPER + CONTROL + I",
+            "chord": "SUPER + CONTROL + I",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku iMac Care & Thermal Guard",
+            "combo": "SUPER + CTRL + I"
+        },
+        {
+            "id": "ryoku.game_hud",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku GameBar & FPS Overlay",
+            "hint": "Overlay gaming peste jocuri fullscreen cu MangoHud, RADV & AppleSMC",
+            "keys": ["Super", "Ctrl", "M"],
+            "default": "SUPER + CONTROL + M",
+            "chord": "SUPER + CONTROL + M",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku GameBar & FPS Overlay",
+            "combo": "SUPER + CTRL + M"
+        },
+        {
+            "id": "ryoku.snap_backup",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku Snap & Timemachine",
+            "hint": "Cronologie vizuală Time Machine pentru snapshot-uri Btrfs / Snapper & Limine",
+            "keys": ["Super", "Ctrl", "S"],
+            "default": "SUPER + CONTROL + S",
+            "chord": "SUPER + CONTROL + S",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku Snap & Timemachine",
+            "combo": "SUPER + CTRL + S"
+        },
+        {
+            "id": "ryoku.nikon_pro",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku Studio Nikon & OmaRAW",
+            "hint": "Import card SD cu SHA-256, preview RAW rapid și export WhatsApp/Web",
+            "keys": ["Super", "Ctrl", "N"],
+            "default": "SUPER + CONTROL + N",
+            "chord": "SUPER + CONTROL + N",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku Studio Nikon & OmaRAW",
+            "combo": "SUPER + CTRL + N"
+        },
+        {
+            "id": "ryoku.camere_ai",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku Camere AI Guard",
+            "hint": "Detecție AI persoane/mișcare DDM's RTSP cu alertă bară & clip 15s",
+            "keys": ["Super", "Ctrl", "C"],
+            "default": "SUPER + CONTROL + C",
+            "chord": "SUPER + CONTROL + C",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku Camere AI Guard",
+            "combo": "SUPER + CTRL + C"
+        },
+        {
+            "id": "omarchy.menu",
+            "category": "Ryoku Unelte Pro",
+            "label": "Meniu Omarchy",
+            "hint": "Deschide meniul complet Omarchy în limba română (SUPER + F1 sau ALT + M)",
+            "keys": ["Super", "F1"],
+            "default": "SUPER + F1",
+            "chord": "SUPER + F1",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Meniu Omarchy (Română)",
+            "combo": "SUPER + F1 / ALT + M"
+        },
+        {
+            "id": "typecraft.omacast",
+            "category": "Ryoku Unelte Pro",
+            "label": "Omacast Launcher",
+            "hint": "Lansator rapid universal tip Spotlight / Raycast (typecraft.omacast)",
+            "keys": ["Alt", "Space"],
+            "default": "ALT + SPACE",
+            "chord": "ALT + SPACE",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Omacast Launcher",
+            "combo": "ALT + SPACE"
+        },
+        {
+            "id": "ryoku.visual_intel",
+            "category": "Ryoku Unelte Pro",
+            "label": "Inteligență Vizuală (Google Lens)",
+            "hint": "Selectare zonă ecran și căutare vizuală (ryoku-cmd-google-lens)",
+            "keys": ["Super", "Shift", "L"],
+            "default": "SUPER + SHIFT + L",
+            "chord": "SUPER + SHIFT + L",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Inteligență Vizuală",
+            "combo": "SUPER + SHIFT + L"
+        },
+        {
+            "id": "ryoku.color_picker",
+            "category": "Ryoku Unelte Pro",
+            "label": "Selector Culoare (Color Picker)",
+            "hint": "Preia codul HEX al pixelului în clipboard (ryoku-cmd-color-picker)",
+            "keys": ["Super", "Shift", "C"],
+            "default": "SUPER + SHIFT + C",
+            "chord": "SUPER + SHIFT + C",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Selector Culoare Hex",
+            "combo": "SUPER + SHIFT + C"
+        },
+        {
+            "id": "ryoku.weather_fx",
+            "category": "Ryoku Unelte Pro",
+            "label": "Efecte Vreme Desktop Live",
+            "hint": "Ploaie, ninsoare, furtună sau senin pe desktop (pauză automată în jocuri)",
+            "keys": ["Super", "Shift", "Alt", "E"],
+            "default": "SUPER + SHIFT + ALT + E",
+            "chord": "SUPER + SHIFT + ALT + E",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Efecte Vreme Desktop",
+            "combo": "SUPER + SHIFT + ALT + E"
+        },
+        {
+            "id": "ryoku.volum",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku Volum & Vizualizator Cava",
+            "hint": "Centru Audio Pro & Vizualizator (mutat pe Super+Ctrl+Alt+V)",
+            "keys": ["Super", "Ctrl", "Alt", "V"],
+            "default": "SUPER + CONTROL + ALT + V",
+            "chord": "SUPER + CONTROL + ALT + V",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku Volum",
+            "combo": "SUPER + CTRL + ALT + V"
+        },
+        {
+            "id": "ryoku.disc_pro",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku Disc Pro & SMART",
+            "hint": "Inspector SMART și manager partiții Btrfs/ext4/exFAT/HFS+/APFS",
+            "keys": ["Super", "Alt", "D"],
+            "default": "SUPER + ALT + D",
+            "chord": "SUPER + ALT + D",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku Disc Pro & SMART",
+            "combo": "SUPER + ALT + D"
+        },
+        {
+            "id": "ryoku.pilot",
+            "category": "Ryoku Unelte Pro",
+            "label": "Ryoku Pilot • Automatizări Inteligente",
+            "hint": "Gaming Boost 3900 RPM, GPU 3D_FULL_SCREEN, pauză Camere AI & S24 Ultra",
+            "keys": ["Super", "Shift", "Alt", "P"],
+            "default": "SUPER + SHIFT + ALT + P",
+            "chord": "SUPER + SHIFT + ALT + P",
+            "kind": "custom",
+            "rebindable": False,
+            "desc": "Ryoku Pilot Automatizări",
+            "combo": "SUPER + SHIFT + ALT + P"
+        }
+,
+        {"id": "ryoku.pkg_install", "category": "Ryoku Unelte Pro", "label": "Ryoku Instalare Pachete", "hint": "Instalare rapidă pachete CachyOS / Arch", "keys": ["Super", "Alt", "I"], "default": "SUPER + ALT + I", "chord": "SUPER + ALT + I", "kind": "custom", "rebindable": False, "desc": "Ryoku Instalare Pachete", "combo": "SUPER + ALT + I"},
+        {"id": "ryoku.aur_install", "category": "Ryoku Unelte Pro", "label": "Ryoku Instalare AUR", "hint": "Caută și instalează pachete din AUR (paru)", "keys": ["Super", "Alt", "A"], "default": "SUPER + ALT + A", "chord": "SUPER + ALT + A", "kind": "custom", "rebindable": False, "desc": "Ryoku Instalare AUR", "combo": "SUPER + ALT + A"},
+        {"id": "ryoku.pkg_remove", "category": "Ryoku Unelte Pro", "label": "Ryoku Eliminare Pachete", "hint": "Dezinstalare curată pachete și dependențe", "keys": ["Super", "Alt", "X"], "default": "SUPER + ALT + X", "chord": "SUPER + ALT + X", "kind": "custom", "rebindable": False, "desc": "Ryoku Eliminare Pachete", "combo": "SUPER + ALT + X"},
+        {"id": "ryoku.apps", "category": "Ryoku Unelte Pro", "label": "Ryoku Meniu Pachete", "hint": "Meniu complet pachete, AUR, Flathub & Web", "keys": ["Super", "Alt", "P"], "default": "SUPER + ALT + P", "chord": "SUPER + ALT + P", "kind": "custom", "rebindable": False, "desc": "Ryoku Meniu Pachete", "combo": "SUPER + ALT + P"},
+        {"id": "ryoku.flathub", "category": "Ryoku Unelte Pro", "label": "Ryoku Manager Flathub", "hint": "Instalare și administrare aplicații Flatpak", "keys": ["Super", "Alt", "B"], "default": "SUPER + ALT + B", "chord": "SUPER + ALT + B", "kind": "custom", "rebindable": False, "desc": "Ryoku Manager Flathub", "combo": "SUPER + ALT + B"},
+        {"id": "ryoku.run", "category": "Ryoku Unelte Pro", "label": "Ryoku Lansator Comenzi", "hint": "Lansator rapid comenzi & programe în fzf", "keys": ["Super", "Alt", "R"], "default": "SUPER + ALT + R", "chord": "SUPER + ALT + R", "kind": "custom", "rebindable": False, "desc": "Ryoku Lansator Comenzi", "combo": "SUPER + ALT + R"},
+        {"id": "ryoku.webprog", "category": "Ryoku Unelte Pro", "label": "Ryoku Programe Web", "hint": "Gestionare aplicații web rapide", "keys": ["Super", "Alt", "W"], "default": "SUPER + ALT + W", "chord": "SUPER + ALT + W", "kind": "custom", "rebindable": False, "desc": "Ryoku Programe Web", "combo": "SUPER + ALT + W"},
+        {"id": "ryoku.media_convert", "category": "Ryoku Unelte Pro", "label": "Ryoku Convertor Media", "hint": "Conversie lot foto/video/audio (RAW, WebP, MP4)", "keys": ["Super", "Alt", "E"], "default": "SUPER + ALT + E", "chord": "SUPER + ALT + E", "kind": "custom", "rebindable": False, "desc": "Ryoku Convertor Media", "combo": "SUPER + ALT + E"},
+        {"id": "ryoku.amd", "category": "Ryoku Unelte Pro", "label": "Ryoku AMD Adrenalin Control", "hint": "Control GPU Radeon Pro 580X (CoreCtrl Performanță)", "keys": ["Super", "Alt", "C"], "default": "SUPER + ALT + C", "chord": "SUPER + ALT + C", "kind": "custom", "rebindable": False, "desc": "Ryoku AMD Adrenalin Control", "combo": "SUPER + ALT + C"},
+        {"id": "ryoku.keyboard", "category": "Ryoku Unelte Pro", "label": "Ryoku Tastatură & Keybind-uri", "hint": "Setări tastatură, layout și scurtături", "keys": ["Super", "Alt", "K"], "default": "SUPER + ALT + K", "chord": "SUPER + ALT + K", "kind": "custom", "rebindable": False, "desc": "Ryoku Tastatură & Keybind-uri", "combo": "SUPER + ALT + K"},
+        {"id": "ryoku.maus", "category": "Ryoku Unelte Pro", "label": "Ryoku Control Mouse & Trackpad", "hint": "Senzitivitate, accelerație și cursoare mouse", "keys": ["Super", "Shift", "Alt", "M"], "default": "SUPER + SHIFT + ALT + M", "chord": "SUPER + SHIFT + ALT + M", "kind": "custom", "rebindable": False, "desc": "Ryoku Control Mouse & Trackpad", "combo": "SUPER + SHIFT + ALT + M"},
+        {"id": "ryoku.telefonecran", "category": "Ryoku Unelte Pro", "label": "Ryoku Telefon pe Ecran & Sunet", "hint": "Oglindire S24 Ultra cu scrcpy și audio Bluetooth/USB", "keys": ["Super", "Shift", "Alt", "C"], "default": "SUPER + SHIFT + ALT + C", "chord": "SUPER + SHIFT + ALT + C", "kind": "custom", "rebindable": False, "desc": "Ryoku Telefon pe Ecran & Sunet", "combo": "SUPER + SHIFT + ALT + C"},
+        {"id": "ryoku.vreme", "category": "Ryoku Unelte Pro", "label": "Ryoku Stație Meteo Completă", "hint": "Prognoză detaliată și alerte meteo în terminal", "keys": ["Super", "Shift", "Alt", "W"], "default": "SUPER + SHIFT + ALT + W", "chord": "SUPER + SHIFT + ALT + W", "kind": "custom", "rebindable": False, "desc": "Ryoku Stație Meteo Completă", "combo": "SUPER + SHIFT + ALT + W"},
+        {"id": "ryoku.inregistrare_audio", "category": "Ryoku Unelte Pro", "label": "Ryoku Studio Înregistrare Audio", "hint": "Înregistrare microfon / sunet sistem", "keys": ["Super", "Shift", "Alt", "I"], "default": "SUPER + SHIFT + ALT + I", "chord": "SUPER + SHIFT + ALT + I", "kind": "custom", "rebindable": False, "desc": "Ryoku Studio Înregistrare Audio", "combo": "SUPER + SHIFT + ALT + I"},
+        {"id": "ryoku.telecomanda", "category": "Ryoku Unelte Pro", "label": "Ryoku Telecomandă Smart TV", "hint": "Control TV Sony și aplicații din terminal", "keys": ["Super", "Shift", "Alt", "T"], "default": "SUPER + SHIFT + ALT + T", "chord": "SUPER + SHIFT + ALT + T", "kind": "custom", "rebindable": False, "desc": "Ryoku Telecomandă Smart TV", "combo": "SUPER + SHIFT + ALT + T"},
+        {"id": "ryoku.keyboard_ecran", "category": "Ryoku Unelte Pro", "label": "Ryoku Tastatură Virtuală pe Ecran", "hint": "Afișare/ascundere tastatură pe ecran", "keys": ["Super", "Shift", "K"], "default": "SUPER + SHIFT + K", "chord": "SUPER + SHIFT + K", "kind": "custom", "rebindable": False, "desc": "Ryoku Tastatură Virtuală pe Ecran", "combo": "SUPER + SHIFT + K"},
+        {"id": "ryoku.traducere", "category": "Ryoku Unelte Pro", "label": "Ryoku Traducător & Interpret Vocal", "hint": "Traducere text, clip și voce în română", "keys": ["Super", "Alt", "Y"], "default": "SUPER + ALT + Y", "chord": "SUPER + ALT + Y", "kind": "custom", "rebindable": False, "desc": "Ryoku Traducător & Interpret Vocal", "combo": "SUPER + ALT + Y"},
+        {"id": "ryoku.world", "category": "Ryoku Unelte Pro", "label": "Ryoku Studio Documente Office", "hint": "Deschide documente text / Word / OmaDocs", "keys": ["Super", "Shift", "O"], "default": "SUPER + SHIFT + O", "chord": "SUPER + SHIFT + O", "kind": "custom", "rebindable": False, "desc": "Ryoku Studio Documente Office", "combo": "SUPER + SHIFT + O"},
+        {"id": "ryoku.exel", "category": "Ryoku Unelte Pro", "label": "Ryoku Studio Foi de Calcul", "hint": "Deschide foi de calcul / Excel / OmaSheets", "keys": ["Super", "Shift", "U"], "default": "SUPER + SHIFT + U", "chord": "SUPER + SHIFT + U", "kind": "custom", "rebindable": False, "desc": "Ryoku Studio Foi de Calcul", "combo": "SUPER + SHIFT + U"},
+        {"id": "ryoku.video", "category": "Ryoku Unelte Pro", "label": "Ryoku Studio Editare Video", "hint": "Proiecte video OmaEdit (1080p / 4K / 9:16)", "keys": ["Super", "Shift", "Alt", "V"], "default": "SUPER + SHIFT + ALT + V", "chord": "SUPER + SHIFT + ALT + V", "kind": "custom", "rebindable": False, "desc": "Ryoku Studio Editare Video", "combo": "SUPER + SHIFT + ALT + V"},
+        {"id": "ryoku.vector", "category": "Ryoku Unelte Pro", "label": "Ryoku Studio Vectorial OmaVector", "hint": "Desen vectorial GPU & export SVG/PDF", "keys": ["Super", "Alt", "V"], "default": "SUPER + ALT + V", "chord": "SUPER + ALT + V", "kind": "custom", "rebindable": False, "desc": "Ryoku Studio Vectorial OmaVector", "combo": "SUPER + ALT + V"},
+        {"id": "ryoku.viteza", "category": "Ryoku Unelte Pro", "label": "Ryoku Test Viteză Internet & NVMe", "hint": "Măsurare viteză rețea și SSD Thunderbolt", "keys": ["Super", "Alt", "J"], "default": "SUPER + ALT + J", "chord": "SUPER + ALT + J", "kind": "custom", "rebindable": False, "desc": "Ryoku Test Viteză Internet & NVMe", "combo": "SUPER + ALT + J"},
+        {"id": "ryoku.media", "category": "Ryoku Unelte Pro", "label": "Ryoku Descărcare Video & Audio", "hint": "Descărcare din URL (YouTube / streaming)", "keys": ["Super", "Shift", "H"], "default": "SUPER + SHIFT + H", "chord": "SUPER + SHIFT + H", "kind": "custom", "rebindable": False, "desc": "Ryoku Descărcare Video & Audio", "combo": "SUPER + SHIFT + H"},
+        {"id": "ryoku.plugin", "category": "Ryoku Unelte Pro", "label": "Ryoku Manager Plugin-uri Bară", "hint": "Administrare pluginuri din bară", "keys": ["Super", "Alt", "Q"], "default": "SUPER + ALT + Q", "chord": "SUPER + ALT + Q", "kind": "custom", "rebindable": False, "desc": "Ryoku Manager Plugin-uri Bară", "combo": "SUPER + ALT + Q"},
+        {"id": "ryoku.camere", "category": "Ryoku Unelte Pro", "label": "Ryoku Camere Supraveghere DDMs", "hint": "Vizualizare live și playback NVR camere DDM's", "keys": ["Super", "Alt", "N"], "default": "SUPER + ALT + N", "chord": "SUPER + ALT + N", "kind": "custom", "rebindable": False, "desc": "Ryoku Camere Supraveghere DDMs", "combo": "SUPER + ALT + N"},
+        {"id": "ryoku.omaedit", "category": "Ryoku Unelte Pro", "label": "OmaEdit • Studio Video Nativ", "hint": "Pornește editorul video OmaEdit", "keys": ["Super", "Ctrl", "O"], "default": "SUPER + CTRL + O", "chord": "SUPER + CTRL + O", "kind": "custom", "rebindable": False, "desc": "OmaEdit • Studio Video Nativ", "combo": "SUPER + CTRL + O"},
+        {"id": "ryoku.aether", "category": "Ryoku Unelte Pro", "label": "Aether • Studio Teme din Poză", "hint": "Generează temă completă Omarchy dintr-o imagine", "keys": ["Super", "Ctrl", "Alt", "T"], "default": "SUPER + CTRL + ALT + T", "chord": "SUPER + CTRL + ALT + T", "kind": "custom", "rebindable": False, "desc": "Aether • Studio Teme din Poză", "combo": "SUPER + CTRL + ALT + T"},
+        {"id": "ryoku.present", "category": "Ryoku Unelte Pro", "label": "Proiecție Ecran (Present)", "hint": "Comutare extindere / oglindire pe TV sau monitor", "keys": ["Super", "P"], "default": "SUPER + P", "chord": "SUPER + P", "kind": "custom", "rebindable": False, "desc": "Proiecție Ecran (Present)", "combo": "SUPER + P"},
+        {"id": "ryoku.expose", "category": "Ryoku Unelte Pro", "label": "Exposé • Privire de Ansamblu", "hint": "Afișează toate ferestrele deschise pe spații", "keys": ["Super", "Shift", "Tab"], "default": "SUPER + SHIFT + Tab", "chord": "SUPER + SHIFT + Tab", "kind": "custom", "rebindable": False, "desc": "Exposé • Privire de Ansamblu", "combo": "SUPER + SHIFT + Tab"},
+        {"id": "ryoku.flea_shelf", "category": "Ryoku Unelte Pro", "label": "Raft Flea (Drag & Drop)", "hint": "Afișează/ascunde raftul persistent de fișiere Flea", "keys": ["Super", "D"], "default": "SUPER + D", "chord": "SUPER + D", "kind": "custom", "rebindable": False, "desc": "Raft Flea (Drag & Drop)", "combo": "SUPER + D"},
+        {"id": "ryoku.group_toggle", "category": "Ryoku Unelte Pro", "label": "Grupare Ferestre (Tab Toggle)", "hint": "Creează sau desface grupul de ferestre tip tab-uri (SUPER + G)", "keys": ["Super", "G"], "default": "SUPER + G", "chord": "SUPER + G", "kind": "custom", "rebindable": False, "desc": "Grupare Ferestre Toggle", "combo": "SUPER + G"},
+        {"id": "ryoku.group_move_dir", "category": "Ryoku Unelte Pro", "label": "Mută Fereastra în Grup (Săgeți)", "hint": "Mută fereastra activă în grupul vecin (← / → / ↑ / ↓)", "keys": ["Super", "Alt", "Arrows"], "default": "SUPER + ALT + ←/→/↑/↓", "chord": "SUPER + ALT + ←/→/↑/↓", "kind": "custom", "rebindable": False, "desc": "Mută Fereastra în Grup", "combo": "SUPER + ALT + ←/→/↑/↓"},
+        {"id": "ryoku.group_next", "category": "Ryoku Unelte Pro", "label": "Tab Următor în Grup", "hint": "Comută la tab-ul următor (SUPER+ALT+Tab / SUPER+CTRL+→ / Scroll jos)", "keys": ["Super", "Alt", "Tab"], "default": "SUPER + ALT + Tab", "chord": "SUPER + ALT + Tab", "kind": "custom", "rebindable": False, "desc": "Tab Următor în Grup", "combo": "SUPER + ALT + Tab"},
+        {"id": "ryoku.group_prev", "category": "Ryoku Unelte Pro", "label": "Tab Anterior în Grup", "hint": "Comută la tab-ul anterior (SUPER+ALT+SHIFT+Tab / SUPER+CTRL+← / Scroll sus)", "keys": ["Super", "Alt", "Shift", "Tab"], "default": "SUPER + ALT + SHIFT + Tab", "chord": "SUPER + ALT + SHIFT + Tab", "kind": "custom", "rebindable": False, "desc": "Tab Anterior în Grup", "combo": "SUPER + ALT + SHIFT + Tab"},
+        {"id": "ryoku.group_tui", "category": "Ryoku Unelte Pro", "label": "Ryoku Grup Ferestre", "hint": "Organizare avansată grupuri de ferestre", "keys": ["Super", "Alt", "T"], "default": "SUPER + ALT + T", "chord": "SUPER + ALT + T", "kind": "custom", "rebindable": False, "desc": "Ryoku Grup Ferestre", "combo": "SUPER + ALT + T"},
+        {"id": "ryoku.group_smart", "category": "Ryoku Unelte Pro", "label": "Ryoku Smart Group Toggle", "hint": "Grupare inteligentă rapidă a ferestrelor", "keys": ["Super", "Alt", "G"], "default": "SUPER + ALT + G", "chord": "SUPER + ALT + G", "kind": "custom", "rebindable": False, "desc": "Ryoku Smart Group Toggle", "combo": "SUPER + ALT + G"},
+        {"id": "ryoku.pound_f5", "category": "Ryoku Unelte Pro", "label": "Simbol Liră Sterlină (£)", "hint": "Inserează caracterul £ direct în aplicația activă", "keys": ["F5"], "default": "F5", "chord": "F5", "kind": "custom", "rebindable": False, "desc": "Simbol Liră Sterlină (£)", "combo": "F5"}
+    ]
+    cats.append({"name": "Ryoku Unelte Pro", "binds": pro_binds})
+
+    data["categories"] = cats
+    print(json.dumps(data))
+
+if __name__ == "__main__":
+    main()

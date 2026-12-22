@@ -1,0 +1,378 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+ryoku_ensure_single_tty "Ryoku • Control Mouse & Trackpad" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-input"
+MAUS_STATE_DIR="${HOME}/.local/state/ryoku-maus"
+STATE_ENV="${STATE_DIR}/state.env"
+LUA_OVERRIDES="${HOME}/.config/hypr/ryoku-input-overrides.lua"
+mkdir -p "${STATE_DIR}" "${MAUS_STATE_DIR}" "$(dirname "${LUA_OVERRIDES}")"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_env() {
+    [[ -f "${STATE_ENV}" ]] || cat > "${STATE_ENV}" <<'EOF'
+KB_LAYOUT=""
+REPEAT_RATE=""
+REPEAT_DELAY=""
+MOUSE_SENS=""
+ACCEL_PROFILE=""
+SCROLL_FACTOR=""
+NATURAL_SCROLL=""
+TOUCHPAD_NATURAL=""
+TOUCHPAD_TAP=""
+TOUCHPAD_GESTURE="0"
+EOF
+    [[ -f "${MAUS_STATE_DIR}/profile" ]] || echo "Desktop Echilibrat" > "${MAUS_STATE_DIR}/profile"
+}
+
+write_lua_overrides() {
+    init_env
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    {
+        echo "-- Generat automat de ryoku-keyboard / ryoku-maus (nu edita manual)"
+        echo "hl.config({"
+        echo "    input = {"
+        [[ -n "${KB_LAYOUT}" ]]      && echo "        kb_layout = \"${KB_LAYOUT}\","
+        [[ -n "${REPEAT_RATE}" ]]    && echo "        repeat_rate = ${REPEAT_RATE},"
+        [[ -n "${REPEAT_DELAY}" ]]   && echo "        repeat_delay = ${REPEAT_DELAY},"
+        [[ -n "${MOUSE_SENS}" ]]     && echo "        sensitivity = ${MOUSE_SENS},"
+        [[ -n "${ACCEL_PROFILE}" ]]  && echo "        accel_profile = \"${ACCEL_PROFILE}\","
+        [[ -n "${SCROLL_FACTOR}" ]]  && echo "        scroll_factor = ${SCROLL_FACTOR},"
+        [[ -n "${NATURAL_SCROLL}" ]] && echo "        natural_scroll = ${NATURAL_SCROLL},"
+        if [[ -n "${TOUCHPAD_NATURAL}" || -n "${TOUCHPAD_TAP}" ]]; then
+            echo "        touchpad = {"
+            [[ -n "${TOUCHPAD_NATURAL}" ]] && echo "            natural_scroll = ${TOUCHPAD_NATURAL},"
+            [[ -n "${TOUCHPAD_TAP}" ]]     && echo "            [\"tap-to-click\"] = ${TOUCHPAD_TAP},"
+            echo "        },"
+        fi
+        echo "    },"
+        echo "})"
+        if [[ "${TOUCHPAD_GESTURE:-0}" == "1" ]]; then
+            echo "pcall(function() hl.gesture({ fingers = 3, direction = 'horizontal', action = hl.dsp.workspace.next }) end)"
+        fi
+    } > "${LUA_OVERRIDES}"
+}
+
+update_state_var() {
+    local key="$1" val="$2"
+    init_env
+    if grep -qE "^${key}=" "${STATE_ENV}"; then
+        sed -i "s|^${key}=.*|${key}=\"${val}\"|" "${STATE_ENV}"
+    else
+        echo "${key}=\"${val}\"" >> "${STATE_ENV}"
+    fi
+    write_lua_overrides
+}
+
+hypr_cmd() {
+    local sig
+    sig="$(ls -1t "/run/user/${UID}/hypr/" 2>/dev/null | head -n1 || true)"
+    if [[ -n "${sig}" ]]; then
+        HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl "$@"
+    else
+        hyprctl "$@"
+    fi
+}
+
+hypr_eval() {
+    local code="$1"
+    hypr_cmd eval "${code}" >/dev/null 2>&1 || true
+}
+
+get_mouse_battery() {
+    local dev info model pct state found=0
+    if command -v upower >/dev/null 2>&1; then
+        for dev in $(upower -e 2>/dev/null || true); do
+            info="$(upower -i "${dev}" 2>/dev/null || true)"
+            if echo "${info}" | grep -qiE "mouse|trackpad|maus|magic"; then
+                if echo "${info}" | grep -qi "keyboard" && ! echo "${info}" | grep -qiE "mouse|maus|trackpad"; then
+                    continue
+                fi
+                model="$(echo "${info}" | awk -F: '/model:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+                pct="$(echo "${info}" | awk -F: '/percentage:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+                state="$(echo "${info}" | awk -F: '/state:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+                echo "🔋 ${model:-Mouse Bluetooth}: ${pct:-?} (${state:-necunoscut})"
+                found=1
+            fi
+        done
+    fi
+    if [[ "${found}" == "0" ]]; then
+        echo "🔌 Nu am detectat baterie de mouse/trackpad prin upower"
+    fi
+}
+
+render_preview() {
+    init_env
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+
+    local sens accel scrl nat tp_nat tp_tap prof mice
+    sens="$(hypr_cmd getoption input:sensitivity 2>/dev/null | awk '/float:/ {printf "%.2f", $2; exit}' || echo "?")"
+    accel="$(hypr_cmd getoption input:accel_profile 2>/dev/null | awk -F': ' '/str:/ {print $2; exit}' || echo "auto")"
+    [[ "${accel}" == "[[EMPTY]]" || -z "${accel}" ]] && accel="adaptive (implicit)"
+    scrl="$(hypr_cmd getoption input:scroll_factor 2>/dev/null | awk '/float:/ {printf "%.2f", $2; exit}' || echo "1.00")"
+    nat="$(hypr_cmd getoption input:natural_scroll 2>/dev/null | awk '/bool:/ {print $2; exit}' || echo "false")"
+    tp_nat="$(hypr_cmd getoption input:touchpad:natural_scroll 2>/dev/null | awk '/bool:/ {print $2; exit}' || echo "false")"
+    tp_tap="$(hypr_cmd getoption input:touchpad:tap-to-click 2>/dev/null | awk '/bool:/ {print $2; exit}' || echo "true")"
+    prof="$(cat "${MAUS_STATE_DIR}/profile" 2>/dev/null || echo "Desktop Echilibrat")"
+
+    mice="$(hypr_cmd devices -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    ms = json.load(sys.stdin).get("mice", [])
+    for m in ms[:4]:
+        mname = m.get("name", "?")
+        msf = m.get("scrollFactor", "1")
+        print(f"   • {mname} (scrollFactor={msf})")
+except Exception:
+    print("   (Indisponibil)")
+')"
+
+    echo "🖱️  RYOKU MAUS • CONTROL MOUSE & TRACKPAD"
+    echo "────────────────────────────────────────────────────────"
+    get_mouse_battery
+    echo "🏷️ Profil activ        : ${prof}"
+    echo "🎯 Sensibilitate       : ${sens}  (interval: -1.0 .. +1.0)"
+    echo "⚡ Accelerare          : ${accel}"
+    echo "📜 Viteză Scroll       : ${scrl}x │ Natural Scroll Mouse: ${nat}"
+    echo "🖐️ Touchpad Tap-Click  : ${tp_tap} │ Natural Scroll Pad: ${tp_nat}"
+    echo "👆 Gesturi 3 degete    : $( [[ "${TOUCHPAD_GESTURE:-0}" == "1" ]] && echo "Activate" || echo "Standard Hyprland" )"
+    echo ""
+    echo "🖱️ Dispozitive pointer detectate:"
+    echo "${mice}"
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+check_and_install_deps() {
+    local needed=(upower libinput fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt instalate (${needed[*]})."
+        ryoku_pkg_pause
+        return 0
+    fi
+    sudo pacman -S --needed "${missing[@]}" || true
+    ryoku_pkg_pause
+}
+
+menu_quick_profiles() {
+    local choice
+    choice=$(
+        printf '%s\n' \
+            "🎯 Gaming Raw Input (accel=flat, sens=0.0, precizie FPS)" \
+            "⚖️  Desktop Echilibrat (accel=adaptive, sens=0.0)" \
+            "🎨 Precizie Design & Editare Foto (accel=flat, sens=-0.35, scroll=0.8)" \
+            "⚡ Viteză Rapidă 4K (accel=adaptive, sens=+0.40, scroll=1.3)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🏷️ Profiluri Rapide Mouse & Trackpad " \
+            --border-label-pos=3 \
+            --prompt="Profil ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    case "${choice}" in
+        *"Gaming Raw Input"*)
+            echo "Gaming Raw Input" > "${MAUS_STATE_DIR}/profile"
+            update_state_var "MOUSE_SENS" "0.0"
+            update_state_var "ACCEL_PROFILE" "flat"
+            update_state_var "SCROLL_FACTOR" "1.0"
+            hypr_eval "hl.config({ input = { sensitivity = 0.0, accel_profile = 'flat', scroll_factor = 1.0 } })"
+            ;;
+        *"Desktop Echilibrat"*)
+            echo "Desktop Echilibrat" > "${MAUS_STATE_DIR}/profile"
+            update_state_var "MOUSE_SENS" "0.0"
+            update_state_var "ACCEL_PROFILE" "adaptive"
+            update_state_var "SCROLL_FACTOR" "1.0"
+            hypr_eval "hl.config({ input = { sensitivity = 0.0, accel_profile = 'adaptive', scroll_factor = 1.0 } })"
+            ;;
+        *"Precizie Design"*)
+            echo "Precizie Design/Foto" > "${MAUS_STATE_DIR}/profile"
+            update_state_var "MOUSE_SENS" "-0.35"
+            update_state_var "ACCEL_PROFILE" "flat"
+            update_state_var "SCROLL_FACTOR" "0.8"
+            hypr_eval "hl.config({ input = { sensitivity = -0.35, accel_profile = 'flat', scroll_factor = 0.8 } })"
+            ;;
+        *"Viteză Rapidă"*)
+            echo "Viteză Rapidă 4K" > "${MAUS_STATE_DIR}/profile"
+            update_state_var "MOUSE_SENS" "0.40"
+            update_state_var "ACCEL_PROFILE" "adaptive"
+            update_state_var "SCROLL_FACTOR" "1.3"
+            hypr_eval "hl.config({ input = { sensitivity = 0.40, accel_profile = 'adaptive', scroll_factor = 1.3 } })"
+            ;;
+    esac
+}
+
+menu_sensitivity() {
+    local choice val=""
+    choice=$(
+        printf '%s\n' \
+            "-0.75 (Foarte lent / precizie extremă)" \
+            "-0.50 (Lent)" \
+            "-0.25 (Mediu-lent)" \
+            "0.00  (Standard / Implicit)" \
+            "+0.25 (Rapid)" \
+            "+0.50 (Foarte rapid)" \
+            "+0.75 (Ultra rapid)" \
+            "+1.00 (Maxim)" \
+            "⌨️  Introdu valoare manual (-1.0 .. +1.0)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🎯 Sensibilitate Cursor (input:sensitivity) " \
+            --border-label-pos=3 \
+            --prompt="Sensibilitate ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    case "${choice}" in
+        *"Înapoi"*) return 0 ;;
+        *"Introdu valoare"*)
+            read -r -p "Valoare între -1.0 și 1.0 (ex. 0.15): " val || true
+            ;;
+        *)
+            val="$(echo "${choice}" | awk '{print $1}' | tr -d '+')"
+            ;;
+    esac
+
+    if [[ -n "${val}" ]]; then
+        echo "Personalizat" > "${MAUS_STATE_DIR}/profile"
+        update_state_var "MOUSE_SENS" "${val}"
+        hypr_eval "hl.config({ input = { sensitivity = ${val} } })"
+    fi
+}
+
+menu_accel() {
+    local choice
+    choice=$(
+        printf '%s\n' \
+            "🎯 Flat (Raw Input — ZERO accelerare, recomandat jocuri FPS)" \
+            "🌊 Adaptive (Dinamică — fină la mișcări lente, rapidă la mișcări largi)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" ⚡ Profil Accelerare Pointer " \
+            --border-label-pos=3 \
+            --prompt="Accelerare ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    case "${choice}" in
+        *"Flat"*)
+            update_state_var "ACCEL_PROFILE" "flat"
+            hypr_eval "hl.config({ input = { accel_profile = 'flat' } })"
+            ;;
+        *"Adaptive"*)
+            update_state_var "ACCEL_PROFILE" "adaptive"
+            hypr_eval "hl.config({ input = { accel_profile = 'adaptive' } })"
+            ;;
+    esac
+}
+
+menu_scroll_and_touchpad() {
+    while true; do
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "📜 Viteză Scroll: 0.5x (Fin)" \
+                "📜 Viteză Scroll: 1.0x (Standard)" \
+                "📜 Viteză Scroll: 1.5x (Rapid)" \
+                "📜 Viteză Scroll: 2.2x (Foarte rapid)" \
+                "🔄 Mouse Natural Scroll: PORNIT (ca pe Mac)" \
+                "🔄 Mouse Natural Scroll: OPRIT (clasic PC)" \
+                "🖐️ Touchpad Tap-to-Click: PORNIT" \
+                "🖐️ Touchpad Tap-to-Click: OPRIT" \
+                "🖐️ Touchpad Natural Scroll: PORNIT" \
+                "🖐️ Touchpad Natural Scroll: OPRIT" \
+                "👆 Gesturi Touchpad 3 Degete Swipe Workspace: ACTIVEAZĂ" \
+                "👆 Gesturi Touchpad 3 Degete Swipe Workspace: DEZACTIVEAZĂ" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 📜 Scroll, Trackpad & Gesturi 3 Degete " \
+                --border-label-pos=3 \
+                --prompt="Alege ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"0.5x"*) update_state_var "SCROLL_FACTOR" "0.5"; hypr_eval "hl.config({ input = { scroll_factor = 0.5 } })" ;;
+            *"1.0x"*) update_state_var "SCROLL_FACTOR" "1.0"; hypr_eval "hl.config({ input = { scroll_factor = 1.0 } })" ;;
+            *"1.5x"*) update_state_var "SCROLL_FACTOR" "1.5"; hypr_eval "hl.config({ input = { scroll_factor = 1.5 } })" ;;
+            *"2.2x"*) update_state_var "SCROLL_FACTOR" "2.2"; hypr_eval "hl.config({ input = { scroll_factor = 2.2 } })" ;;
+            *"Mouse Natural Scroll: PORNIT"*) update_state_var "NATURAL_SCROLL" "true"; hypr_eval "hl.config({ input = { natural_scroll = true } })" ;;
+            *"Mouse Natural Scroll: OPRIT"*)  update_state_var "NATURAL_SCROLL" "false"; hypr_eval "hl.config({ input = { natural_scroll = false } })" ;;
+            *"Tap-to-Click: PORNIT"*) update_state_var "TOUCHPAD_TAP" "true"; hypr_eval "hl.config({ input = { touchpad = { ['tap-to-click'] = true } } })" ;;
+            *"Tap-to-Click: OPRIT"*)  update_state_var "TOUCHPAD_TAP" "false"; hypr_eval "hl.config({ input = { touchpad = { ['tap-to-click'] = false } } })" ;;
+            *"Touchpad Natural Scroll: PORNIT"*) update_state_var "TOUCHPAD_NATURAL" "true"; hypr_eval "hl.config({ input = { touchpad = { natural_scroll = true } } })" ;;
+            *"Touchpad Natural Scroll: OPRIT"*)  update_state_var "TOUCHPAD_NATURAL" "false"; hypr_eval "hl.config({ input = { touchpad = { natural_scroll = false } } })" ;;
+            *"3 Degete"*"ACTIVEAZĂ"*)    update_state_var "TOUCHPAD_GESTURE" "1"; hypr_cmd reload >/dev/null 2>&1 || true ;;
+            *"3 Degete"*"DEZACTIVEAZĂ"*) update_state_var "TOUCHPAD_GESTURE" "0"; hypr_cmd reload >/dev/null 2>&1 || true ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🏷️  Profiluri Rapide (Gaming Raw Input / Desktop / Precizie)" \
+            "🎯 Sensibilitate & Viteză Cursor (-1.0 .. +1.0)" \
+            "⚡ Accelerare Cursor (Flat Raw vs Adaptive)" \
+            "📜 Viteză Scroll, Touchpad & Gesturi 3 Degete" \
+            "🔋 Reîmprospătează Baterie Mouse / Trackpad Bluetooth" \
+            "📦 Verifică Dependențe (upower, libinput, fzf)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🖱️  Ryoku Maus • Control Mouse, Trackpad & Mod Gaming " \
+            --border-label-pos=3 \
+            --prompt="Alege opțiunea ❯ " \
+            --pointer="▶" \
+            --header="ENTER: deschide │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Profiluri Rapide"*) menu_quick_profiles ;;
+        *"Sensibilitate"*) menu_sensitivity ;;
+        *"Accelerare"*) menu_accel ;;
+        *"Viteză Scroll"*) menu_scroll_and_touchpad ;;
+        *"Reîmprospătează"*) : ;;
+        *"Dependențe"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

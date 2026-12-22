@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Punte locală compatibilă Frigate HTTP API pentru camerele DDM's & ambele NVR-uri
+(citește ~/.config/ryoku-camere/camere.json și deservește omaFrigate pe 127.0.0.1:5000).
+"""
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+
+CAMERE_JSON = os.path.expanduser("~/.config/ryoku-camere/camere.json")
+VIDEOS_DIR = os.path.expanduser("~/Videos/Camere-DDMs")
+HOST = "127.0.0.1"
+PORT = 5000
+STILL_TTL = 5.0
+
+_lock = threading.Lock()
+_stills = {}       # cam_name -> (ts, bytes)
+_inflight = set()  # cam_names currently capturing
+_online = {}       # cam_name -> bool
+_pool = ThreadPoolExecutor(max_workers=8)
+
+
+def load_cameras():
+    try:
+        with open(CAMERE_JSON, "r", encoding="utf-8") as f:
+            items = json.load(f)
+        if not isinstance(items, list):
+            return []
+        return items
+    except Exception:
+        return []
+
+
+def build_rtsp(cam, use_sub=False):
+    ip = str(cam.get("ip") or "").strip()
+    port = int(cam.get("rtsp_port") or 554)
+    user = str(cam.get("user") or "admin")
+    pw = str(cam.get("pass") or "")
+    path = str((cam.get("sub_path") if use_sub else cam.get("main_path")) or cam.get("main_path") or "/stream1")
+    if not path.startswith("/"):
+        path = "/" + path
+    creds = f"{user}:{pw}@" if user else ""
+    return f"rtsp://{creds}{ip}:{port}{path}"
+
+
+def capture_still(name, rtsp_url):
+    try:
+        res = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-loglevel", "error",
+                "-rtsp_transport", "tcp",
+                "-timeout", "3000000",
+                "-i", rtsp_url,
+                "-frames:v", "1",
+                "-vf", "scale=480:-2",
+                "-q:v", "6",
+                "-f", "image2pipe",
+                "-vcodec", "mjpeg",
+                "pipe:1",
+            ],
+            capture_output=True,
+            timeout=5.0,
+            check=False,
+        )
+        ok = res.returncode == 0 and len(res.stdout) > 512 and res.stdout[:2] == b"\xff\xd8"
+        with _lock:
+            _online[name] = ok
+            if ok:
+                _stills[name] = (time.time(), res.stdout)
+    except Exception:
+        with _lock:
+            _online[name] = False
+    finally:
+        with _lock:
+            _inflight.discard(name)
+
+
+def schedule_refresh(name, rtsp_url):
+    with _lock:
+        if name in _inflight:
+            return
+        _inflight.add(name)
+    _pool.submit(capture_still, name, rtsp_url)
+
+
+def warm_all():
+    for cam in load_cameras():
+        name = str(cam.get("name") or "").strip()
+        if name:
+            schedule_refresh(name, build_rtsp(cam, use_sub=True))
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        return
+
+    def send_json(self, code, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 0:
+            self.rfile.read(min(length, 65536))
+        if parsed.path == "/api/reviews/viewed":
+            self.send_json(200, {"success": True})
+            return
+        self.send_json(404, {"error": "not_found"})
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path == "/api/version":
+            body = b'"DDMs-Bridge 1.0"'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/api/config":
+            cams = {}
+            for cam in load_cameras():
+                name = str(cam.get("name") or "").strip()
+                if not name:
+                    continue
+                cams[name] = {
+                    "name": name,
+                    "enabled": True,
+                    "notifications": {"suspended": 0},
+                    "ffmpeg": {
+                        "inputs": [
+                            {"path": build_rtsp(cam, use_sub=False), "roles": ["record"]},
+                            {"path": build_rtsp(cam, use_sub=True), "roles": ["detect"]},
+                        ]
+                    },
+                }
+            warm_all()
+            self.send_json(200, {"cameras": cams})
+            return
+
+        if path == "/api/stats":
+            cams = load_cameras()
+            stat_cams = {}
+            with _lock:
+                online_snap = dict(_online)
+            for cam in cams:
+                name = str(cam.get("name") or "").strip()
+                if not name:
+                    continue
+                is_on = online_snap.get(name, True)
+                stat_cams[name] = {
+                    "camera_fps": 25.0 if is_on else 0.0,
+                    "detection_fps": 0.0,
+                    "ffmpeg_pid": 1 if is_on else 0,
+                }
+            try:
+                usage_dir = VIDEOS_DIR if os.path.isdir(VIDEOS_DIR) else os.path.expanduser("~")
+                free_mb = round(shutil.disk_usage(usage_dir).free / (1024 * 1024), 1)
+            except Exception:
+                free_mb = 0.0
+            self.send_json(
+                200,
+                {
+                    "service": {
+                        "version": f"2 NVR-uri DDM's · {len(stat_cams)} camere",
+                        "storage": {"/media/frigate/recordings": {"free": free_mb}},
+                    },
+                    "detectors": {},
+                    "cameras": stat_cams,
+                },
+            )
+            return
+
+        if path == "/api/review":
+            self.send_json(200, [])
+            return
+
+        if path.startswith("/api/") and path.endswith("/latest.jpg"):
+            raw_name = unquote(path[len("/api/") : -len("/latest.jpg")])
+            cam = next((c for c in load_cameras() if str(c.get("name") or "").strip() == raw_name), None)
+            if not cam:
+                self.send_json(404, {"error": "unknown_camera"})
+                return
+            sub_rtsp = build_rtsp(cam, use_sub=True)
+            now = time.time()
+            with _lock:
+                cached = _stills.get(raw_name)
+            if cached and (now - cached[0]) < STILL_TTL:
+                jpg = cached[1]
+            else:
+                # Reîmprospătare asincronă dacă avem deja cadru în cache; altfel captură scurtă sincronă
+                if cached:
+                    schedule_refresh(raw_name, sub_rtsp)
+                    jpg = cached[1]
+                else:
+                    schedule_refresh(raw_name, sub_rtsp)
+                    # Așteptăm max 1.8s la prima deschidere
+                    for _ in range(18):
+                        time.sleep(0.1)
+                        with _lock:
+                            cached = _stills.get(raw_name)
+                        if cached:
+                            break
+                    if cached:
+                        jpg = cached[1]
+                    else:
+                        self.send_json(503, {"error": "camera_timeout"})
+                        return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(jpg)))
+            self.end_headers()
+            self.wfile.write(jpg)
+            return
+
+        self.send_json(404, {"error": "not_found"})
+
+
+if __name__ == "__main__":
+    warm_all()
+    srv = ThreadingHTTPServer((HOST, PORT), Handler)
+    srv.serve_forever()

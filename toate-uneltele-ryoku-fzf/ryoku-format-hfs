@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+  echo "Utilizare: ryoku-format-hfs <dispozitiv_sau_partitie> [eticheta]"
+  echo "Exemplu:   ryoku-format-hfs /dev/sdb1 \"MacExtended\""
+  lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL
+  exit 0
+fi
+
+DEV="$1"
+LABEL="${2:-MacOS_Extended}"
+
+if ! command -v mkfs.hfsplus >/dev/null 2>&1; then
+  echo "❌ mkfs.hfsplus lipsește. Poți instala din AUR cu: yay -S hfsprogs"
+  exit 1
+fi
+
+echo "⚠️  ATENȚIE: Toate datele de pe ${DEV} vor fi șterse permanent!"
+read -r -p "Scrie DA pentru a formata ${DEV} ca Mac OS Extended Journaled / HFS+ (${LABEL}): " confirm
+[[ "${confirm}" == "DA" ]] || { echo "Anulat."; exit 1; }
+
+sudo mkfs.hfsplus -J -v "${LABEL}" "${DEV}"
+echo "✔ ${DEV} a fost formatat ca HFS+ Journaled (${LABEL})."

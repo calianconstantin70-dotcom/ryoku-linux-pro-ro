@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Deschide o singură fereastră Kitty pentru un instrument Ryoku TUI.
+# Dacă fereastra este deja deschisă în Hyprland, o aduce pe workspace-ul curent și o focalizează.
+
+TITLE="${1:?Lipsește titlul}"
+SCRIPT_PATH="${2:?Lipsește calea scriptului}"
+shift 2
+
+SCRIPT_NAME="$(basename "${SCRIPT_PATH}")"
+uid_now="$(id -u)"
+LOCK_FILE="/tmp/ryoku-launch-v2-${uid_now}-${SCRIPT_NAME}.lock"
+rm -f "/tmp/ryoku-launch-${uid_now}-${SCRIPT_NAME}.lock" 2>/dev/null || true
+
+rdir="${XDG_RUNTIME_DIR:-/run/user/${uid_now}}"
+[[ -d "${rdir}/hypr" ]] || rdir="/run/user/${uid_now}"
+sig="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+if [[ -z "${sig}" && -d "${rdir}/hypr" ]]; then
+    sig="$(ls -1t "${rdir}/hypr" 2>/dev/null | head -n 1 || true)"
+fi
+export XDG_RUNTIME_DIR="${rdir}"
+[[ -n "${sig}" ]] && export HYPRLAND_INSTANCE_SIGNATURE="${sig}"
+
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+    exit 0
+fi
+
+# 1. Mecanismul oficial Ryoku pentru a aduce și focusa fereastra deja deschisă
+if command -v ryoku >/dev/null 2>&1; then
+    if ryoku wm act window.summon "${TITLE}" >/dev/null 2>&1; then
+        flock -u 9 2>/dev/null || true
+        exec 9>&-
+        exit 0
+    fi
+fi
+
+# 2. Lansare curată fără moștenirea file descriptor-ului 9 către kitty
+nohup setsid -f kitty --class ryoku-pkg-tui --title "${TITLE}" -e "${SCRIPT_PATH}" "$@" >/dev/null 2>&1 </dev/null 9>&- &
+sleep 0.35
+flock -u 9 2>/dev/null || true
+exec 9>&-

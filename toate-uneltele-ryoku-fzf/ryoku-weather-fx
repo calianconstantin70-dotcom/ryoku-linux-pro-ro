@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_DIR="${HOME}/.local/state/ryoku"
+MODE_FILE="${STATE_DIR}/weather-fx-mode"
+QML_PATH="${HOME}/.config/quickshell/weatherfx/shell.qml"
+mkdir -p "${STATE_DIR}"
+
+start_fx() {
+    pkill -f "quickshell/weatherfx/shell.qml" 2>/dev/null || true
+    sleep 0.15
+    nohup setsid -f qs -p "${QML_PATH}" >/tmp/ryoku-weather-fx-${UID}.log 2>&1 </dev/null &
+}
+
+set_mode() {
+    local m="${1:-auto}"
+    printf '%s\n' "$m" > "${MODE_FILE}"
+    start_fx
+    if command -v notify-send >/dev/null 2>&1; then
+        case "$m" in
+            auto) notify-send -i weather-few-clouds "Ryoku Efecte Vreme" "Sincronizat live cu vremea din Bacău (Auto)" ;;
+            rain) notify-send -i weather-showers "Ryoku Efecte Vreme" "Mod test activ: Ploaie fină pe desktop" ;;
+            snow) notify-send -i weather-snow "Ryoku Efecte Vreme" "Mod test activ: Ninsoare pe desktop" ;;
+            sun)  notify-send -i weather-clear "Ryoku Efecte Vreme" "Mod test activ: Senin / Lumină caldă" ;;
+            storm) notify-send -i weather-storm "Ryoku Efecte Vreme" "Mod test activ: Furtună" ;;
+            clouds) notify-send -i weather-overcast "Ryoku Efecte Vreme" "Mod test activ: Nori / Ceață" ;;
+            off)  notify-send -i window-close "Ryoku Efecte Vreme" "Efectele meteo desktop au fost oprite" ;;
+        esac
+    fi
+}
+
+case "${1:-start}" in
+    start)
+        [[ -f "${MODE_FILE}" ]] || echo "auto" > "${MODE_FILE}"
+        start_fx
+        ;;
+    stop)
+        echo "off" > "${MODE_FILE}"
+        pkill -f "quickshell/weatherfx/shell.qml" 2>/dev/null || true
+        ;;
+    test)
+        set_mode "${2:-rain}"
+        ;;
+    cycle)
+        cur="$(cat "${MODE_FILE}" 2>/dev/null || echo "auto")"
+        case "$cur" in
+            auto) set_mode rain ;;
+            rain) set_mode snow ;;
+            snow) set_mode storm ;;
+            storm) set_mode sun ;;
+            sun) set_mode off ;;
+            *) set_mode auto ;;
+        esac
+        ;;
+    status)
+        echo "Mod activ: $(cat "${MODE_FILE}" 2>/dev/null || echo "auto")"
+        pgrep -af "quickshell/weatherfx/shell.qml" || echo "Ne-pornit"
+        ;;
+    *)
+        echo "Utilizare: ryoku-weather-fx [start|stop|cycle|test <auto|rain|snow|sun|storm|clouds|off>|status]"
+        ;;
+esac

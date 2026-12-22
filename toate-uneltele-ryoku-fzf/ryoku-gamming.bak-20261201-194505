@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# ryoku-gamming — comandă rapidă pentru folderul și installerul de gaming.
+set -euo pipefail
+DIR="$HOME/ryoku gamming"
+case "${1:-}" in
+  check|-c) exec bash "$DIR/install.sh" --check ;;
+  install|-i) shift || true; exec bash "$DIR/install.sh" "$@" ;;
+  tune) exec "$HOME/.local/bin/ryoku-gamming-tune" "${2:-apply}" ;;
+  fan) exec "$HOME/.local/bin/ventilatoare-imac19-1-ryoku.sh" "${2:---status}" ;;
+  aliases) exec "${EDITOR:-nano}" "$DIR/config/aliases.sh" ;;
+  folder|"") cd "$DIR" && exec "${SHELL:-/bin/bash}" ;;
+  -h|--help)
+    printf 'folosire: ryoku-gamming [folder|check|install|tune|fan|aliases]\n'
+    ;;
+  *)
+    # Deschide în VS Code/vsnvim orice fișier sau folder din cadrul installerului.
+    [ -e "$1" ] && exec "$HOME/.local/bin/vsnvim" "$1" || { printf 'cale inexistentă: %s\n' "$1" >&2; exit 2; }
+    ;;
+esac

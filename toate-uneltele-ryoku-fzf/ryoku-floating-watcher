@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Monitorizează ferestrele noi în Hyprland cât timp modul activ este „floating”.
+Face orice fereastră nouă plutitoare, o dimensionează echilibrat și o adaugă
+în /tmp/ryoku-hypr-floating.addrs pentru a reveni curat la tiling la schimbarea modului.
+"""
+import fcntl
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+STATE_FILE = "/tmp/ryoku-hypr-layout.state"
+FLOAT_SAVE = "/tmp/ryoku-hypr-floating.addrs"
+LOCK_FILE = "/tmp/ryoku-floating-watcher.lock"
+PID_FILE = "/tmp/ryoku-floating-watcher.pid"
+
+lock_fd = open(LOCK_FILE, "w")
+try:
+    fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+
+with open(PID_FILE, "w", encoding="utf-8") as pf:
+    pf.write(str(os.getpid()))
+
+running = True
+def stop_handler(_sig, _frame):
+    global running
+    running = False
+
+signal.signal(signal.SIGTERM, stop_handler)
+signal.signal(signal.SIGINT, stop_handler)
+
+import glob
+
+runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+sock_path = os.path.join(runtime, "hypr", sig, ".socket2.sock") if sig else ""
+if not sock_path or not os.path.exists(sock_path):
+    cands = sorted(glob.glob(os.path.join(runtime, "hypr", "*", ".socket2.sock")), key=os.path.getmtime, reverse=True)
+    sock_path = cands[0] if cands else ""
+if not sock_path or not os.path.exists(sock_path):
+    sys.exit(0)
+
+
+def current_mode():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def hypr_json(*args):
+    return json.loads(subprocess.check_output(["hyprctl", "-j", *args], text=True))
+
+
+def hypr_eval(code):
+    subprocess.run(["hyprctl", "eval", code], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def record_floated(addr):
+    try:
+        existing = []
+        if os.path.isfile(FLOAT_SAVE):
+            with open(FLOAT_SAVE, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+        if not isinstance(existing, list):
+            existing = []
+        if addr not in existing:
+            existing.append(addr)
+            with open(FLOAT_SAVE, "w", encoding="utf-8") as f:
+                json.dump(existing, f)
+    except Exception:
+        pass
+
+
+def float_new_window(addr):
+    time.sleep(0.08)
+    if current_mode() != "floating":
+        return
+    try:
+        clients = hypr_json("clients")
+        mons = {m.get("id"): m for m in hypr_json("monitors")}
+    except Exception:
+        return
+    target = next((c for c in clients if c.get("address") == addr), None)
+    if not target or not target.get("mapped"):
+        return
+    if target.get("floating"):
+        # Deja plutitoare din regula ei proprie (dialog/popup) -> nu o modificăm
+        return
+    if target.get("fullscreen", 0) != 0:
+        return
+
+    record_floated(addr)
+    hypr_eval(f'hl.dispatch(hl.dsp.window.float({{ action = "set", window = "address:{addr}" }}))')
+
+    mon_id = target.get("monitor")
+    m = mons.get(mon_id, next(iter(mons.values()), {}))
+    scale = float(m.get("scale") or 1.0)
+    mon_w = int((m.get("width") or 1920) / scale)
+    mon_h = int((m.get("height") or 1080) / scale)
+    sz = target.get("size") or [mon_w, mon_h]
+    cw = sz[0] if isinstance(sz, list) and len(sz) >= 2 else mon_w
+    ch = sz[1] if isinstance(sz, list) and len(sz) >= 2 else mon_h
+    if cw >= int(mon_w * 0.78) or ch >= int(mon_h * 0.78):
+        tw = min(int(mon_w * 0.72), 1850)
+        th = min(int(mon_h * 0.72), 1150)
+        hypr_eval(f'hl.dispatch(hl.dsp.window.resize({{ window = "address:{addr}", x = {tw}, y = {th}, exact = true }}))')
+    hypr_eval(f'hl.dispatch(hl.dsp.window.center({{ window = "address:{addr}" }}))')
+
+
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+sock.settimeout(1.0)
+sock.connect(sock_path)
+buf = ""
+while running:
+    if current_mode() != "floating":
+        break
+    try:
+        chunk = sock.recv(4096)
+    except socket.timeout:
+        continue
+    except Exception:
+        break
+    if not chunk:
+        break
+    buf += chunk.decode("utf-8", errors="ignore")
+    while "\n" in buf:
+        line, buf = buf.split("\n", 1)
+        if line.startswith("openwindow>>"):
+            rest = line[len("openwindow>>"):]
+            raw_addr = rest.split(",", 1)[0].strip()
+            if raw_addr:
+                addr = raw_addr if raw_addr.startswith("0x") else f"0x{raw_addr}"
+                float_new_window(addr)
+
+sock.close()

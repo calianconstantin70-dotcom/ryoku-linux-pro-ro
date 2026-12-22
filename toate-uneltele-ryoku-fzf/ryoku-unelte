@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'EOF'
+Utilizare: ryoku-unelte
+Centru interactiv FZF în limba română (înlocuitor pentru ryoku-sh):
+  • Lansează toate uneltele Ryoku Pro, OmaImage, Manager Fișiere TUI, QuickShare, TV Cast, Transcriere
+  • Calculator matematic rapid în FZF / terminal
+  • Comutare rapidă stiluri bară Quickshell (Noctalia, Cyber/Litic, Dynamic Island, Hyperion, Nomarchy)
+EOF
+  exit 0
+fi
+
+while true; do
+  CHOICE=$(cat <<'MENU' | fzf --ansi --height=85% --border=rounded --layout=reverse \
+    --header="✦ RYOKU UNELTE FZF · Alege o unealtă (ESC pentru ieșire)" \
+    --prompt="Găsește unealtă > " \
+    --preview='echo "Descriere rapidă:"; case {} in
+      *Fișiere*) echo "Manager fișiere TUI nativ C++20 (3 coloane, 4 tab-uri, chafa + OmaImage)";;
+      *QuickShare*) echo "Partajare LAN stil AirDrop cu cod QR pe Samsung S24 Ultra";;
+      *TV\ Cast*) echo "Proiectare wireless DLNA pe Sony Smart TV";;
+      *Transcrie*) echo "Transcriere audio/video/microfon în română cu whisper-cli + ffmpeg";;
+      *Enhance*) echo "Mărire AI 4x imagini (OmaImage), curățare audio & text RO";;
+      *Repară*) echo "Asistent DIY reparații casnice, electrice și sanitare cu siguranță";;
+      *Prim\ Ajutor*) echo "Protocoale urgențe, 112, stomatologie de urgență & metronom RCP";;
+      *OmaImage*) echo "Editor foto AI 100% Română + Studio FZF";;
+      *Calculator*) echo "Calculator matematic rapid expresii (ex: 1250*4.97, sqrt(144)*3)";;
+      *Bare*) echo "Schimbă bara Quickshell (Noctalia, Cyber/Litic, Dynamic Island, Hyperion, Nomarchy)";;
+      *macOS*) echo "Homebrew, Darling Shell, Apple Pages/Keynote/Numbers, Linearity";;
+      *RyokuCode*) echo "Agent AI RyokuCode Desktop / CLI";;
+    esac' --preview-window=down:3:wrap || true
+📁 Ryoku Fișiere (Manager TUI Nativ C++20)
+⚡ Ryoku QuickShare (Partajare LAN QR Samsung S24 Ultra)
+📺 Ryoku TV Cast (Proiectare wireless pe TV Sony)
+🎙️ Ryoku Transcrie (Audio / Video / Microfon RO)
+✨ Ryoku AI Enhance (Imagini 4x / Audio / Text RO)
+🔧 Ryoku Repară (Asistent DIY / Electric / Sanitar)
+🚨 Ryoku Prim Ajutor (Ghid 112 & Stomatologie Urgență)
+🎨 OmaImage Studio FZF (AI RO → EN)
+🧮 Calculator Matematic Rapid (Expresii live)
+🧩 Bare & Subshell-uri Native (Noctalia / Litic / Island / Hyperion / Nomarchy)
+🍎 Compatibilitate macOS (Homebrew / Darling / iWork)
+🤖 RyokuCode Desktop (Agent AI)
+MENU
+  )
+
+  [[ -n "$CHOICE" ]] || break
+
+  case "$CHOICE" in
+    *"Ryoku Fișiere"*) ~/.local/bin/ryoku-files ;;
+    *"QuickShare"*) ~/.local/bin/ryoku-quickshare ;;
+    *"TV Cast"*) ~/.local/bin/ryoku-tv-cast ;;
+    *"Transcrie"*) ~/.local/bin/ryoku-transcrie ;;
+    *"AI Enhance"*) ~/.local/bin/ryoku-ai-enhance ;;
+    *"Repară"*) ~/.local/bin/ryoku-repara ;;
+    *"Prim Ajutor"*) ~/.local/bin/ryoku-prim-ajutor ;;
+    *"OmaImage"*) ~/.local/bin/ryoku-omaimage ;;
+    *"Calculator"*)
+      read -rp "Introdu expresia matematică (ex: (1250*4.97)+100): " expr
+      [[ -n "$expr" ]] && python3 -c "import math; print('=', eval('''$expr''', {'__builtins__': {}}, math.__dict__))" || true
+      read -rp "Apasă Enter pentru a continua..." _
+      ;;
+    *"Bare"*)
+      SEL_BAR=$(~/.local/bin/ryoku-bar --list | fzf --prompt="Alege bara > " | awk '{print $1}' || true)
+      [[ -n "$SEL_BAR" ]] && ~/.local/bin/ryoku-bar "$SEL_BAR"
+      ;;
+    *"macOS"*) ~/.local/bin/ryoku-macos-install ;;
+    *"RyokuCode"*) setsid -f ~/.local/bin/ryokucode-desktop >/dev/null 2>&1 || true; break ;;
+  esac
+done

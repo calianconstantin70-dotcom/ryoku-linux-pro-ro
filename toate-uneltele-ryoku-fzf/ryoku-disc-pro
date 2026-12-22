@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Disc Pro & SMART" "${BASH_SOURCE[0]}" "$@"
+
+is_protected_mount() {
+    local mp="${1:-}"
+    case "${mp}" in
+        "" ) return 1 ;;
+        /|/boot|/boot/*|/efi|/home|/home/*|/var|/var/*|/usr|/usr/*|/etc|"[SWAP]") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+list_targets() {
+    python3 - <<'PY'
+import json, subprocess
+
+raw = subprocess.check_output(
+    ["lsblk", "-J", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN,RM,HOTPLUG"],
+    text=True
+)
+data = json.loads(raw)
+sys_prefixes = ("/", "/boot", "/efi", "/home", "/var", "/usr", "/etc")
+
+def is_sys_node(n):
+    mp = n.get("mountpoint") or ""
+    if mp == "/" or any(mp.startswith(p + "/") or mp == p for p in sys_prefixes if p != "/"):
+        return True
+    for ch in n.get("children") or []:
+        if is_sys_node(ch):
+            return True
+    return False
+
+def fmt_row(n, parent_sys=False):
+    name = n.get("name", "")
+    if name.startswith(("zram", "loop", "ram")):
+        return
+    path = n.get("path", "")
+    typ = n.get("type", "")
+    size = n.get("size", "")
+    fs = n.get("fstype") or "-"
+    lbl = n.get("label") or ""
+    mp = n.get("mountpoint") or ""
+    model = (n.get("model") or "").strip()
+    sys_flag = parent_sys or is_sys_node(n)
+    badge = "[SISTEM-PROTEJAT]" if sys_flag else ("[MONTAT]" if mp else "[DEMONTAT]")
+    title = f"{lbl} ({model})" if (lbl and model) else (lbl or model or name)
+    print(f"{badge:<17} │ {path:<15} │ {size:<7} │ {fs:<7} │ {title} {mp}\t{path}\t{fs}\t{mp}\t{1 if sys_flag else 0}")
+    for ch in n.get("children") or []:
+        fmt_row(ch, sys_flag)
+
+for dev in data.get("blockdevices", []):
+    fmt_row(dev, False)
+PY
+}
+
+render_preview() {
+    local path="${1:-}" fs="${2:-}" mp="${3:-}" is_sys="${4:-0}"
+    [[ -n "${path}" ]] || return 0
+    echo "💽 RYOKU DISC PRO • INSPECTOR SMART & PARTIȚII"
+    echo "─────────────────────────────────────────────────────────"
+    echo "📍 Dispozitiv : ${path}"
+    echo "📁 Sistem fiș : ${fs}  │  Montare: ${mp:-nemontat}"
+    if [[ "${is_sys}" == "1" ]]; then
+        echo "🛡️  PROTECȚIE  : PARTIȚIE DE SISTEM PROTEJATĂ (fără acțiuni distructive)"
+    else
+        echo "🔓 Status     : Unitate secundară / detașabilă"
+    fi
+    echo ""
+    if [[ -n "${mp}" ]]; then
+        echo "📊 Spațiu (df):"
+        df -h "${mp}" 2>/dev/null | sed 's/^/   /' || true
+        echo ""
+    fi
+    if [[ "${fs}" == "btrfs" && -n "${mp}" ]]; then
+        echo "🌲 Detalii Btrfs:"
+        btrfs filesystem df "${mp}" 2>/dev/null | sed 's/^/   /' || true
+        echo ""
+    fi
+    local base_dev="${path}"
+    base_dev="$(lsblk -no PKNAME "${path}" 2>/dev/null | head -n1 || true)"
+    [[ -n "${base_dev}" ]] && base_dev="/dev/${base_dev}" || base_dev="${path}"
+    if [[ "${base_dev}" == /dev/nvme* ]]; then
+        local temp_c=""
+        temp_c="$(cat /sys/class/nvme/$(basename "${base_dev}")/hwmon*/temp1_input 2>/dev/null | head -n1 || true)"
+        [[ -n "${temp_c}" ]] && echo "🌡️  Temperatură NVMe hwmon: $((temp_c / 1000))°C"
+        echo "⚡ Thunderbolt/NVMe latency: $(cat /sys/module/nvme_core/parameters/default_ps_max_latency_us 2>/dev/null || echo "?") us"
+    fi
+    echo ""
+    echo "🔍 Sisteme suportate (ext4, btrfs, exfat, vfat/fat32, hfsplus, apfs):"
+    for tool in btrfs fsck.ext4 mkfs.exfat fsck.vfat apfs-fuse smartctl; do
+        command -v "${tool}" >/dev/null 2>&1 && echo "   ✔ ${tool}" || echo "   · ${tool} (opțional)"
+    done
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview "${2:-}" "${3:-}" "${4:-}" "${5:-0}"
+    exit 0
+fi
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+while true; do
+    rows="$(list_targets)"
+    selected=$(printf '%s\n' "${rows}" | fzf \
+        --ansi --delimiter=$'\t' --with-nth=1 \
+        --layout=reverse --border=rounded \
+        --border-label=" 💽 Ryoku • Disc Pro & SMART (Suport Btrfs/ext4/exFAT/HFS+/APFS) " \
+        --prompt="  Alege disc / partiție: " \
+        --color="${FZF_COLORS}" \
+        --preview="bash '${BASH_SOURCE[0]}' --preview {2} {3} {4} {5}" \
+        --preview-window="right:52%:wrap") || break
+
+    IFS=$'\t' read -r _ dev_path dev_fs dev_mp dev_sys <<< "${selected}"
+    [[ -n "${dev_path}" ]] || continue
+
+    actions="📊 SMART Health detaliat (${dev_path}) [sudo]\tSMART\n"
+    [[ -n "${dev_mp}" ]] && actions+="📂 Deschide folderul (${dev_mp})\tOPEN\n"
+    [[ "${dev_fs}" == "btrfs" && -n "${dev_mp}" ]] && actions+="🌲 Verifică Btrfs Scrub & Eroare (${dev_mp})\tSCRUB\n"
+    if [[ "${dev_sys}" == "0" ]]; then
+        if [[ -z "${dev_mp}" && "${dev_fs}" != "-" ]]; then
+            actions+="🔌 Montează în siguranță (udisksctl)\tMOUNT\n"
+        elif [[ -n "${dev_mp}" ]]; then
+            actions+="⏏️  Demontează în siguranță (udisksctl)\tUMOUNT\n"
+        fi
+    else
+        actions+="🛡️  Partiție de sistem protejată (mod doar-citire sigur)\tINFO\n"
+    fi
+    actions+="⬅️  Înapoi la lista discurilor\tBACK\n"
+
+    act=$(printf '%b' "${actions}" | fzf \
+        --ansi --delimiter=$'\t' --with-nth=1 \
+        --layout=reverse --border=rounded \
+        --border-label=" ⚙️ Acțiune pentru ${dev_path} (${dev_fs}) " \
+        --color="${FZF_COLORS}") || continue
+
+    IFS=$'\t' read -r _ cmd <<< "${act}"
+    case "${cmd}" in
+        SMART)
+            clear
+            if [[ "${dev_path}" == /dev/nvme* ]]; then
+                base="$(lsblk -no PKNAME "${dev_path}" 2>/dev/null | head -n1 || true)"
+                target="${base:+/dev/$base}"
+                sudo nvme smart-log "${target:-${dev_path}}" || sudo smartctl -a "${target:-${dev_path}}" || true
+            else
+                sudo smartctl -a "${dev_path}" || true
+            fi
+            ryoku_pkg_pause ;;
+        OPEN)
+            nohup xdg-open "${dev_mp}" >/dev/null 2>&1 & ;;
+        SCRUB)
+            clear
+            sudo btrfs scrub status "${dev_mp}" || true
+            ryoku_pkg_pause ;;
+        MOUNT)
+            udisksctl mount -b "${dev_path}" || true
+            ryoku_pkg_pause ;;
+        UMOUNT)
+            udisksctl unmount -b "${dev_path}" || true
+            ryoku_pkg_pause ;;
+        INFO)
+            echo "🛡️ Partiția ${dev_path} (${dev_mp}) face parte din sistemul activ și este protejată împotriva modificărilor riscante."
+            ryoku_pkg_pause ;;
+    esac
+done

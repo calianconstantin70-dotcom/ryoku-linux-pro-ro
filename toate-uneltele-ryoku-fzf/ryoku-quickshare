@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-quickshare [--send <fișier/folder>] [--receive [director]] [--port 8765]
+Partajare rapidă wireless în rețeaua LAN (stil AirDrop) cu cod QR pentru Samsung S24 Ultra
+și orice telefon/laptop — zero aplicație externă necesară!
+EOF
+}
+
+MODE="auto"
+TARGET=""
+PORT=8765
+RECV_DIR="${HOME}/Descărcări/QuickShare"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --send|-s) MODE="send"; TARGET="${2:-}"; shift 2 ;;
+    --receive|-r) MODE="receive"; [[ -n "${2:-}" && "${2:-}" != --* ]] && { RECV_DIR="$2"; shift 2; } || shift ;;
+    --port|-p) PORT="${2:-8765}"; shift 2 ;;
+    *) [[ -e "$1" ]] && { MODE="send"; TARGET="$1"; }; shift ;;
+  esac
+done
+
+if [[ "$MODE" == "auto" ]]; then
+  ryoku_banner "Ryoku QuickShare · Partajare LAN stil AirDrop"
+  echo "  1) Trimite un fișier / folder către telefon sau alt PC"
+  echo "  2) Primește fișiere de pe telefon (Samsung S24 Ultra → ~/Descărcări/QuickShare)"
+  read -rp "Alege 1 sau 2 [2]: " M
+  if [[ "${M:-2}" == "1" ]]; then
+    MODE="send"
+    command -v fzf >/dev/null 2>&1 && TARGET=$(find "${HOME}" -maxdepth 3 -not -path '*/.*' 2>/dev/null | fzf --prompt="Alege fișierul/folderul de trimis > " || true)
+  else
+    MODE="receive"
+  fi
+fi
+
+IP=$(ryoku_lan_ip)
+mkdir -p "$RECV_DIR"
+export RYOKU_QS_MODE="$MODE" RYOKU_QS_TARGET="$TARGET" RYOKU_QS_RECV="$RECV_DIR" RYOKU_QS_PORT="$PORT" RYOKU_QS_IP="$IP"
+
+ryoku_banner "Ryoku QuickShare · Mod: ${MODE^^}"
+URL="http://${IP}:${PORT}/"
+echo -e "${RYOKU_C_GREEN}Deschide pe telefon sau alt dispozitiv:${RYOKU_C_RESET} ${RYOKU_C_BOLD}${URL}${RYOKU_C_RESET}"
+command -v qrencode >/dev/null 2>&1 && qrencode -t ANSIUTF8 "$URL" || true
+echo -e "${RYOKU_C_DIM}(Apasă Ctrl+C când ai terminat transferul)${RYOKU_C_RESET}\n"
+
+python3 - <<'PY'
+import cgi, html, http.server, os, pathlib, socketserver, urllib.parse, zipfile
+
+mode = os.environ["RYOKU_QS_MODE"]
+target = os.environ["RYOKU_QS_TARGET"]
+recv_dir = pathlib.Path(os.environ["RYOKU_QS_RECV"])
+port = int(os.environ["RYOKU_QS_PORT"])
+recv_dir.mkdir(parents=True, exist_ok=True)
+
+send_file = None
+if mode == "send" and target and os.path.exists(target):
+    tp = pathlib.Path(target)
+    if tp.is_dir():
+        zip_path = pathlib.Path(f"/tmp/ryoku_share_{tp.name}.zip")
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in tp.rglob("*"):
+                if p.is_file():
+                    z.write(p, p.relative_to(tp.parent))
+        send_file = zip_path
+    else:
+        send_file = tp
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if mode == "send" and send_file and self.path.startswith("/download"):
+            data = send_file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{send_file.name}"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            print(f"✔ Trimis: {send_file.name}", flush=True)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        if mode == "send" and send_file:
+            sz_mb = send_file.stat().st_size / (1024 * 1024)
+            body = f"""<!doctype html><html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+            <body style="font-family:sans-serif;background:#111318;color:#eef2ff;padding:28px;text-align:center">
+            <h2>✦ Ryoku QuickShare</h2><p>Fișier pregătit: <b>{html.escape(send_file.name)}</b> ({sz_mb:.2f} MB)</p>
+            <a href="/download" style="display:inline-block;padding:14px 26px;background:#6366f1;color:#fff;border-radius:12px;text-decoration:none;font-weight:bold">⬇ Descarcă acum</a>
+            </body></html>"""
+        else:
+            body = """<!doctype html><html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+            <body style="font-family:sans-serif;background:#111318;color:#eef2ff;padding:28px;text-align:center">
+            <h2>✦ Ryoku QuickShare · Trimite către PC</h2>
+            <form method=post enctype="multipart/form-data">
+            <input type=file name=file multiple style="margin:18px 0"><br>
+            <button type=submit style="padding:14px 26px;background:#22c55e;color:#08120a;border:0;border-radius:12px;font-weight:bold">⬆ Trimite pe iMac Ryoku</button>
+            </form></body></html>"""
+        self.wfile.write(body.encode())
+
+    def do_POST(self):
+        ctype = self.headers.get("Content-Type", "")
+        if "multipart/form-data" in ctype:
+            form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
+            items = form["file"] if "file" in form else []
+            if not isinstance(items, list):
+                items = [items]
+            saved = []
+            for it in items:
+                if getattr(it, "filename", None):
+                    fn = os.path.basename(it.filename)
+                    out = recv_dir / fn
+                    out.write_bytes(it.file.read())
+                    saved.append(fn)
+                    print(f"✔ Primit pe iMac: {out}", flush=True)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(f"<html><body style='background:#111318;color:#eef2ff;font-family:sans-serif;padding:28px;text-align:center'><h3>✔ Primit cu succes: {', '.join(saved)}</h3><a href='/' style='color:#93c5fd'>Trimite alt fișier</a></body></html>".encode())
+
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.ThreadingTCPServer(("0.0.0.0", port), Handler) as srv:
+    srv.serve_forever()
+PY

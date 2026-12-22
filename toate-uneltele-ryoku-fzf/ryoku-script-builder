@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+OUT_DIR="/home/andrei15/Documente/Ryoku Pro/scripts"
+mkdir -p "${OUT_DIR}"
+
+read -r -p "Nume script (fără .sh): " name
+name="${name// /_}"
+[[ -n "${name}" ]] || { echo "Nume invalid."; exit 1; }
+TARGET="${OUT_DIR}/${name}.sh"
+
+echo "Lipește comenzile (pacman/yay/bash), apoi apasă Ctrl+D pe linie nouă:"
+BODY="$(cat)"
+
+cat > "${TARGET}" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Generat cu ryoku-script-builder
+${BODY}
+EOF
+
+chmod +x "${TARGET}"
+if bash -n "${TARGET}"; then
+  echo "✔ Script creat și verificat: ${TARGET}"
+else
+  echo "⚠️  Atenție: există o eroare de sintaxă în ${TARGET}"
+  exit 1
+fi

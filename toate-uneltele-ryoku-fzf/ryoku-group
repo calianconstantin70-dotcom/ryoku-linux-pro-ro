@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# ryoku-group — grupare rapidă a ferestrelor în tab-uri (stil Omarchy) pentru Hyprland.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+smart_toggle_active() {
+    python3 - <<'PY'
+import json, subprocess
+
+def hypr(cmd):
+    return subprocess.check_output(["hyprctl", "-j", *cmd], text=True)
+
+def dispatch(*args):
+    subprocess.run(["hyprctl", "dispatch", *args], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+active = json.loads(hypr(["activewindow"]))
+addr = active.get("address")
+if not addr:
+    raise SystemExit(0)
+
+grouped = active.get("grouped") or []
+if len(grouped) >= 2:
+    dispatch("moveoutofgroup")
+    raise SystemExit(0)
+
+for d in ("l", "r", "u", "d"):
+    dispatch("moveintogroup", d)
+    now = json.loads(hypr(["activewindow"]))
+    if len(now.get("grouped") or []) >= 2:
+        raise SystemExit(0)
+
+if len(grouped) == 1:
+    dispatch("lockactivegroup", "toggle")
+else:
+    dispatch("togglegroup")
+PY
+}
+
+if [[ "${1:-}" == "--smart-toggle" ]]; then
+    smart_toggle_active
+    exit 0
+fi
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+win_lines=$(
+    python3 - <<'PY'
+import json, subprocess
+
+clients = json.loads(subprocess.check_output(["hyprctl", "-j", "clients"], text=True))
+clients.sort(key=lambda c: (c.get("workspace", {}).get("id", 0), c.get("focusHistoryID", 999)))
+
+for c in clients:
+    if not c.get("mapped"):
+        continue
+    title = (c.get("title") or "").strip()
+    if title == "Ryoku • Grup Ferestre":
+        continue
+    cls = (c.get("class") or c.get("initialClass") or "fereastră").strip()
+    addr = c.get("address") or ""
+    ws = (c.get("workspace") or {}).get("name") or "?"
+    grouped = c.get("grouped") or []
+    tag = f"[tab:{len(grouped)}]" if grouped else "[libera]"
+    disp_title = (title[:52] + "…") if len(title) > 53 else (title or "(fără titlu)")
+    print(f"WS {ws:<2} │ {tag:<8} │ {cls:<18} │ {disp_title}\t{addr}")
+PY
+)
+
+if [[ -z "${win_lines}" ]]; then
+    clear
+    echo "Nu există alte ferestre deschise de grupat."
+    ryoku_pkg_pause
+    exit 0
+fi
+
+preview_cmd='
+python3 - {2} <<'"'"'PY'"'"'
+import json, subprocess, sys
+addr = sys.argv[1]
+clients = json.loads(subprocess.check_output(["hyprctl", "-j", "clients"], text=True))
+by_addr = {c.get("address"): c for c in clients}
+c = by_addr.get(addr)
+if not c:
+    print("Fereastra nu mai există.")
+    raise SystemExit(0)
+ws = (c.get("workspace") or {}).get("name", "?")
+cls = c.get("class") or c.get("initialClass") or "?"
+title = c.get("title") or "(fără titlu)"
+pos = c.get("at") or [0, 0]
+size = c.get("size") or [0, 0]
+grouped = c.get("grouped") or []
+print(f"🪟 Titlu:     {title}")
+print(f"📦 Clasă:     {cls}")
+print(f"🖥️  Workspace: {ws}")
+print(f"📐 Dimensiune:{size[0]}x{size[1]} @ {pos[0]},{pos[1]}")
+print(f"📌 Mod:       {\"Floating\" if c.get(\"floating\") else \"Tiled\"}")
+print(f"🗂️  Adresă:    {addr}")
+print("────────────────────────────────────────")
+if grouped:
+    print(f"Face deja parte dintr-un grup ({len(grouped)} tab-uri):")
+    for ga in grouped:
+        gc = by_addr.get(ga, {})
+        print(f"  • {gc.get(\"class\", \"?\")} — {(gc.get(\"title\") or \"\")[:40]}")
+else:
+    print("Fereastră independentă (negrupată).")
+PY
+'
+
+selection=$(
+    printf '%s\n' "${win_lines}" | fzf \
+        --ansi \
+        --multi \
+        --delimiter=$'\t' \
+        --with-nth=1 \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 🪟 Ryoku • Grup Ferestre (Tab-uri Hyprland) " \
+        --border-label-pos=3 \
+        --prompt="Găsește fereastră ❯ " \
+        --pointer="▶" \
+        --marker="✓" \
+        --header="TAB: selectează ferestrele │ ENTER: unește în același grup │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --preview="${preview_cmd}" \
+        --preview-window="right:50%:wrap:border-rounded"
+) || exit 0
+
+addrs=()
+while IFS=$'\t' read -r _ addr; do
+    [[ -n "${addr:-}" ]] && addrs+=("$addr")
+done <<< "${selection}"
+
+[[ ${#addrs[@]} -gt 0 ]] || exit 0
+
+python3 - "${addrs[@]}" <<'PY'
+import json, subprocess, sys, time
+
+addrs = sys.argv[1:]
+
+def clients_map():
+    data = json.loads(subprocess.check_output(["hyprctl", "-j", "clients"], text=True))
+    return {c["address"]: c for c in data if c.get("address")}
+
+def dispatch(*args):
+    subprocess.run(["hyprctl", "dispatch", *args], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+cm = clients_map()
+anchor = addrs[0]
+if anchor not in cm:
+    raise SystemExit(1)
+
+if cm[anchor].get("floating"):
+    dispatch("togglefloating", f"address:{anchor}")
+
+dispatch("focuswindow", f"address:{anchor}")
+time.sleep(0.05)
+
+cm = clients_map()
+if not (cm.get(anchor, {}).get("grouped")):
+    dispatch("togglegroup")
+    time.sleep(0.05)
+dispatch("lockactivegroup", "unlock")
+
+ws_anchor = (cm.get(anchor, {}).get("workspace") or {}).get("id")
+
+for addr in addrs[1:]:
+    cm = clients_map()
+    if addr not in cm:
+        continue
+    anchor_group = set(cm.get(anchor, {}).get("grouped") or [anchor])
+    if addr in anchor_group:
+        continue
+
+    if cm[addr].get("floating"):
+        dispatch("togglefloating", f"address:{addr}")
+
+    ws_cur = (cm[addr].get("workspace") or {}).get("id")
+    if ws_anchor is not None and ws_cur != ws_anchor:
+        dispatch("movetoworkspacesilent", f"{ws_anchor},address:{addr}")
+        time.sleep(0.05)
+
+    joined = False
+    for attempt in range(4):
+        dispatch("focuswindow", f"address:{addr}")
+        time.sleep(0.04)
+        for d in ("l", "r", "u", "d"):
+            dispatch("moveintogroup", d)
+            time.sleep(0.04)
+            cm_now = clients_map()
+            if addr in (cm_now.get(anchor, {}).get("grouped") or []):
+                joined = True
+                break
+        if joined:
+            break
+        # Dacă există alte ferestre între ele, aduce fereastra mai aproape de ancoră
+        swap_dir = ("l", "u", "r", "d")[attempt % 4]
+        dispatch("swapwindow", swap_dir)
+        time.sleep(0.04)
+
+dispatch("focuswindow", f"address:{anchor}")
+PY

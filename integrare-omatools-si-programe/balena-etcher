@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export ELECTRON_OZONE_PLATFORM_HINT=x11
+exec /opt/balenaEtcher/balena-etcher --ozone-platform=x11 --no-sandbox "$@"

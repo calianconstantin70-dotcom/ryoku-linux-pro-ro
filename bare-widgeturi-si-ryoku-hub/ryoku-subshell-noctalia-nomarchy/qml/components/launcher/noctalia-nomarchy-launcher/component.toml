@@ -1,0 +1,4 @@
+#:schema https://raw.githubusercontent.com/Ryoku-dev/ryostore/main/schema/component.schema.json
+name = "Noctalia Nomarchy Launcher"
+preview = "qml/components/launcher/noctalia-nomarchy-launcher/Preview.qml"
+screenshots = []

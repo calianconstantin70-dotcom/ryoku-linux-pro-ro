@@ -1,0 +1,948 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PERSIST_DIR="${HOME}/.local/share/ryoku-ro-persist"
+if [[ -d "${HOME}/.config/ryoku/subshells/nomarchy/plugins" ]]; then
+  PLUGINS_DIR="${HOME}/.config/ryoku/subshells/nomarchy/plugins"
+  OMARCHY_MENU="${HOME}/.config/ryoku/subshells/nomarchy/extensions/omarchy-menu.jsonc"
+else
+  PLUGINS_DIR="${HOME}/.config/omarchy/plugins"
+  OMARCHY_MENU="${HOME}/.config/omarchy/extensions/omarchy-menu.jsonc"
+fi
+SHELL_DIR="${HOME}/.config/quickshell/shell"
+I18N_RO="${HOME}/.config/ryoku/i18n/ro.json"
+LOCK_FILE="/tmp/ryoku-aplica-romana.lock"
+NO_RESTART=0
+QUIET_MODE=0
+SYNC_MODE=0
+WAIT_MODE=0
+for _arg in "$@"; do
+  case "$_arg" in
+    --no-restart) NO_RESTART=1 ;;
+    --quiet) QUIET_MODE=1 ;;
+    --sync) SYNC_MODE=1 ;;
+    --wait) WAIT_MODE=1 ;;
+  esac
+done
+
+if [[ "${WAIT_MODE}" == "1" ]]; then
+  for _w in $(seq 1 120); do
+    [[ ! -e /var/lib/pacman/db.lck ]] && break
+    sleep 1
+  done
+  sleep 1
+fi
+
+exec 9>"${LOCK_FILE}"
+flock -n 9 || exit 0
+
+TRANSLATED_PLUGINS=(
+  "typecraft.omacast"
+  "hakatamike.weather"
+  "crmne.omastats"
+  "max.amd-gpu"
+  "storage-drives"
+  "trikoo.control-center"
+  "ogarza.plugins.weather"
+  "ismoil.fans"
+  "io.github.2strange.mackeyboard"
+  "ilyamiro.serpantinum-music"
+  "ubeyidah.omaclock"
+  "maen.omaopus"
+  "io.github.feartheploto.musica"
+  "macondo.quickshare"
+  "wicky14.notification-center"
+  "nosignal.omasend"
+  "io.github.linuts.desktop-icons"
+  "nosignal.davinci-resolve"
+  "io.github.kristoferlund.ostt-dictate"
+  "nosignal.gliff-manager"
+  "navjottomer.printer"
+  "jobo.field-notes"
+  "nazk.calculator-in-menu"
+  "io.github.luccast.frigate"
+  "io.github.tomdavenport.cam-stream"
+  "expose.window-overview"
+  "io.github.codesmith28.omalt-tab"
+  "mirador"
+  "io.github.akashanil-dev.present"
+  "dronix.translator"
+  "io.github.carlthegreatt.omanotes"
+  "io.github.flipelunico.send-to-device"
+  "io.github.nhatsondinh.dynamic-island"
+  "io.github.xdn27.screenscan-qr"
+  "z19r.omarculator"
+  "faperac.tv"
+  "io.github.xjaike.google-drive"
+  "devmercenario.antigravity"
+  "galeasandres.antigravity-usage"
+  "omnidisplay"
+  "joe93.btbattery"
+  "rajshimpi.displays"
+  "rajshimpi.notes"
+  "dpetrariu.omamich"
+)
+
+sync_backup() {
+  mkdir -p "${PERSIST_DIR}/plugins" "${PERSIST_DIR}/configs" "${PERSIST_DIR}/shell-ref" "${PERSIST_DIR}/hub-ref" "${PERSIST_DIR}/apps-ref" "${PERSIST_DIR}/bin-ref"
+  [[ -f "${I18N_RO}" ]] && cp -a "${I18N_RO}" "${PERSIST_DIR}/configs/ro.json"
+  [[ -f "${HOME}/.config/ryoku/stage/translations/ro_RO.json" ]] && cp -a "${HOME}/.config/ryoku/stage/translations/ro_RO.json" "${PERSIST_DIR}/configs/stage_ro_RO.json"
+  [[ -f "${OMARCHY_MENU}" ]] && cp -a "${OMARCHY_MENU}" "${PERSIST_DIR}/configs/omarchy-menu.jsonc"
+  [[ -f "${HOME}/.config/omarchy/shell.json" ]] && cp -a "${HOME}/.config/omarchy/shell.json" "${PERSIST_DIR}/configs/shell.json"
+  [[ -f "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]] && cp -a "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper" || { [[ -f "${HOME}/.local/bin/omarchy" ]] && cp -a "${HOME}/.local/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper"; }
+
+  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd"; do
+    [[ -f "${bf}" ]] && cp -a "${bf}" "${PERSIST_DIR}/bin-ref/$(basename "${bf}")"
+  done
+
+  for df in ryostore.desktop ryoku-hub.desktop org.corectrl.CoreCtrl.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
+    if [[ -f "${HOME}/.local/share/applications/${df}" ]]; then
+      cp -a "${HOME}/.local/share/applications/${df}" "${PERSIST_DIR}/apps-ref/${df}"
+    fi
+  done
+
+  # Salvăm absolut toate fișierele personalizate/traduse din shell și hub față de /usr/share/ryoku/config/quickshell/
+  python3 - "${SHELL_DIR}" "/usr/share/ryoku/config/quickshell/shell" "${PERSIST_DIR}/shell-ref" "${HOME}/.config/quickshell/hub" "/usr/share/ryoku/config/quickshell/hub" "${PERSIST_DIR}/hub-ref" <<'PYSYNC'
+import filecmp, os, shutil, sys
+
+def sync_tree_diffs(src_root, base_root, ref_root):
+    if not os.path.isdir(src_root):
+        return
+    keep_rel = set()
+    for root, dirs, files in os.walk(src_root):
+        dirs[:] = [d for d in dirs if not d.endswith(".bak") and "__pycache__" not in d]
+        for fn in files:
+            if ".bak" in fn or fn.endswith(".orig"):
+                continue
+            sp = os.path.join(root, fn)
+            rel = os.path.relpath(sp, src_root)
+            bp = os.path.join(base_root, rel)
+            if not os.path.isfile(bp) or not filecmp.cmp(sp, bp, shallow=False):
+                keep_rel.add(rel)
+                dp = os.path.join(ref_root, rel)
+                os.makedirs(os.path.dirname(dp), exist_ok=True)
+                shutil.copy2(sp, dp)
+    for root, _, files in os.walk(ref_root):
+        for fn in files:
+            rp = os.path.join(root, fn)
+            rel = os.path.relpath(rp, ref_root)
+            if rel not in keep_rel:
+                os.remove(rp)
+
+sync_tree_diffs(sys.argv[1], sys.argv[2], sys.argv[3])
+sync_tree_diffs(sys.argv[4], sys.argv[5], sys.argv[6])
+PYSYNC
+
+  for p in "${TRANSLATED_PLUGINS[@]}"; do
+    if [[ -d "${PLUGINS_DIR}/${p}" ]]; then
+      [[ -d "${PERSIST_DIR}/plugins/${p}" ]] && chmod -R u+rwX "${PERSIST_DIR}/plugins/${p}" 2>/dev/null || true
+      rm -rf "${PERSIST_DIR}/plugins/${p}"
+      cp -a "${PLUGINS_DIR}/${p}" "${PERSIST_DIR}/plugins/${p}"
+      chmod -R u+rwX "${PERSIST_DIR}/plugins/${p}" 2>/dev/null || true
+    fi
+  done
+
+  RYOKU_PRO_BAK="${HOME}/Documente/Ryoku Pro/backups/protectie-romana-completa"
+  if [[ -d "${HOME}/Documente/Ryoku Pro" ]]; then
+    mkdir -p "${RYOKU_PRO_BAK}"
+    cp -a "${PERSIST_DIR}/." "${RYOKU_PRO_BAK}/" 2>/dev/null || true
+  fi
+  echo "✅ Snapshot de protecție actualizat în ${PERSIST_DIR} și ${RYOKU_PRO_BAK}"
+}
+
+if [[ "${1:-}" == "--sync" ]]; then
+  sync_backup
+  exit 0
+fi
+
+# Daca e post-update rapid (ex. din systemd PathChanged), lasam scriptul de update 2s sa termine de scris fisierele
+if [[ "${1:-}" == "--wait" ]]; then
+  sleep 2
+fi
+
+CHANGED=0
+
+PY_OUT="$(python3 - "${PERSIST_DIR}" "${SHELL_DIR}" "${I18N_RO}" "${OMARCHY_MENU}" "${PLUGINS_DIR}" <<'PYEOF'
+import glob, json, os, re, shutil, sys
+
+persist_dir, shell_dir, i18n_ro, omarchy_menu, plugins_dir = sys.argv[1:6]
+core_changed = False
+plugin_changed = False
+
+def read_text(p):
+    with open(p, "r", encoding="utf-8") as f:
+        return f.read()
+
+def write_text(p, txt):
+    global core_changed
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(txt)
+    core_changed = True
+
+# Detectare versiune Ryoku (1.1.x vs 2.0.x) ca să nu suprascriem structura QML 2.0 cu fișiere 1.1
+import subprocess as _sp
+_ryoku_ver = ""
+try:
+    _ryoku_ver = _sp.check_output(["pacman", "-Q", "ryoku-shell"], text=True, stderr=_sp.DEVNULL).strip()
+except Exception:
+    _ryoku_ver = ""
+_is_v2 = (" 1:2." in _ryoku_ver or " 2." in _ryoku_ver)
+
+def patch_file(fp, pairs):
+    global core_changed
+    if not os.path.isfile(fp):
+        return
+    txt = read_text(fp)
+    orig = txt
+    for old, new in pairs:
+        if old in txt:
+            txt = txt.replace(old, new)
+    if txt != orig:
+        write_text(fp, txt)
+        core_changed = True
+
+# 1. MenuModel.js: "Go" -> "Start" + route "start" (atât 1.x cât și 2.0 store/nomarchy)
+_nom_menu_dirs = [
+    os.path.join(shell_dir, "modules/bar/barstyles/nomarchy/plugins/menu"),
+    os.path.expanduser("~/.local/share/ryoku/nomarchy/shell/plugins/menu"),
+] + glob.glob(os.path.expanduser("~/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/qml/plugins/menu"))
+for menu_dir in _nom_menu_dirs:
+    menu_js = os.path.join(menu_dir, "MenuModel.js")
+    if os.path.isfile(menu_js):
+        t = read_text(menu_js)
+        nt = t
+        nt = nt.replace('label: "Go",', 'label: "Start",').replace('? rootLabel : "Go",', '? rootLabel : "Start",')
+        if 'raw === "go"' in nt and 'raw === "start"' not in nt:
+            nt = nt.replace('raw === "go"', 'raw === "start" || raw === "go"')
+        if nt != t:
+            write_text(menu_js, nt)
+
+# 1b. Menu.qml + CalcConvert.js: Calculator matematic + Convertor valutar/unitati in Nomarchy
+for menu_dir in _nom_menu_dirs:
+    if os.path.isdir(menu_dir):
+        calc_ref = os.path.join(persist_dir, "configs/CalcConvert.js")
+        calc_dst = os.path.join(menu_dir, "CalcConvert.js")
+        if os.path.isfile(calc_ref):
+            ref_bytes = open(calc_ref, "rb").read()
+            if not os.path.isfile(calc_dst) or open(calc_dst, "rb").read() != ref_bytes:
+                with open(calc_dst, "wb") as f:
+                    f.write(ref_bytes)
+        menu_qml_p = os.path.join(menu_dir, "Menu.qml")
+        if os.path.isfile(menu_qml_p) and "CalcConvert.js" not in read_text(menu_qml_p):
+            patch_file(menu_qml_p, [
+                ('import "MenuModel.js" as MenuModel', 'import "MenuModel.js" as MenuModel\nimport "CalcConvert.js" as CalcConvert'),
+                ('  property var menuCatalog: ({})\n  property var defaultMenuItems: []', '  property var menuCatalog: ({})\n  property var fxRates: ({})\n  property string fxRatesPath: (Quickshell.env("HOME") || "/home/andrei15") + "/.cache/ryoku-fx-rates.json"\n  FileView {\n    id: fxRatesFile\n    path: root.fxRatesPath\n    watchChanges: true\n    onFileChanged: reload()\n    onLoaded: {\n      try {\n        var parsed = JSON.parse(fxRatesFile.text() || "{}")\n        if (parsed && parsed.ron_per_unit) root.fxRates = parsed\n      } catch (e) {}\n    }\n  }\n  property var defaultMenuItems: []'),
+                ('      rows = currentRows.concat(drilldownRows)\n    } else {', '      rows = currentRows.concat(drilldownRows)\n      var calcRes = CalcConvert.evaluateQuery(query, root.fxRates)\n      if (calcRes) {\n        rows.unshift({\n          itemId: "__calc_result__", disabled: false, kind: "calc", icon: "=", iconFont: "", appIcon: "", appId: "",\n          label: calcRes.label, target: calcRes.copyValue, detail: calcRes.detail, path: "", childCount: 0,\n          action: "", provider: "", score: -1000, section: ""\n        })\n      }\n    } else {'),
+                ('    var row = displayModel.get(index)\n    if (row.kind === "menu" || row.kind === "link") {', '    var row = displayModel.get(index)\n    if (row.kind === "calc") {\n      var copiedVal = String(row.target || "")\n      applySerial = requestSerial\n      opened = false\n      filterText = ""\n      if (copiedVal) {\n        Util.execArgv(["wl-copy", copiedVal])\n        Util.execArgv(["notify-send", "Lansator Programe Nomarchy", "Copiat: " + copiedVal])\n      }\n    } else if (row.kind === "menu" || row.kind === "link") {'),
+            ])
+        if os.path.isfile(menu_qml_p) and '"plugins-enable"' not in read_text(menu_qml_p):
+            patch_file(menu_qml_p, [
+                ('      actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }\n    }', '      actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }\n    },\n    "plugins-enable": {\n      script: "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.enabled | not) | [.name, .id, \\"\\"] | join(\\"\\\\t\\")\'",\n      icon: "󰄬",\n      volatile: true,\n      actionFor: function(value) { return "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-enable " + Util.shellQuote(value) }\n    },\n    "plugins-disable": {\n      script: "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.enabled and .canDisable) | [.name, .id, \\"\\"] | join(\\"\\\\t\\")\'",\n      icon: "󰅖",\n      volatile: true,\n      actionFor: function(value) { return "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-disable " + Util.shellQuote(value) }\n    },\n    "plugins-toggle": {\n      script: "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.canDisable) | (if .enabled then [.name + \\" [Activ]\\", .id + \\"|disable\\", .id + \\"|disable\\"] else [.name + \\" [Oprit]\\", .id + \\"|enable\\", \\"\\"] end) | join(\\"\\\\t\\")\'",\n      icon: "󰔎",\n      volatile: true,\n      actionFor: function(value) { var p = String(value).split("|"); return "$HOME/.local/share/ryoku/nomarchy/bin/" + (p[1] === "disable" ? "omarchy-plugin-disable " : "omarchy-plugin-enable ") + Util.shellQuote(p[0]); }\n    }'),
+            ])
+
+if not _is_v2:
+    # 2. BarIconButton.qml: labelText compatibility for Omarchy plugins
+    bib = os.path.join(shell_dir, "Ui/BarIconButton.qml")
+    ref_bib = os.path.join(persist_dir, "shell-ref/Ui/BarIconButton.qml")
+    if os.path.isfile(bib) and os.path.isfile(ref_bib):
+        t = read_text(bib)
+        if "property string labelText" not in t:
+            write_text(bib, read_text(ref_bib))
+
+    # 3. KeyboardPanel.qml: content / lazyContentLoader compatibility
+    kp = os.path.join(shell_dir, "Ui/KeyboardPanel.qml")
+    ref_kp = os.path.join(persist_dir, "shell-ref/Ui/KeyboardPanel.qml")
+    if os.path.isfile(kp) and os.path.isfile(ref_kp):
+        t = read_text(kp)
+        if "lazyContentLoader" not in t or "property var content" not in t:
+            write_text(kp, read_text(ref_kp))
+
+    # 3b. FilterInput.qml & Ui/qmldir compatibility (Notification Center search input)
+    fi_qml = os.path.join(shell_dir, "Ui/FilterInput.qml")
+    ref_fi = os.path.join(persist_dir, "shell-ref/Ui/FilterInput.qml")
+    if not os.path.isfile(fi_qml) and os.path.isfile(ref_fi):
+        write_text(fi_qml, read_text(ref_fi))
+
+    qmldir_p = os.path.join(shell_dir, "Ui/qmldir")
+    if os.path.isfile(qmldir_p):
+        qt = read_text(qmldir_p)
+        if "FilterInput" not in qt:
+            write_text(qmldir_p, qt.rstrip("\n") + "\nFilterInput 1.0 FilterInput.qml\n")
+
+    # 4. WidgetMenu.qml: desktop right-click labels in Romanian (doar pe 1.1.x)
+    wm = os.path.join(shell_dir, "modules/desktop/WidgetMenu.qml")
+    ref_wm = os.path.join(persist_dir, "shell-ref/modules/desktop/WidgetMenu.qml")
+    if os.path.isfile(wm) and os.path.isfile(ref_wm):
+        t = read_text(wm)
+        if "Folder nou pe Birou" not in t or 'clock: "Clock"' in t:
+            write_text(wm, read_text(ref_wm))
+
+# 3c. hub/SettingsSheet.qml: Romanian layout blurbs
+hub_ss = os.path.join(os.path.dirname(shell_dir), "hub/SettingsSheet.qml")
+if os.path.isfile(hub_ss):
+    hst = read_text(hub_ss)
+    nhst = hst
+    nhst = nhst.replace(
+        'dwindle: "Each new window splits the focused frame in two, so the layout spirals into smaller and smaller frames."',
+        'dwindle: "Fiecare fereastră nouă împarte în două cadrul focalizat, organizând ecranul într-o spirală echilibrată."'
+    ).replace(
+        'master: "A large master area on the left (up to 70% width) and stacked secondary windows on the right."',
+        'master: "O zonă principală mare în stânga (până la 70% din lățime) și ferestrele secundare stivuite în dreapta."'
+    ).replace(
+        'scrolling: "Infinite horizontal strip — windows glide side by side smoothly at configurable widths."',
+        'scrolling: "Bandă orizontală continuă — ferestrele glisează lin una lângă alta la lățimi configurabile."'
+    )
+    if nhst != hst:
+        write_text(hub_ss, nhst)
+
+# 4b. Restaurare automată completă a fișierelor traduse/personalizate din shell-ref & hub-ref
+for ref_pair in \
+    (os.path.join(persist_dir, "shell-ref"), shell_dir), \
+    (os.path.join(persist_dir, "hub-ref"), os.path.join(os.path.dirname(shell_dir), "hub")):
+    ref_base, dst_base = ref_pair
+    if not os.path.isdir(ref_base):
+        continue
+    for rroot, _, rfiles in os.walk(ref_base):
+        for rfn in rfiles:
+            rp = os.path.join(rroot, rfn)
+            rel = os.path.relpath(rp, ref_base)
+            if _is_v2:
+                continue
+            dp = os.path.join(dst_base, rel)
+            ref_txt = open(rp, "rb").read()
+            cur_txt = open(dp, "rb").read() if os.path.isfile(dp) else None
+            if cur_txt != ref_txt:
+                os.makedirs(os.path.dirname(dp), exist_ok=True)
+                with open(dp, "wb") as df:
+                    df.write(ref_txt)
+                core_changed = True
+
+# 4b2. Patch-uri chirurgicale persistente pe Ryoku 2.0.x (supraviețuiesc la pacman -Syu fără a strica QML-urile noi)
+if _is_v2:
+    hub_dir = os.path.join(os.path.dirname(shell_dir), "hub")
+
+    _sc_d_short = '(["Dum", "Lun", "Mar", "Mie", "Joi", "Vin", "Sâm"][clock.date.getDay()] + " " + clock.date.getDate() + " " + ["Ian", "Feb", "Mar", "Apr", "Mai", "Iun", "Iul", "Aug", "Sep", "Oct", "Noi", "Dec"][clock.date.getMonth()])'
+    _sc_d_long = '(["Dum", "Lun", "Mar", "Mie", "Joi", "Vin", "Sâm"][clock.date.getDay()] + ", " + clock.date.getDate() + " " + ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec"][clock.date.getMonth()])'
+    patch_file(os.path.join(shell_dir, "modules/sidebar/SidebarChrome.qml"), [
+        ('Qt.formatDateTime(clock.date, I18n.tr("ddd d MMM"))', _sc_d_short),
+        ('Qt.locale("ro_RO").toString(clock.date, I18n.tr("ddd d MMM"))', _sc_d_short),
+        ('Qt.formatDateTime(clock.date, I18n.tr("ddd, d MMM"))', _sc_d_long),
+        ('Qt.locale("ro_RO").toString(clock.date, I18n.tr("ddd, d MMM"))', _sc_d_long),
+    ])
+    patch_file(os.path.join(shell_dir, "services/Perf.qml"), [
+        ('property bool unloadVisualizerWhenSilent: true', 'property bool unloadVisualizerWhenSilent: false'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/visualizer/Motion.qml"), [
+        (
+            '    onHardFrozenChanged: if (motion.hardFrozen) {\n        motion.activity = 0;\n        motion.maxLevel = 0;\n        if (motion.scope)\n            motion.restScope();\n        else\n            motion.levels = [];\n        motion.peaks = [];\n    }',
+            '    onHardFrozenChanged: {\n        if (motion.hardFrozen) {\n            motion.activity = 0;\n            motion.maxLevel = 0;\n            if (motion.scope)\n                motion.restScope();\n            else\n                motion.levels = [];\n            motion.peaks = [];\n        } else {\n            motion.idleSettled = false;\n        }\n    }',
+        ),
+    ])
+    _perf_json = os.path.expanduser("~/.config/ryoku/performance.json")
+    try:
+        _pd = json.loads(read_text(_perf_json)) if os.path.isfile(_perf_json) else {}
+        if _pd.get("unloadVisualizerWhenSilent") is not False:
+            _pd["unloadVisualizerWhenSilent"] = False
+            write_text(_perf_json, json.dumps(_pd, ensure_ascii=False, indent=2) + "\n")
+    except Exception:
+        pass
+    _ryoku_shell_json = os.path.expanduser("~/.config/ryoku/shell.json")
+    if os.path.isfile(_ryoku_shell_json):
+        try:
+            _rsd = json.loads(read_text(_ryoku_shell_json))
+            _dsg = _rsd.setdefault("designs", {})
+            if _dsg.get("clipboard") != "ryoku":
+                _dsg["clipboard"] = "ryoku"
+                write_text(_ryoku_shell_json, json.dumps(_rsd, ensure_ascii=False, indent=2) + "\n")
+                core_changed = True
+        except Exception:
+            pass
+    _nom_shell_json = os.path.expanduser("~/.config/ryoku/subshells/nomarchy/shell.json")
+    if os.path.isfile(_nom_shell_json):
+        try:
+            _nsd = json.loads(read_text(_nom_shell_json))
+            _dk = _nsd.setdefault("dock", {})
+            if _dk.get("visibility") != "first-app":
+                _dk["visibility"] = "first-app"
+                _dk.pop("autohide", None)
+                write_text(_nom_shell_json, json.dumps(_nsd, ensure_ascii=False, indent=2) + "\n")
+        except Exception:
+            pass
+    patch_file(os.path.join(shell_dir, "modules/sidebar/ControlsHero.qml"), [
+        ('Qt.formatDateTime(clock.date, I18n.tr("ddd, MMM d"))', 'Qt.locale("ro_RO").toString(clock.date, "ddd, MMM d")'),
+    ])
+    patch_file(os.path.join(shell_dir, "services/lib/weather.js"), [
+        ('if (code === 0) return "Clear";', 'if (code === 0) return "Senin";'),
+        ('if (code <= 3) return "Cloudy";', 'if (code <= 3) return "Înnorat";'),
+        ('if (code === 45 || code === 48) return "Fog";', 'if (code === 45 || code === 48) return "Ceață";'),
+        ('if (code >= 95) return "Thunder";', 'if (code >= 95) return "Furtună";'),
+        ('if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Snow";', 'if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Zăpadă";'),
+        ('if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "Rain";', 'if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "Ploaie";'),
+        ('return "Cloudy";', 'return "Înnorat";'),
+    ])
+    patch_file(os.path.join(hub_dir, "components/nav/HubSidebar.qml"), [
+        ('visible: Tone.engraved && !root.hub.searching && parent.height - tree.contentHeight >= implicitHeight + 28', 'visible: false'),
+    ])
+    patch_file(os.path.join(hub_dir, "components/Home.qml"), [
+        ('Slab {\n                        visible: root.needsYou', 'Slab {\n                        visible: false'),
+    ])
+    patch_file(os.path.join(hub_dir, "components/shells/ShellCatalog.qml"), [
+        ('for (var i = 0; i < local.length; i++) {\n            var entry = local[i];\n            if (seen[entry.id])', 'for (var i = 0; i < local.length; i++) {\n            var entry = local[i];\n            if (entry.id === "kairos" || entry.id === "orpheus")\n                continue;\n            if (seen[entry.id])'),
+        ('for (var j = 0; j < catalogue.length; j++) {\n            var item = catalogue[j];\n            if (seen[item.id])', 'for (var j = 0; j < catalogue.length; j++) {\n            var item = catalogue[j];\n            if (item.id === "kairos" || item.id === "orpheus")\n                continue;\n            if (seen[item.id])'),
+    ])
+    patch_file(os.path.join(hub_dir, "components/Home.qml"), [
+        ('        if (root.upFor)\n            out.push({ key: key("Up for"), value: root.upFor });\n', ''),
+    ])
+    patch_file(os.path.join(hub_dir, "pages/Updates.qml"), [
+        ('                        id: systemButton\n                        visible: root.systemWaiting && !root.systemFull', '                        id: systemButton\n                        visible: false'),
+    ])
+    patch_file(os.path.join(hub_dir, "components/about/TradingCard.qml"), [
+        ('        { name: I18n.tr("Up for"), value: SysInfo.sysUptime },\n', ''),
+    ])
+    for _s_lua in ("~/.config/hypr/settings.lua", "~/.config/ryoku/user_edits/hypr/settings.lua"):
+        patch_file(os.path.expanduser(_s_lua), [
+            ('kb_options = ""', 'kb_options = "ryoku:f5_sterling"'),
+        ])
+    patch_file(os.path.join(shell_dir, "modules/ask/lib/keys.js"), [
+        ('var ALT = 0x08000000;\n\nvar NAMED', 'var ALT = 0x08000000;\nvar META = 0x10000000;\n\nvar NAMED'),
+        ('    var parts = [];\n    if (modifiers & CTRL)', '    var parts = [];\n    if (modifiers & META)\n        parts.push("Super");\n    if (modifiers & CTRL)'),
+        ('    var parts = [];\n    if (mods.indexOf("ctrl") >= 0)', '    var parts = [];\n    if (mods.indexOf("super") >= 0)\n        parts.push("Super");\n    if (mods.indexOf("ctrl") >= 0)'),
+        ('CTRL: CTRL, SHIFT: SHIFT, ALT: ALT };', 'CTRL: CTRL, SHIFT: SHIFT, ALT: ALT, META: META };'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/ask/look/KeyHint.qml"), [
+        ('({\n        "Ctrl": I18n.tr("Ctrl"),', '({\n        "Super": I18n.tr("Super"), "Ctrl": I18n.tr("Ctrl"),'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/kit/sections/downloads/Section.qml"), [
+        ('KeyHint { anchors.verticalCenter: parent.verticalCenter; s: root.s; hint: "Ctrl+V" }', 'KeyHint { anchors.verticalCenter: parent.verticalCenter; s: root.s; hint: "Super+V" }'),
+    ])
+    patch_file(os.path.join(hub_dir, "pages/SubshellSettings.qml"), [
+        ('.forEach(record => {\n                var own = root.itemSchemas', '.forEach(record => {\n                if (record.id === "kairos" || record.id === "orpheus")\n                    return;\n                var own = root.itemSchemas'),
+    ])
+    patch_file(os.path.join(hub_dir, "registry/registry.js"), [
+        ('pages: ["power", "graphics", "performance", "time-language", "backup-import", "system-check", "about"]', 'pages: ["power", "graphics", "performance", "time-language", "backup-import", "about"]'),
+        ('      actionText: "Open Window Manager" },\n    { id: "system-check", get: ["ryoku", "doctor", "--pending"], page: "system-check",\n      title: "The last system check found problems: %1", detail: "Ryoku can repair some of them for you.",\n      actionText: "Open System check" }\n];', '      actionText: "Open Window Manager" }\n];'),
+    ])
+    _nom_ro_shell = os.path.expanduser("~/.local/share/ryoku/nomarchy/default/i18n/ro/shell.json")
+    patch_file(_nom_ro_shell, [
+        ('"dock.searchApps": "Caută aplicații…"', '"dock.searchApps": "Găsește Programe…"'),
+    ])
+    for _appgrid in [os.path.expanduser("~/.local/share/ryoku/nomarchy/shell/plugins/dock/AppGrid.qml")] + glob.glob(os.path.expanduser("~/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/qml/plugins/dock/AppGrid.qml")):
+        patch_file(_appgrid, [
+            ('Commons.I18n.t("dock.searchApps")', '"Găsește Programe…"'),
+        ])
+    _nom_ro_menu = os.path.expanduser("~/.local/share/ryoku/nomarchy/default/i18n/ro/menu.json")
+    if os.path.isfile(_nom_ro_menu):
+        try:
+            _md = json.load(open(_nom_ro_menu, encoding="utf-8"))
+            _extra_menu = {
+                "setup.defaults": {"label": "Programe implicite"},
+                "setup.display": {"label": "Monitoare"},
+                "setup.keyboard": {"label": "Tastatură"},
+                "setup.region": {"label": "Regiune și limbă"},
+                "setup.power": {"label": "Energie"},
+                "remove.apps": {"label": "Programe instalate"},
+                "setup.hub": {"label": "Centru Ryoku Hub"},
+                "appearance.animations": {"label": "Animații"},
+                "trigger.toggle.idle": {"label": "Menține activ"},
+                "trigger.toggle.notifications": {"label": "Nu deranja"},
+                "trigger.toggle.nightlight": {"label": "Lumină de noapte"},
+                "trigger.toggle.top-bar": {"label": "Bară de meniu"},
+                "update.ryoku": {"label": "Actualizează Ryoku"},
+                "update.shell": {"label": "Reîncarcă shell-ul"},
+            }
+            _m_changed = False
+            for _mk, _mv in _extra_menu.items():
+                if _md.get(_mk) != _mv:
+                    _md[_mk] = _mv
+                    _m_changed = True
+            if _m_changed:
+                write_text(_nom_ro_menu, json.dumps(_md, ensure_ascii=False, indent=2))
+        except Exception:
+            pass
+    for _p_root in (os.path.expanduser("~/.config/omarchy/plugins"), os.path.expanduser("~/.config/ryoku/subshells/nomarchy/plugins")):
+        patch_file(os.path.join(_p_root, "nosignal.davinci-resolve/Service.qml"), [
+            ('  Timer {\n    interval: 20000', '  Timer {\n    interval: 600000'),
+        ])
+        patch_file(os.path.join(_p_root, "ilyamiro.serpantinum-music/serp/reusables/media/Visualizer.qml"), [
+            ('    Timer {\n        interval: 33', '    Timer {\n        interval: 66'),
+        ])
+    patch_file(os.path.join(shell_dir, "modules/desktop/DesktopContextMenu.qml"), [
+        ('import QtQuick\nimport Ryoku.Ui.Singletons', 'import QtQuick\nimport Quickshell\nimport Ryoku.Ui.Singletons'),
+        ('            { label: I18n.tr("New folder"), glyph: "create_new_folder", run: () => d.newDesktopFolder(x, y) },\n            { label: I18n.tr("Add app…")', '            { label: I18n.tr("New folder"), glyph: "create_new_folder", run: () => d.newDesktopFolder(x, y) },\n            { label: I18n.tr("Open Home (andrei15)"), glyph: "home",\n              run: () => Quickshell.execDetached(["xdg-open", "/home/andrei15"]) },\n            { label: I18n.tr("Add app…")'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/kit/lib/sections.js"), [
+        ('var ORDER = ["downloads", "bots", "keys", "commands", "phone", "devtools", "typing", "tools"];', 'var ORDER = ["downloads", "keys", "devtools", "tools"];'),
+        ('var ORDER = ["downloads", "bots", "keys", "commands", "phone", "devtools", "typing"];', 'var ORDER = ["downloads", "keys", "devtools", "tools"];'),
+        ('var ORDER = ["downloads", "bots", "keys", "commands", "phone", "devtools"];', 'var ORDER = ["downloads", "keys", "devtools", "tools"];'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/kit/sections/bots/bots.js"), [
+        ('    return ((workspace || {}).bots || []).map(function(bot) {', '    return ((workspace || {}).bots || []).filter(function(bot) {\n        return bot.id !== "doctor";\n    }).map(function(bot) {'),
+        ('    (workspace.tasks || []).forEach(function(task) {\n        if (task.assignment ||', '    (workspace.tasks || []).forEach(function(task) {\n        if (task.botId === "doctor" || task.assignment ||'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/desktop/WidgetMenu.qml"), [
+        ('clock: ["digital", "minimal", "grand", "column", "outline", "banner", "analog", "flip", "rings", "bighour", "metal", "goodnight"],', 'clock: ["digital", "minimal", "grand", "column", "outline", "banner", "analog", "rings", "bighour", "metal", "goodnight"],'),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/desktop/options/ClockOptions.qml"), [
+        ('    MenuRow {\n        label: I18n.tr("Show seconds")\n        value: Config.clockSeconds ? I18n.tr("On") : I18n.tr("Off")\n        on: Config.clockSeconds\n        closeOnTrigger: false\n        onTriggered: Config.toggle("clockSeconds")\n    }\n', ''),
+    ])
+    patch_file(os.path.join(shell_dir, "modules/kit/sections/keys/Source.qml"), [
+        ('command: ["ryoku-hub", "keybinds"]', 'command: ["python3", "-c", "import json,os,subprocess,sys; out=json.loads(subprocess.check_output([\'ryoku-hub\',\'keybinds\'],text=True)); p=os.path.expanduser(\'~/.config/quickshell/keys/user-binds.json\'); uc=json.load(open(p)).get(\'categories\',[]) if os.path.exists(p) else []; have={c.get(\'name\') for c in out.get(\'categories\',[])}; out[\'categories\']=out.get(\'categories\',[])+[c for c in uc if c.get(\'name\') not in have]; json.dump(out,sys.stdout)"]'),
+        ('return { name: category.name, binds: (category.binds || []).filter(bind => !bind.disabled) };', 'return { name: category.name, binds: (category.binds || []).filter(bind => !bind.disabled && !/rashin/i.test((bind.id || "") + " " + (bind.desc || "") + " " + (bind.label || ""))) };'),
+    ])
+
+# 4c. Restaurare .desktop-uri traduse și wrapper-e locale
+apps_ref = os.path.join(persist_dir, "apps-ref")
+apps_dst = os.path.expanduser("~/.local/share/applications")
+if os.path.isdir(apps_ref):
+    os.makedirs(apps_dst, exist_ok=True)
+    for fn in os.listdir(apps_ref):
+        rp = os.path.join(apps_ref, fn)
+        dp = os.path.join(apps_dst, fn)
+        if os.path.isfile(rp):
+            rb = open(rp, "rb").read()
+            if not os.path.isfile(dp) or open(dp, "rb").read() != rb:
+                with open(dp, "wb") as f:
+                    f.write(rb)
+                core_changed = True
+
+bin_ref = os.path.join(persist_dir, "bin-ref")
+if os.path.isdir(bin_ref):
+    bin_map = {
+        "omarchy": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/omarchy") if _is_v2 else os.path.expanduser("~/.local/bin/omarchy"),
+        "omarchy-models": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/omarchy-models") if _is_v2 else os.path.expanduser("~/.local/bin/omarchy-models"),
+        "ryostore": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore"),
+        "corectrl": os.path.expanduser("~/.local/bin/corectrl"),
+        "omarchy-plugin": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin"),
+        "ryoport": os.path.expanduser("~/.local/bin/ryoport"),
+        "ryoku-pkg-remove": os.path.expanduser("~/.local/bin/ryoku-pkg-remove"),
+        "ryoku": os.path.expanduser("~/.local/bin/ryoku"),
+        "ryoku-amd": os.path.expanduser("~/.local/bin/ryoku-amd"),
+        "ryomanager": os.path.expanduser("~/.local/bin/ryomanager"),
+        "localsend": os.path.expanduser("~/.local/bin/localsend"),
+        "ryostore-app": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore-app"),
+    }
+    for name, dp in bin_map.items():
+        rp = os.path.join(bin_ref, name)
+        if os.path.isfile(rp):
+            rb = open(rp, "rb").read()
+            if not os.path.isfile(dp) or open(dp, "rb").read() != rb:
+                os.makedirs(os.path.dirname(dp), exist_ok=True)
+                with open(dp, "wb") as f:
+                    f.write(rb)
+                os.chmod(dp, 0o755)
+                core_changed = True
+
+ro_store_app = os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore-app")
+ro_store_link = os.path.expanduser("~/.local/bin/ryostore-app")
+if os.path.isfile(ro_store_app):
+    try:
+        if not (os.path.islink(ro_store_link) and os.readlink(ro_store_link) == ro_store_app):
+            if os.path.lexists(ro_store_link):
+                os.unlink(ro_store_link)
+            os.symlink(ro_store_app, ro_store_link)
+    except Exception:
+        pass
+
+# 5. ~/.config/ryoku/i18n/ro.json & stage/translations/ro_RO.json: merge saved Romanian dictionary
+bak_stage = os.path.join(persist_dir, "configs/stage_ro_RO.json")
+if os.path.isfile(bak_stage):
+    st_bytes = open(bak_stage, "rb").read()
+    for st_dest in (
+        os.path.expanduser("~/.config/ryoku/stage/translations/ro_RO.json"),
+        os.path.expanduser("~/.config/ryoku/inir/translations/ro_RO.json"),
+        os.path.expanduser("~/.config/quickshell/stage/translations/ro_RO.json"),
+    ):
+        try:
+            os.makedirs(os.path.dirname(st_dest), exist_ok=True)
+            if not os.path.isfile(st_dest) or open(st_dest, "rb").read() != st_bytes:
+                with open(st_dest, "wb") as f:
+                    f.write(st_bytes)
+                core_changed = True
+        except OSError:
+            pass
+bak_ro = os.path.join(persist_dir, "configs/ro.json")
+forced_ro = {
+    "NOMARCHY": "OMARCHY",
+    "Nomarchy": "Omarchy",
+    "Nomarchy command surface is %s": "Suprafața de comenzi Omarchy este %s",
+    "Nomarchy shell source (MIT)": "Sursa shell-ului Omarchy (MIT)",
+    "Nomarchy keeps Omarchy's configurable bar, panels and plugin menus while routing desktop actions through Ryoku.": "Omarchy păstrează bara configurabilă, panourile și meniurile de plugin-uri, direcționând acțiunile de desktop prin Ryoku.",
+    "Based on Omarchy by 37signals": "Bazat pe Omarchy de la 37signals",
+    "Omarchy's configurable bar, panels, menu, notifications and plugin host, adapted to Ryoku's window-manager seam.": "Bara configurabilă, panourile, meniul, notificările și gazda de plugin-uri Omarchy, adaptate pentru Ryoku.",
+    "Marketplace plugins for the Nomarchy shell.": "Plugin-uri din catalog pentru Omarchy.",
+    "Search": "Găsire",
+    "Search…": "Găsește…",
+    "Type to search": "Tastează pentru a găsi",
+    "Apps": "Programe",
+    "App": "Program",
+    "Applications": "Programe",
+    "Application": "Program",
+    "New application": "Program nou",
+    "Turn on HDR for full-screen HDR apps": "Activează HDR pentru programele HDR pe tot ecranul",
+    "The display switches to HDR by itself while an HDR video or game fills the screen; leave this off if the screen goes blank when it switches": "Ecranul trece automat la HDR când un videoclip sau joc HDR ocupă tot ecranul; lasă oprit dacă ecranul devine negru la comutare",
+    "Turn on for fullscreen apps": "Activează pentru programele pe tot ecranul",
+    "Nothing copied yet": "Nu ai copiat nimic încă",
+    "Connect your phone": "Conectează telefonul",
+    "Mirror screen": "Oglindire ecran",
+    "Phone settings": "Setări telefon",
+    "Get Android app": "Descarcă aplicația Android",
+    "Scan with Ryoku Hub": "Scanează cu Ryoku Hub",
+    "Connect your phone in Settings": "Conectează telefonul în Setări",
+    "Ready over USB or Wi-Fi": "Pregătit prin USB sau Wi-Fi",
+    "Connect with USB debugging first": "Conectează mai întâi prin depanare USB",
+    "Stop mirroring": "Oprește oglindirea",
+    "Stop sharing": "Oprește partajarea",
+    "Connected · USB debugging on": "Conectat · Depanare USB activă",
+    "Paired · Offline": "Asociat · Offline",
+    "Paired. Waiting for Android to connect…": "Asociat. Se așteaptă conectarea Android…",
+    "Waiting for your phone": "Se așteaptă telefonul",
+    "Wireless debugging": "Depanare wireless",
+    "Wireless debugging detected": "Depanare wireless detectată",
+    "Open Hub on your phone to share an app or your screen. No debugging required.": "Deschide Hub pe telefon pentru a partaja un program sau ecranul. Nu necesită depanare.",
+    "On your phone, choose Share → Ryoku Hub to send a file to this computer.": "Pe telefon, alege Partajează → Ryoku Hub pentru a trimite un fișier la acest calculator.",
+    "Install scrcpy on this computer, then refresh this page.": "Instalează scrcpy pe acest calculator, apoi reîmprospătează pagina.",
+    "Trackpad & keyboard": "Trackpad și tastatură",
+    "Browse files": "Răsfoiește fișierele",
+    "Open folder": "Deschide folderul",
+    "Show in folder": "Arată în folder",
+    "View notifications": "Vezi notificările",
+    "Use as microphone": "Folosește ca microfon",
+    "Use as webcam": "Folosește ca webcam",
+    "Use back camera": "Folosește camera din spate",
+    "Use front camera": "Folosește camera frontală",
+    "View only. Close the phone window to stop.": "Doar vizualizare. Închide fereastra telefonului pentru oprire.",
+    "Your own entries": "Intrările tale",
+    "Use Ryoku's own": "Folosește stilul implicit Ryoku",
+    "Screenshots · select an image to enlarge": "Capturi de ecran · apasă o imagine pentru a o mări",
+    "Version %1 from Ryostore": "Versiunea %1 din RyoMagazin",
+    "%1 from Ryostore": "%1 din RyoMagazin",
+    "Nothing needs you. Approvals, finished tasks and failed runs show up here.": "Nimic nu necesită atenția ta. Aprobările, sarcinile finalizate și erorile apar aici.",
+    "No bots yet": "Niciun agent încă",
+    "No matching files": "Niciun fișier potrivit",
+    "No matching settings": "Nicio setare potrivită",
+    "No matching tools": "Nicio unealtă potrivită",
+    "Nothing is downloading": "Nimic nu se descarcă",
+    "No tasks yet": "Nicio sarcină încă",
+    "You're all caught up": "Ești la zi cu totul",
+    "Working now": "Lucrează acum",
+    "Working offline": "Lucrează offline",
+    "Waiting for your answer": "Așteaptă răspunsul tău",
+    "Super": "Super",
+    "General": "General",
+    "Upload limit": "Limită de încărcare",
+    "Download limit": "Limită de descărcare",
+    "Video and audio": "Video și audio",
+    "Video quality": "Calitate video",
+    "Videos, Music, Pictures and so on, inside the folder": "Videoclipuri, Muzică, Poze etc., în dosar",
+    "the most a video is fetched at": "calitatea maximă la descărcarea video",
+    "for audio-only downloads": "pentru descărcări doar audio",
+    "for sites the engine cannot read itself": "pentru site-uri pe care motorul nu le poate citi singur",
+    "Add cover art to music": "Adaugă coperta la muzică",
+    "the picture the site shows, inside the audio file": "imaginea afișată de site, integrată în fișierul audio",
+    "Torrents": "Torente",
+    "Seed when a torrent finishes": "Partajează (seed) după terminarea torrentului",
+    "Stop at ratio": "Oprește la raport",
+    "Stop after": "Oprește după",
+    "whichever comes first": "oricare survine primul",
+    "when the engine starts": "la pornirea motorului",
+    "failed and stopped ones too; finished files stay on disk": "și cele eșuate sau oprite; fișierele terminate rămân pe disc",
+    "Torrent port": "Port torrent",
+    "0 picks a free one": "0 alege automat unul liber",
+    "Find peers without a tracker": "Găsește parteneri fără tracker",
+    "DHT": "DHT",
+    "paste": "lipește",
+    "take the link on the clipboard": "preia linkul din clipboard",
+    "settings": "setări",
+    "show every download": "arată toate descărcările",
+    "Turn off": "Oprește",
+    "Clear finished": "Curăță terminate",
+    "Show failed": "Arată eșuate",
+    "Drop to download": "Lasă aici pentru a descărca",
+    "Links, magnets and .torrent files": "Linkuri, magneți și fișiere .torrent",
+    "Only links and .torrent files can be downloaded": "Pot fi descărcate doar linkuri și fișiere .torrent",
+    "All paused": "Toate au fost puse pe pauză",
+    "Best there is": "Cea mai bună disponibilă",
+    "Left": "Rămas",
+    "1 link": "1 link",
+    "%1 d": "%1 z",
+    "%1 h": "%1 h",
+    "A torrent needs one file at least": "Un torrent are nevoie de cel puțin un fișier",
+    "Audio": "Audio",
+    "Download again": "Descarcă din nou",
+    "Format": "Format",
+    "No link was found in it.": "Nu s-a găsit niciun link.",
+    "Set": "Setează",
+    "That doesn't look like a link.": "Acesta nu pare să fie un link.",
+    "The folder new downloads land in": "Dosarul în care ajung descărcările noi",
+    "The folder these links land in": "Dosarul în care ajung aceste linkuri",
+    "The new link for this download": "Noul link pentru această descărcare",
+    "There's no link in what was dropped": "Nu există niciun link în ce ai tras aici",
+    "This download": "Această descărcare",
+    "This link": "Acest link",
+    "This one of %1": "Acesta din %1",
+    "Tick everything": "Bifează tot",
+    "Tick or untick": "Bifează sau debifează",
+    "Took": "A durat",
+    "Torrent": "Torrent",
+    "Torrent file added": "Fișier torrent adăugat",
+    "Type the folder's whole path": "Scrie calea completă a dosarului",
+    "Type the new link in the field above. Enter uses it, Esc keeps the old one.": "Scrie noul link în câmpul de sus. Enter îl folosește, Esc îl păstrează pe cel vechi.",
+    "Untick everything": "Debifează tot",
+    "Use a new link": "Folosește un link nou",
+    "Use this link": "Folosește acest link",
+    "Verified": "Verificat",
+    "Waiting to be read": "Așteaptă să fie citit",
+    "about %1": "aprox. %1",
+    "audio": "audio",
+    "audio only": "doar audio",
+    "can pick up where it stopped": "poate relua de unde a rămas",
+    "https added": "https adăugat",
+    "no sound": "fără sunet",
+    "redirect unwrapped": "redirecționare desfăcută",
+    "site's own address": "adresa proprie a site-ului",
+    "starts over if interrupted": "reîncepe de la capăt dacă se întrerupe",
+    "the sound alone, %1": "doar sunetul, %1",
+    "tracking removed": "urmărire eliminată",
+    "trimmed": "scurtat",
+    "Bots": "Roboți",
+    "1 bot": "1 robot",
+    "%1 bots": "%1 roboți",
+    "Chat": "Conversație",
+    "Connecting to Ryoni…": "Se conectează la Ryoni…",
+    "Inbox": "Mesaje primite",
+    "Message %1…": "Scrie-i lui %1…",
+    "Message": "Mesaj",
+    "Queue a message…": "Adaugă un mesaj în coadă…",
+    "Review Downloads and tell me what’s taking up space.": "Verifică Descărcările și spune-mi ce ocupă spațiu.",
+    "Runs the team": "Conduce echipa",
+    "Controller": "Coordonator",
+    "Ready": "Pregătit",
+    "Back to all bots": "Înapoi la toți roboții",
+    "Create workers, coordinate assignments, and answer questions about your team.": "Creează roboți de lucru, coordonează sarcinile și răspunde la întrebările despre echipa ta.",
+    "Ryoni": "Ryoni",
+}
+if os.path.isfile(bak_ro):
+    if not os.path.isfile(i18n_ro):
+        write_text(i18n_ro, read_text(bak_ro))
+    else:
+        try:
+            cur_d = json.loads(read_text(i18n_ro))
+            bak_d = json.loads(read_text(bak_ro))
+            updated = False
+            for k, v in bak_d.items():
+                if cur_d.get(k) != v:
+                    cur_d[k] = v
+                    updated = True
+            for k, v in forced_ro.items():
+                if cur_d.get(k) != v:
+                    cur_d[k] = v
+                    updated = True
+            for k, v in list(cur_d.items()):
+                if isinstance(v, str) and any(w in v for w in ("Aplicația ", "aplicația ", "Aplicații", "aplicații")):
+                    nv = (v.replace("Aplicația ", "Programul ")
+                           .replace("aplicația ", "programul ")
+                           .replace("Aplicațiile ", "Programele ")
+                           .replace("aplicațiile ", "programele ")
+                           .replace("Aplicații", "Programe")
+                           .replace("aplicații", "programe"))
+                    if nv != v:
+                        cur_d[k] = nv
+                        updated = True
+            if updated:
+                write_text(i18n_ro, json.dumps(cur_d, ensure_ascii=False, indent=2) + "\n")
+        except Exception:
+            pass
+
+# 6. ~/.config/omarchy/extensions/omarchy-menu.jsonc
+bak_menu = os.path.join(persist_dir, "configs/omarchy-menu.jsonc")
+if os.path.isfile(bak_menu):
+    if not os.path.isfile(omarchy_menu) or read_text(omarchy_menu) != read_text(bak_menu):
+        write_text(omarchy_menu, read_text(bak_menu))
+
+# 6b. ~/.cache/ryoku/ryostore/catalog.json: redenumire vizibilă Nomarchy -> Omarchy
+cat_json = os.path.join(os.path.expanduser("~"), ".cache/ryoku/ryostore/catalog.json")
+if os.path.isfile(cat_json):
+    try:
+        cat_raw = read_text(cat_json)
+        if '"Nomarchy"' in cat_raw or '"Subshell-ul Omarchy"' in cat_raw or '"Marketplace plugins for the Nomarchy shell."' in cat_raw:
+            cat_d = json.loads(cat_raw)
+            cat_changed = False
+            for c in cat_d.get("categories", []):
+                if c.get("id") == "omarchy-plugins" and c.get("description") != "Plugin-uri din catalog pentru Omarchy.":
+                    c["description"] = "Plugin-uri din catalog pentru Omarchy."
+                    cat_changed = True
+            for it in cat_d.get("items", []):
+                if it.get("id") == "nomarchy" and it.get("name") != "Omarchy":
+                    it["name"] = "Omarchy"
+                    it["summary"] = "Bazat pe Omarchy de la 37signals"
+                    it["description"] = "Bara configurabilă, panourile, meniul, notificările și gazda de plugin-uri Omarchy, adaptate pentru Ryoku."
+                    cat_changed = True
+            if cat_changed:
+                write_text(cat_json, json.dumps(cat_d, ensure_ascii=False))
+    except Exception:
+        pass
+
+# 7. Pluginuri traduse / personalizate
+plugin_markers = {
+    "typecraft.omacast": ("core/Calculator.js", "Notație științifică"),
+    "hakatamike.weather": ("WeatherDetails.qml", "URMĂTOARELE 24 ORE"),
+    "crmne.omastats": ("ui/NetworkPage.qml", "Adresă IP publică"),
+    "max.amd-gpu": ("manifest.json", "Monitorizare GPU AMD"),
+    "storage-drives": ("Model.js", "Unitate internă"),
+    "trikoo.control-center": ("manifest.json", "Centru de Control Omarchy"),
+    "ogarza.plugins.weather": ("Panel.qml", "omarchy.vreme.desktop"),
+    "ismoil.fans": ("manifest.json", "Răcire"),
+    "macondo.quickshare": ("Panel.qml", "Trimite fișiere"),
+    "wicky14.notification-center": ("i18n/en.json", "Centru de Notificări"),
+    "nosignal.omasend": ("Panel.qml", "Dispozitive"),
+    "io.github.linuts.desktop-icons": ("DesktopIcons.qml", 'home + "/Birou"'),
+    "nosignal.davinci-resolve": ("Panel.qml", "Pornește Resolve"),
+    "io.github.kristoferlund.ostt-dictate": ("i18n/ro.json", "Dictare Vocală"),
+    "nosignal.gliff-manager": ("Panel.qml", "MAȘINI / PC-URI"),
+    "navjottomer.printer": ("Panel.qml", "IMPRIMANTE"),
+    "jobo.field-notes": ("PaperSurface.qml", "NOTIȚE RAPIDE"),
+    "io.github.codesmith28.omalt-tab": ("AltTabOverlay.qml", "/.config/hypr/user.lua"),
+    "io.github.thisisgm.flea-shelf": ("ShelfCard.qml", "Copiază în clipboard"),
+    "dronix.translator": ("i18n/ro.json", "Traducător"),
+    "io.github.carlthegreatt.omanotes": ("Notes.qml", "/Documente/Notes/Scratchpad"),
+    "dpetrariu.omamich": ("ui/views/SetupView.qml", "Conectare la serverul tău Immich"),
+    "io.github.flipelunico.send-to-device": ("i18n/ro.json", "Trimite la dispozitiv"),
+    "io.github.nhatsondinh.dynamic-island": ("i18n/ro.json", "Insulă Dinamică"),
+    "io.github.xdn27.screenscan-qr": ("i18n/ro.json", "Selectează zona"),
+    "z19r.omarculator": ("i18n/ro.json", "Enter copiază rezultatul"),
+    "faperac.tv": ("BarWidget.qml", "Telecomandă TV Universală"),
+    "io.github.xjaike.google-drive": ("Panel.qml", "SINCRONIZARE AUTOMATĂ"),
+    "devmercenario.antigravity": ("ui/Panel.qml", "Credite preplătite"),
+    "omnidisplay": ("views/CastView.qml", "ECRANE WIRELESS"),
+}
+
+cache_base = os.path.expanduser("~/.cache/ryoku/nomarchy-plugins")
+for p, (rel, marker) in plugin_markers.items():
+    bak_p = os.path.join(persist_dir, "plugins", p)
+    dst_p = os.path.join(plugins_dir, p)
+    if not os.path.isdir(bak_p) or not os.path.isdir(dst_p):
+        continue
+    dst_check = os.path.join(dst_p, rel)
+    need_restore = not os.path.isfile(dst_check)
+    if not need_restore:
+        content = read_text(dst_check)
+        if p == "crmne.omastats":
+            if "MirrorGraph" in content or "Adresă IP publică" not in content:
+                need_restore = True
+        elif p == "storage-drives":
+            if 'if (node && (clean(node.fstype) === "swap"' in content or marker not in content:
+                need_restore = True
+        elif p == "max.amd-gpu":
+            det = read_text(os.path.join(dst_p, "GpuDetails.qml")) if os.path.isfile(os.path.join(dst_p, "GpuDetails.qml")) else ""
+            if marker not in content or ("Temperature" in det and "Temperatură" not in det):
+                need_restore = True
+        elif marker not in content:
+            need_restore = True
+    if need_restore:
+        try:
+            shutil.copytree(bak_p, dst_p, dirs_exist_ok=True)
+            if os.path.isdir(cache_base):
+                for entry in os.listdir(cache_base):
+                    if entry.startswith(p + "-"):
+                        shutil.rmtree(os.path.join(cache_base, entry), ignore_errors=True)
+            plugin_changed = True
+        except (OSError, shutil.Error):
+            pass
+
+if core_changed:
+    print("RESTART")
+elif plugin_changed:
+    print("RESCAN")
+else:
+    print("NONE")
+PYEOF
+)"
+
+CORE_CHANGED=0
+PLUGIN_CHANGED=0
+[[ "${PY_OUT}" == *"RESTART"* ]] && CORE_CHANGED=1
+[[ "${PY_OUT}" == *"RESCAN"* ]] && PLUGIN_CHANGED=1
+
+if [[ -d "${SHELL_DIR}/modules/bar/barstyles/nomarchy/plugins/panels/clock" ]]; then
+  rm -rf "${SHELL_DIR}/modules/bar/barstyles/nomarchy/plugins/panels/clock"
+  CORE_CHANGED=1
+fi
+
+NOMARCHY_STORE_CLOCK="${HOME}/.local/share/ryoku/nomarchy/shell/plugins/panels/clock"
+if [[ -d "${NOMARCHY_STORE_CLOCK}" ]]; then
+  rm -rf "${NOMARCHY_STORE_CLOCK}"
+  CORE_CHANGED=1
+fi
+
+if [[ -d "${HOME}/.config/ryoku/subshells/nomarchy" ]]; then
+  mkdir -p "${HOME}/.local/share/ryoku/nomarchy-user/bin"
+  if [[ -f "${PERSIST_DIR}/configs/omarchy-wrapper" ]] && [[ ! -x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]]; then
+    cp -a "${PERSIST_DIR}/configs/omarchy-wrapper" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy"
+    chmod +x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy"
+    CORE_CHANGED=1
+  fi
+  if [[ -x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
+    for pcmd in add catalog disable enable list remove rescan update validate; do
+      plnk="${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-${pcmd}"
+      if [[ "$(readlink -f "${plnk}" 2>/dev/null || true)" != "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
+        ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${plnk}"
+      fi
+    done
+  fi
+else
+  if [[ -f "${PERSIST_DIR}/configs/omarchy-wrapper" ]] && [[ ! -x "${HOME}/.local/bin/omarchy" ]]; then
+    cp -a "${PERSIST_DIR}/configs/omarchy-wrapper" "${HOME}/.local/bin/omarchy"
+    chmod +x "${HOME}/.local/bin/omarchy"
+    CORE_CHANGED=1
+  fi
+  if [[ -x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
+    for pcmd in add catalog disable enable list remove rescan update validate; do
+      plnk="${HOME}/.local/bin/omarchy-plugin-${pcmd}"
+      if [[ "$(readlink -f "${plnk}" 2>/dev/null || true)" != "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
+        ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${plnk}"
+      fi
+    done
+  fi
+fi
+
+if [[ -f "/usr/share/applications/ryofiles.desktop" ]]; then
+  cat > "${HOME}/.local/share/applications/ryofiles.desktop" <<'RYOFILES_DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Ryoku Fișiere (ryofiles)
+GenericName=Manager de Fișiere
+Comment=Manager de fișiere rapid în stilul Ryoku
+Exec=ryofiles
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileManager;
+RYOFILES_DESKTOP
+fi
+
+if [[ -f "/home/andrei15/Documente/Ryoku Pro/scripts/patch_mailcraft_ro.py" ]]; then
+  python3 "/home/andrei15/Documente/Ryoku Pro/scripts/patch_mailcraft_ro.py" >/dev/null 2>&1 || true
+fi
+if [[ -f "/home/andrei15/Documente/Ryoku Pro/scripts/patch_bars_ro.py" ]]; then
+  python3 "/home/andrei15/Documente/Ryoku Pro/scripts/patch_bars_ro.py" >/dev/null 2>&1 || true
+fi
+
+if [[ "${CORE_CHANGED}" == "1" ]] && [[ "${NO_RESTART}" == "0" ]]; then
+  if pgrep -x quickshell >/dev/null 2>&1 || pgrep -f 'ryoku.*shell' >/dev/null 2>&1; then
+    omarchy-restart-shell >/dev/null 2>&1 || true
+  fi
+  if [[ "${QUIET_MODE}" == "0" ]]; then
+    echo "✅ Traducerile și personalizările Ryoku în română au fost reaplicate."
+  fi
+elif [[ "${CORE_CHANGED}" == "1" ]] || [[ "${PLUGIN_CHANGED}" == "1" ]]; then
+  if pgrep -x quickshell >/dev/null 2>&1; then
+    omarchy-shell -q nomarchy rescanPlugins >/dev/null 2>&1 || true
+  fi
+  if [[ "${QUIET_MODE}" == "0" ]]; then
+    echo "✅ Traducerile și personalizările în română au fost reaplicate (live, fără repornire completă)."
+  fi
+else
+  if [[ "${QUIET_MODE}" == "0" ]]; then
+    echo "✅ Toate traducerile și personalizările în română sunt deja active."
+  fi
+fi

@@ -1,0 +1,383 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+API="${SCRIPT_DIR}/_ryoku-telecomanda.py"
+
+ryoku_ensure_single_tty "Ryoku • Telecomandă Smart TV" "${BASH_SOURCE[0]}" "$@"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+check_and_install_deps() {
+    local needed=(python python-requests android-tools nmap curl fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele oficiale sunt instalate (${needed[*]})."
+    else
+        echo "📦 Pachete lipsă: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    if ! pacman -Qi python-wakeonlan >/dev/null 2>&1 && command -v paru >/dev/null 2>&1; then
+        echo "ℹ️  Wake-on-LAN este deja integrat nativ în _ryoku-telecomanda.py (opțional AUR: paru -S python-wakeonlan)."
+    fi
+    ryoku_pkg_pause
+}
+
+render_preview() {
+    echo "📺 RYOKU TELECOMANDĂ • SMART TV WI-FI"
+    echo "────────────────────────────────────────────────────────"
+    python3 "${API}" status
+    echo ""
+    echo "✨ Protocoale integrate:"
+    echo "   • Sony Bravia (IRCC-IP / REST + PSK + Wake-on-LAN)"
+    echo "   • Android TV / Google TV (ADB Wi-Fi 5555)"
+    echo "   • Samsung Smart TV Tizen (WebSocket 8001/8002)"
+    echo "   • LG webOS (SSAP 3000) & Philips JointSpace"
+    echo ""
+    echo "⌨️  Poți folosi tastatura Apple Magic Keyboard 2 ca să"
+    echo "   scrii direct în căutarea YouTube/Netflix de pe televizor!"
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+pair_sony_pin_flow() {
+    clear
+    echo "🔗 Asociere Televizor Sony Bravia (Cod PIN pe Ecran — Elimină HTTP 403)"
+    echo "───────────────────────────────────────────────────────────────────────"
+    echo "📡 Trimit cerere de asociere către televizorul Sony activ..."
+    local st
+    st="$(python3 "${API}" sony_pair_start 2>&1 || true)"
+    if [[ "${st}" == ALREADY:* ]]; then
+        local ck="${st#ALREADY:}"
+        python3 -c '
+import json, os, sys
+p = os.path.expanduser("~/.config/ryoku-telecomanda/tvs.json")
+with open(p, encoding="utf-8") as f: d = json.load(f)
+for t in d.get("tvs", []):
+    if t.get("id") == d.get("active"): t["cookie"] = sys.argv[1]
+with open(p, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
+' "${ck}"
+        echo "✅ Televizorul a asociat deja PC-ul! Poți controla TV-ul acum."
+        ryoku_pkg_pause
+        return 0
+    fi
+    echo ""
+    echo "👀 Uită-te acum pe ecranul televizorului Sony: trebuie să apară un COD PIN din 4 cifre!"
+    echo "   (Dacă nu apare, verifică pe TV: Settings → Network → Home network setup → IP control → Authentication = Normal & Pre-Shared Key)"
+    echo ""
+    read -r -p "🔑 Introdu codul PIN de pe ecranul TV (4 cifre, ENTER pt anulare): " pin || true
+    if [[ -n "${pin}" ]]; then
+        python3 "${API}" sony_pair_finish "${pin}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+interactive_dpad_mode() {
+    clear
+    cat <<'EOF'
+╔══════════════════════════════════════════════════════════════════════╗
+║        📺 MOD TELECOMANDĂ LIVE (TASTATURĂ MAGIC KEYBOARD 2)         ║
+╠══════════════════════════════════════════════════════════════════════╣
+║  Săgeți (⬆ ⬇ ⬅ ➡) : Navigare Meniu     Enter / Space : OK / Select   ║
+║  Backspace (⌫)    : Înapoi (Back)      h             : Home / Smart  ║
+║  + / =            : Volum +            -             : Volum -       ║
+║  m                : Mute               n / b  (sau ] / [): Canal + / - ║
+║  Fn + ⬆ / ⬇       : Canal + / -        t                 : Text pe TV    ║
+║  t                : Scrie Text pe TV   p             : Power Toggle  ║
+║  1 / 2 / 3 / 4    : HDMI 1..4          0             : TV / Tuner    ║
+║  a                : Asociere PIN Sony  q / ESC       : Înapoi Meniu  ║
+╚══════════════════════════════════════════════════════════════════════╝
+EOF
+    python3 "${API}" status
+    echo ""
+
+    while true; do
+        local k="" c1="" c2="" act="" res=""
+        IFS= read -rsn1 k || break
+        if [[ "${k}" == $'\e' ]]; then
+            IFS= read -rsn1 -t 0.04 c1 || true
+            if [[ "${c1}" == "[" || "${c1}" == "O" ]]; then
+                IFS= read -rsn1 -t 0.04 c2 || true
+                k="${k}${c1}${c2}"
+                # Consumă orice caracter rezidual din buffer (ex. ~ la taste extinse)
+                while IFS= read -rsn1 -t 0.01 _; do :; done
+            else
+                break
+            fi
+        fi
+
+        case "${k}" in
+            $'\e[A'|$'\eOA') act="UP" ;;
+            $'\e[B'|$'\eOB') act="DOWN" ;;
+            $'\e[D'|$'\eOD') act="LEFT" ;;
+            $'\e[C'|$'\eOC') act="RIGHT" ;;
+            ""|" ")  act="OK" ;;
+            $'\x7f'|$'\b') act="BACK" ;;
+            h|H) act="HOME" ;;
+            +|"=") act="VOL_UP" ;;
+            "-") act="VOL_DOWN" ;;
+            m|M) act="MUTE" ;;
+            "]"|n|N|$'\e[5') act="CH_UP" ;;
+            "["|b|B|$'\e[6') act="CH_DOWN" ;;
+            p|P) act="POWER" ;;
+            1) act="HDMI1" ;;
+            2) act="HDMI2" ;;
+            3) act="HDMI3" ;;
+            4) act="HDMI4" ;;
+            0) act="TV" ;;
+            a|A)
+                pair_sony_pin_flow
+                interactive_dpad_mode
+                return 0
+                ;;
+            t|T)
+                echo ""
+                read -r -p "⌨️  Text de trimis la TV: " txt || true
+                if [[ -n "${txt}" ]]; then
+                    python3 "${API}" text "${txt}" || true
+                fi
+                continue
+                ;;
+            q|Q)
+                break
+                ;;
+        esac
+
+        if [[ -n "${act}" ]]; then
+            res="$(python3 "${API}" key "${act}" 2>&1 || true)"
+            printf '\r\033[K   [%s] %s' "${act}" "${res}"
+            if [[ "${res}" == *"HTTP 403"* ]]; then
+                echo ""
+                echo ""
+                echo "⚠️  Televizorul Sony a refuzat comanda (HTTP 403)!"
+                read -r -p "🔗 Vrei să afișez acum codul PIN de asociere pe televizor? [D/n]: " ans || true
+                if [[ "${ans,,}" != "n" ]]; then
+                    pair_sony_pin_flow
+                    interactive_dpad_mode
+                    return 0
+                fi
+            fi
+        fi
+    done
+    echo ""
+}
+
+menu_inputs_sources() {
+    local choice act=""
+    choice=$(
+        printf '%s\n' \
+            "🔌 Comută pe HDMI 1" \
+            "🔌 Comută pe HDMI 2" \
+            "🔌 Comută pe HDMI 3" \
+            "🔌 Comută pe HDMI 4" \
+            "📡 Comută pe TV (Tuner)" \
+            "🔁 Deschide Meniul Surse (Input)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🔌 Surse Intrare TV (HDMI / TV) " \
+            --border-label-pos=3 \
+            --prompt="Sursă ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+    case "${choice}" in
+        *"HDMI 1"*) act="HDMI1" ;;
+        *"HDMI 2"*) act="HDMI2" ;;
+        *"HDMI 3"*) act="HDMI3" ;;
+        *"HDMI 4"*) act="HDMI4" ;;
+        *"Tuner"*)  act="TV" ;;
+        *"Surse"*)  act="INPUT" ;;
+        *) return 0 ;;
+    esac
+    python3 "${API}" key "${act}" || true
+    sleep 0.6
+}
+
+menu_tv_apps() {
+    local choice app=""
+    choice=$(
+        printf '%s\n' \
+            "▶️  YouTube" \
+            "🎬 Netflix" \
+            "📦 Prime Video" \
+            "🏰 Disney+" \
+            "🎵 Spotify" \
+            "🌐 Browser Web TV" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📱 Lansare Rapidă Aplicații pe Televizor " \
+            --border-label-pos=3 \
+            --prompt="Aplicație TV ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+    case "${choice}" in
+        *"YouTube"*) app="youtube" ;;
+        *"Netflix"*) app="netflix" ;;
+        *"Prime"*)   app="prime" ;;
+        *"Disney"*)  app="disney" ;;
+        *"Spotify"*) app="spotify" ;;
+        *"Browser"*) app="browser" ;;
+        *) return 0 ;;
+    esac
+    clear
+    python3 "${API}" app "${app}" || true
+    ryoku_pkg_pause
+}
+
+menu_power_volume() {
+    while true; do
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🟢 Pornește Televizorul (Wake-on-LAN + Power On)" \
+                "🔴 Oprește Televizorul (Power Off / Standby)" \
+                "🔊 Volum +" \
+                "🔉 Volum -" \
+                "🔇 Mute / Unmute" \
+                "📺 Canal +" \
+                "📺 Canal -" \
+                "🏠 Home / Smart Hub" \
+                "⚙️  Menu / Settings" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" ⚡ Power, Volum & Canale " \
+                --border-label-pos=3 \
+                --prompt="Buton ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Pornește"*) python3 "${API}" key POWER_ON; sleep 0.7 ;;
+            *"Oprește"*)  python3 "${API}" key POWER_OFF; sleep 0.7 ;;
+            *"Volum +"*)  python3 "${API}" key VOL_UP ;;
+            *"Volum -"*)  python3 "${API}" key VOL_DOWN ;;
+            *"Mute"*)     python3 "${API}" key MUTE ;;
+            *"Canal +"*)  python3 "${API}" key CH_UP ;;
+            *"Canal -"*)  python3 "${API}" key CH_DOWN ;;
+            *"Home"*)     python3 "${API}" key HOME ;;
+            *"Menu"*)     python3 "${API}" key MENU ;;
+            *"Înapoi"*)   return 0 ;;
+        esac
+    done
+}
+
+select_or_add_tv() {
+    local act
+    act=$(
+        {
+            python3 "${API}" list
+            printf '%s\n' \
+                "🔗 Asociere Televizor Sony cu Cod PIN pe Ecran (Elimină HTTP 403)" \
+                "📡 Scanează Automat Televizoare Smart pe Wi-Fi (Scan TVs)" \
+                "➕ Adaugă Manual TV (IP, Marcă Sony/Android/Samsung/LG/Philips, MAC, PSK)" \
+                "🔑 Schimbă codul PSK pentru Sony Bravia activ" \
+                "⬅️  Înapoi"
+        } | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📺 Televizoare Smart TV Salvate & Scanare Wi-Fi " \
+            --border-label-pos=3 \
+            --prompt="Alege TV ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    case "${act}" in
+        *"Asociere Televizor Sony"*)
+            pair_sony_pin_flow
+            ;;
+        *"Scanează Automat"*)
+            clear
+            echo "📡 Scanez rețeaua Wi-Fi pentru televizoare (Sony Bravia, Samsung, LG, Android TV, Philips)..."
+            python3 "${API}" scan || true
+            ryoku_pkg_pause
+            ;;
+        *"Adaugă Manual"*)
+            clear
+            read -r -p "Nume TV (ex. Sony Bravia Sufragerie): " tname || true
+            read -r -p "Marcă (sony / android / samsung / lg / philips): " tbrand || true
+            read -r -p "Adresa IP (ex. 192.168.1.50): " tip || true
+            read -r -p "Adresă MAC pentru Wake-on-LAN (opțional, ex. AA:BB:CC:11:22:33): " tmac || true
+            local tpsk=""
+            [[ "${tbrand}" == "sony" ]] && read -r -p "Cod Pre-Shared Key (PSK) Sony Bravia (implicit 0000): " tpsk || true
+            [[ -n "${tip}" && -n "${tbrand}" ]] && python3 "${API}" add "${tname:-Smart TV}" "${tbrand}" "${tip}" "${tmac}" "${tpsk:-0000}"
+            ;;
+        *"Schimbă codul PSK"*)
+            clear
+            read -r -p "Introdu noul cod PSK setat pe Sony Bravia (Settings -> Network -> IP Control): " npsk || true
+            [[ -n "${npsk}" ]] && python3 "${API}" set_psk "${npsk}"
+            ;;
+        *"Înapoi"*) return 0 ;;
+        *)
+            local tid
+            tid="${act##*│ }"
+            [[ -n "${tid}" ]] && python3 "${API}" set_active "${tid}"
+            ;;
+    esac
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🎮 Mod Telecomandă LIVE (Săgeți, Enter, Volum, Canale direct pe tastatură)" \
+            "🔗 Asociere Televizor Sony cu Cod PIN pe Ecran (Rezolvare HTTP 403)" \
+            "⚡ Power On/Off, Volum, Mute, Canale & Home" \
+            "⌨️  Tastatură PC -> TV (Scrie text în căutarea televizorului)" \
+            "🔌 Surse Intrare (HDMI 1, HDMI 2, HDMI 3, HDMI 4, TV)" \
+            "📱 Deschide Aplicații pe TV (YouTube, Netflix, Prime, Disney+, Spotify)" \
+            "📡 Scanează Wi-Fi / Schimbă / Adaugă Televizor" \
+            "📦 Verifică / Instalează Pachete (nmap, python-requests, android-tools)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 📺 Ryoku Telecomandă • Smart TV Universal prin Wi-Fi " \
+            --border-label-pos=3 \
+            --prompt="Telecomandă ❯ " \
+            --pointer="▶" \
+            --header="ENTER: execută │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Mod Telecomandă LIVE"*) interactive_dpad_mode ;;
+        *"Asociere Televizor Sony"*) pair_sony_pin_flow ;;
+        *"Power On/Off"*) menu_power_volume ;;
+        *"Tastatură PC"*)
+            clear
+            read -r -p "⌨️  Text de trimis pe televizor: " txt || true
+            if [[ -n "${txt}" ]]; then
+                python3 "${API}" text "${txt}" || true
+                ryoku_pkg_pause
+            fi
+            ;;
+        *"Surse Intrare"*) menu_inputs_sources ;;
+        *"Deschide Aplicații"*) menu_tv_apps ;;
+        *"Scanează Wi-Fi"*) select_or_add_tv ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

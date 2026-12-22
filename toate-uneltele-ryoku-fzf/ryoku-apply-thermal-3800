@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "🔧 Aplic ținta de ventilator 3800 RPM și limitarea termică Intel RAPL (PL1=65W / PL2=85W)..."
+
+if [[ -f /usr/local/bin/imac-fanctl70 ]]; then
+    sudo cp -a /usr/local/bin/imac-fanctl70 /usr/local/bin/imac-fanctl70.bak-3800
+    sudo sed -i 's/^FAN_CAP_RPM = .*/FAN_CAP_RPM = 3800/' /usr/local/bin/imac-fanctl70
+fi
+
+# Limitare sigură RAPL pe i5-9600K (în loc de 100W/125W -> 65W/85W) + activare imediată
+sudo tee /etc/systemd/system/imac-rapl-limit.service >/dev/null <<'EOF'
+[Unit]
+Description=Limitare putere Intel RAPL iMac19,1 (PL1=65W, PL2=85W, anti-95C)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 65000000 > /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw; echo 85000000 > /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now imac-rapl-limit.service
+sudo systemctl restart imac-fanctl70.service
+echo "✅ Aplicat! Ventilatorul cere 3800 RPM (plafon fizic motor ~3620 RPM), iar RAPL PL1/PL2 este 65W/85W!"

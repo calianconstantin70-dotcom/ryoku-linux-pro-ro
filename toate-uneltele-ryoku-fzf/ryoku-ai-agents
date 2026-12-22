@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ryoku-ai-agents — Lansator & Hub unificat pentru 20+ Agenți AI și Modele Locale (fără limită)
+
+if [[ "${1:-}" == "--vram" ]]; then
+  used_b="$(cat /sys/class/drm/card1/device/mem_info_vram_used 2>/dev/null || echo 0)"
+  tot_b="$(cat /sys/class/drm/card1/device/mem_info_vram_total 2>/dev/null || echo 0)"
+  used_mb=$(( used_b / 1048576 ))
+  tot_mb=$(( tot_b / 1048576 ))
+  free_mb=$(( tot_mb - used_mb ))
+  echo "GPU Radeon Pro 580X VRAM: folosit ${used_mb} MiB / ${tot_mb} MiB (liber ~${free_mb} MiB)"
+  exit 0
+fi
+
+vram_line="$("$0" --vram 2>/dev/null || echo 'VRAM: Radeon Pro 580X 8 GB')"
+
+CHOICES=(
+  "🧠 Antigravity Desktop (Agy) — Interfață Grafică Principală"
+  "💻 Antigravity CLI (agy) — Terminal"
+  "🚀 RyokuCode Desktop (Qt6 Nativ — Creat cu Agy)"
+  "⌨️  RyokuCode CLI (ryokucode — Tab schimbă Gemini 4 / Claude / Ollama)"
+  "🤖 Ryoni — Echipa de Agenți AI Ryoku (ryoni)"
+  "⚡ Amp CLI (amp — Gemini 4 / Claude)"
+  "🟣 Claude Code (claude)"
+  "🔵 OpenCode (opencode)"
+  "🟢 Codex CLI (codex)"
+  "♊ Gemini CLI (gemini)"
+  "🛠️  Aider AI Pair Programmer (aider)"
+  "🌊 Windsurf IDE (windsurf)"
+  "🧊 Cursor IDE (cursor)"
+  "📦 Continue Dev (cn / continue)"
+  "🧩 Cline CLI (cline)"
+  "🦙 Ollama • Chat Qwen 2.5 Coder (Local 24/7 Gratuit)"
+  "🦙 Ollama • Chat DeepSeek R1 / Coder (Local 24/7 Gratuit)"
+  "🦙 Ollama • Chat Llama 3.1 / 3.2 (Local 24/7 Gratuit)"
+  "🦙 Ollama • Chat Gemma 3 (Local 24/7 Gratuit)"
+  "🖥️  Ollama • Listă modele & VRAM liber Radeon Pro 580X"
+  "🏛️  LM Studio (lmstudio)"
+  "⚙️  Llama.cpp Server Local (llama-server / omarchy-local-ai)"
+  "🩹 Ryoku Crash Doctor — Repară ultima eroare cu Agent AI"
+  "📖 Citește RYOKU-SKILL.md (Reguli & Structură OS)"
+)
+
+sel="$(printf '%s\n' "${CHOICES[@]}" | fzf --height=85% --layout=reverse --border=rounded --prompt="Ryoku AI Agents (${vram_line}) > " --header="Alege agentul AI sau modelul local (Ollama 100% nelimitat 24/7):" || true)"
+[[ -n "${sel}" ]] || exit 0
+
+case "${sel}" in
+  *"Antigravity Desktop"*) exec setsid antigravity >/dev/null 2>&1 & ;;
+  *"Antigravity CLI"*) exec "${SHELL:-/bin/bash}" -lc 'agy || gemini' ;;
+  *"RyokuCode Desktop"*) exec setsid /home/andrei15/.local/bin/ryokucode-desktop >/dev/null 2>&1 & ;;
+  *"RyokuCode CLI"*) exec /home/andrei15/.local/bin/ryokucode ;;
+  *"Ryoni"*) exec setsid ryoni >/dev/null 2>&1 & ;;
+  *"Amp CLI"*) exec "${SHELL:-/bin/bash}" -ic 'amp' ;;
+  *"Claude Code"*) exec "${SHELL:-/bin/bash}" -ic 'claude' ;;
+  *"OpenCode"*) exec "${SHELL:-/bin/bash}" -ic 'opencode' ;;
+  *"Codex CLI"*) exec "${SHELL:-/bin/bash}" -ic 'codex' ;;
+  *"Gemini CLI"*) exec "${SHELL:-/bin/bash}" -ic 'gemini' ;;
+  *"Aider"*) exec "${SHELL:-/bin/bash}" -ic 'aider' ;;
+  *"Windsurf"*) exec setsid windsurf >/dev/null 2>&1 & ;;
+  *"Cursor"*) exec setsid cursor >/dev/null 2>&1 & ;;
+  *"Continue"*) exec "${SHELL:-/bin/bash}" -ic 'cn || continue' ;;
+  *"Cline"*) exec "${SHELL:-/bin/bash}" -ic 'cline' ;;
+  *"Qwen 2.5 Coder"*) exec "${SHELL:-/bin/bash}" -ic 'ollama run qwen2.5-coder:7b || ollama run qwen2.5-coder' ;;
+  *"DeepSeek"*) exec "${SHELL:-/bin/bash}" -ic 'ollama run deepseek-r1:7b || ollama run deepseek-coder:6.7b' ;;
+  *"Llama 3"*) exec "${SHELL:-/bin/bash}" -ic 'ollama run llama3.1:8b || ollama run llama3.2' ;;
+  *"Gemma"*) exec "${SHELL:-/bin/bash}" -ic 'ollama run gemma3:4b || ollama run gemma2' ;;
+  *"Listă modele"*)
+    "$0" --vram
+    echo
+    ollama list 2>/dev/null || echo "Ollama nu este pornit (pornește cu: systemctl start ollama)."
+    read -rp "Apasă Enter pentru ieșire..."
+    ;;
+  *"LM Studio"*) exec setsid lm-studio >/dev/null 2>&1 & ;;
+  *"Llama.cpp"*) exec "${SHELL:-/bin/bash}" -ic 'omarchy models list || llama-server --help' ;;
+  *"Crash Doctor"*) exec /home/andrei15/.local/bin/ryoku-crash-doctor --fix ;;
+  *"RYOKU-SKILL.md"*) exec "${PAGER:-less}" "${HOME}/.ryoku/RYOKU-SKILL.md" ;;
+esac

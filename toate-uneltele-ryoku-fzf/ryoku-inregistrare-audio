@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Studio Înregistrare Audio" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-inregistrare-audio"
+CONF_ENV="${STATE_DIR}/config.env"
+REC_DIR="${HOME}/Audio/Inregistrari"
+mkdir -p "${STATE_DIR}" "${REC_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_conf() {
+    [[ -f "${CONF_ENV}" ]] || cat > "${CONF_ENV}" <<'EOF'
+FORMAT="wav24"
+NOISE_REDUCTION="1"
+VOICE_COMP="1"
+LIMITER="1"
+DELAY_SEC="0"
+MIC_SOURCE=""
+EOF
+}
+
+save_var() {
+    local k="$1" v="$2"
+    init_conf
+    if grep -qE "^${k}=" "${CONF_ENV}"; then
+        sed -i "s|^${k}=.*|${k}=\"${v}\"|" "${CONF_ENV}"
+    else
+        echo "${k}=\"${v}\"" >> "${CONF_ENV}"
+    fi
+}
+
+check_and_install_deps() {
+    local include_opt="${1:-0}"
+    local needed=(ffmpeg pipewire-pulse wireplumber mpv fzf sox)
+    [[ "${include_opt}" == "1" ]] && needed+=(audacity)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt instalate (${needed[*]})."
+        ryoku_pkg_pause
+        return 0
+    fi
+    echo "📦 Pachete lipsă: ${missing[*]}"
+    echo "Rulez: sudo pacman -S --needed ${missing[*]}"
+    echo ""
+    sudo pacman -S --needed "${missing[@]}" || true
+    ryoku_pkg_pause
+}
+
+active_mic_source() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    if [[ -n "${MIC_SOURCE}" ]] && pactl list short sources 2>/dev/null | awk '{print $2}' | grep -qx "${MIC_SOURCE}"; then
+        echo "${MIC_SOURCE}"
+    else
+        pactl get-default-source 2>/dev/null || echo "default"
+    fi
+}
+
+render_preview() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    local mic def_sink mic_vol mic_mute avail fmt_lbl nr_lbl vc_lbl lim_lbl
+    mic="$(active_mic_source)"
+    def_sink="$(pactl get-default-sink 2>/dev/null || echo "default")"
+    mic_vol="$(pactl get-source-volume "${mic}" 2>/dev/null | grep -oE '[0-9]+%' | head -n1 || echo "?")"
+    mic_mute="$(pactl get-source-mute "${mic}" 2>/dev/null | grep -q "yes" && echo "MUT" || echo "ACTIV")"
+    avail="$(df -h "${REC_DIR}" 2>/dev/null | awk 'NR==2{print $4 " liberi din " $2}')"
+
+    case "${FORMAT}" in
+        wav24) fmt_lbl="WAV Lossless (Studio 48kHz / 24-bit)" ;;
+        flac)  fmt_lbl="FLAC Lossless (48kHz comprimat fără pierderi)" ;;
+        mp3)   fmt_lbl="MP3 320 kbps (Calitate Maximă)" ;;
+        ogg)   fmt_lbl="OGG Vorbis (Calitate Ridicată)" ;;
+        m4a)   fmt_lbl="M4A / AAC 256 kbps" ;;
+        *)     fmt_lbl="${FORMAT}" ;;
+    esac
+    [[ "${NOISE_REDUCTION}" == "1" ]] && nr_lbl="PORNIT (afftdn)" || nr_lbl="Oprit"
+    [[ "${VOICE_COMP}" == "1" ]]      && vc_lbl="PORNIT (Studio Radio)" || vc_lbl="Oprit"
+    [[ "${LIMITER}" == "1" ]]         && lim_lbl="PORNIT (Anti-clipping)" || lim_lbl="Oprit"
+
+    echo "🎙️ RYOKU • STUDIO ÎNREGISTRARE AUDIO PRO"
+    echo "────────────────────────────────────────────────────────"
+    echo "🎤 Microfon activ   : ${mic}"
+    echo "📶 Nivel / Stare    : ${mic_vol} [${mic_mute}]"
+    echo "🖥️ Monitor Sistem   : ${def_sink}.monitor"
+    echo "💾 Stocare          : ${avail} (${REC_DIR})"
+    echo ""
+    echo "⚙️ Profil & Filtre Studio:"
+    echo "   • Format ieșire       : ${fmt_lbl}"
+    echo "   • Anulare Zgomot      : ${nr_lbl}"
+    echo "   • Compresor Voce      : ${vc_lbl}"
+    echo "   • Limitator Peak      : ${lim_lbl}"
+    echo "   • Temporizator start  : ${DELAY_SEC} secunde"
+    echo ""
+    echo "📂 Ultimele înregistrări din ~/Audio/Inregistrari/:"
+    local count=0 f sz
+    while IFS= read -r f; do
+        [[ -z "${f}" ]] && continue
+        sz="$(du -h "${f}" 2>/dev/null | awk '{print $1}')"
+        echo "   • $(basename "${f}") (${sz})"
+        ((count++)) || true
+        [[ ${count} -ge 6 ]] && break
+    done < <(ls -1t "${REC_DIR}"/* 2>/dev/null || true)
+    if [[ ${count} -eq 0 ]]; then
+        echo "   (Nicio înregistrare salvată încă)"
+    fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps 1
+    exit 0
+fi
+
+build_voice_filter() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    local parts=()
+    [[ "${NOISE_REDUCTION}" == "1" ]] && parts+=("afftdn=nf=-25")
+    [[ "${VOICE_COMP}" == "1" ]]      && parts+=("acompressor=threshold=-18dB:ratio=3.5:attack=15:release=180:makeup=3dB")
+    [[ "${LIMITER}" == "1" ]]         && parts+=("alimiter=limit=0.95")
+    local IFS=,
+    echo "${parts[*]:-}"
+}
+
+codec_args_for_format() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+    case "${FORMAT}" in
+        wav24) echo "wav|-c:a pcm_s24le -ar 48000" ;;
+        flac)  echo "flac|-c:a flac -compression_level 5 -ar 48000" ;;
+        mp3)   echo "mp3|-c:a libmp3lame -b:a 320k -ar 48000" ;;
+        ogg)   echo "ogg|-c:a libvorbis -q:a 8 -ar 48000" ;;
+        m4a)   echo "m4a|-c:a aac -b:a 256k -ar 48000 -movflags +faststart" ;;
+        *)     echo "wav|-c:a pcm_s24le -ar 48000" ;;
+    esac
+}
+
+start_recording() {
+    local mode="$1" # mic | sys | mix
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    local mic sys_mon spec ext cargs vf ts out
+    mic="$(active_mic_source)"
+    sys_mon="$(pactl get-default-sink 2>/dev/null || echo "default").monitor"
+    spec="$(codec_args_for_format)"
+    ext="${spec%%|*}"
+    cargs="${spec#*|}"
+    vf="$(build_voice_filter)"
+
+    ts="$(date '+%Y%m%d_%H%M%S')"
+    out="${REC_DIR}/Rec_${mode}_${ts}.${ext}"
+
+    clear
+    echo "═══════════════════════════════════════════════════════════"
+    echo " 🎙️ RYOKU STUDIO • PREGĂTIRE ÎNREGISTRARE (${mode^^})"
+    echo "═══════════════════════════════════════════════════════════"
+    echo "Fișier destinație: ${out}"
+    echo ""
+    if (( DELAY_SEC > 0 )); then
+        for ((i = DELAY_SEC; i >= 1; i--)); do
+            printf '\r⏳ Pornire în %d secunde... ' "$i"
+            sleep 1
+        done
+        echo ""
+    fi
+
+    echo "🔴 ÎNREGISTRARE ACTIVĂ! Apasă 'q' sau CTRL+C pentru STOP și salvare..."
+    echo ""
+
+    set +e
+    if [[ "${mode}" == "mic" ]]; then
+        if [[ -n "${vf}" ]]; then
+            # shellcheck disable=SC2086
+            ffmpeg -y -hide_banner -loglevel warning -stats -f pulse -i "${mic}" -af "${vf}" ${cargs} "${out}"
+        else
+            # shellcheck disable=SC2086
+            ffmpeg -y -hide_banner -loglevel warning -stats -f pulse -i "${mic}" ${cargs} "${out}"
+        fi
+    elif [[ "${mode}" == "sys" ]]; then
+        if [[ "${LIMITER}" == "1" ]]; then
+            # shellcheck disable=SC2086
+            ffmpeg -y -hide_banner -loglevel warning -stats -f pulse -i "${sys_mon}" -af "alimiter=limit=0.95" ${cargs} "${out}"
+        else
+            # shellcheck disable=SC2086
+            ffmpeg -y -hide_banner -loglevel warning -stats -f pulse -i "${sys_mon}" ${cargs} "${out}"
+        fi
+    else
+        local mic_chain="anull"
+        [[ "${NOISE_REDUCTION}" == "1" ]] && mic_chain="${mic_chain},afftdn=nf=-25"
+        [[ "${VOICE_COMP}" == "1" ]]      && mic_chain="${mic_chain},acompressor=threshold=-18dB:ratio=3.5:attack=15:release=180:makeup=3dB"
+        local fc="[0:a]${mic_chain}[m];[1:a]volume=0.85[s];[m][s]amix=inputs=2:duration=longest:normalize=0"
+        [[ "${LIMITER}" == "1" ]] && fc="${fc},alimiter=limit=0.95"
+        fc="${fc}[aout]"
+        # shellcheck disable=SC2086
+        ffmpeg -y -hide_banner -loglevel warning -stats \
+            -f pulse -i "${mic}" -f pulse -i "${sys_mon}" \
+            -filter_complex "${fc}" -map "[aout]" ${cargs} "${out}"
+    fi
+    set -e
+
+    echo ""
+    if [[ -s "${out}" ]]; then
+        echo "✅ Înregistrare salvată: ${out} ($(du -h "${out}" | awk '{print $1}'))"
+        post_record_actions "${out}"
+    else
+        echo "⚠️  Nu s-au salvat date audio."
+        ryoku_pkg_pause
+    fi
+}
+
+post_record_actions() {
+    local file="$1"
+    local act
+    act=$(
+        printf '%s\n' \
+            "▶️  Ascultă înregistrarea acum (mpv)" \
+            "🎬 Convertește în alt format (ryoku-media-convert)" \
+            "🎛️ Deschide în Audacity (editare avansată)" \
+            "🗑️  Șterge această înregistrare" \
+            "⬅️  Înapoi la Studio" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🎧 $(basename "${file}") " \
+            --border-label-pos=3 \
+            --prompt="Acțiune ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || return 0
+
+    case "${act}" in
+        *"Ascultă"*)
+            mpv --force-window=no "${file}" || true
+            post_record_actions "${file}"
+            ;;
+        *"Convertește"*)
+            "${SCRIPT_DIR}/ryoku-media-convert" "${file}" || true
+            ;;
+        *"Audacity"*)
+            if command -v audacity >/dev/null 2>&1; then
+                nohup setsid -f audacity "${file}" >/dev/null 2>&1 </dev/null &
+            else
+                echo "⚠️  Audacity nu este instalat. Rulez: sudo pacman -S --needed audacity"
+                sudo pacman -S --needed audacity || true
+                command -v audacity >/dev/null 2>&1 && nohup setsid -f audacity "${file}" >/dev/null 2>&1 </dev/null &
+            fi
+            ;;
+        *"Șterge"*)
+            rm -f "${file}"
+            echo "🗑️  Fișier șters."
+            sleep 0.8
+            ;;
+    esac
+}
+
+menu_recordings_library() {
+    local files pick target
+    files="$(ls -1t "${REC_DIR}"/* 2>/dev/null || true)"
+    if [[ -z "${files}" ]]; then
+        clear
+        echo "📂 Folderul ${REC_DIR} este gol."
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    pick=$(printf '%s\n' "${files}" | while IFS= read -r p; do
+        printf '%s\t%s\n' "$(basename "$p") ($(du -h "$p" 2>/dev/null | awk '{print $1}'))" "$p"
+    done | fzf \
+        --delimiter='\t' --with-nth=1 \
+        --layout=reverse --border=rounded \
+        --border-label=" 📂 Înregistrările Tale (${REC_DIR}) " \
+        --border-label-pos=3 \
+        --prompt="Alege înregistrarea ❯ " \
+        --pointer="▶" \
+        --color="${FZF_COLORS}" \
+        --preview='ffprobe -v error -show_entries format=duration,bit_rate -show_entries stream=codec_name,sample_rate,channels -of default=noprint_wrappers=1 {2} 2>/dev/null || ls -lh {2}' \
+        --preview-window="right:55%:wrap:border-rounded") || return 0
+
+    target="${pick#*$'\t'}"
+    [[ -f "${target}" ]] && post_record_actions "${target}"
+}
+
+menu_settings() {
+    while true; do
+        init_conf
+        # shellcheck source=/dev/null
+        source "${CONF_ENV}"
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "📀 Format: WAV Lossless (Studio 48kHz / 24-bit)" \
+                "🎼 Format: FLAC Lossless (48kHz comprimat)" \
+                "🎵 Format: MP3 320 kbps (Calitate Maximă)" \
+                "🎶 Format: OGG Vorbis (Calitate Ridicată)" \
+                "🍏 Format: M4A / AAC 256 kbps" \
+                "🔇 Comută Anulare Zgomot Fundal (afftdn): $( [[ "${NOISE_REDUCTION}" == "1" ]] && echo "PORNIT" || echo "OPRIT" )" \
+                "📻 Comută Compresor Voce Radio/Studio: $( [[ "${VOICE_COMP}" == "1" ]] && echo "PORNIT" || echo "OPRIT" )" \
+                "🛡️  Comută Limitator Anti-Distorsiune: $( [[ "${LIMITER}" == "1" ]] && echo "PORNIT" || echo "OPRIT" )" \
+                "⏱️  Temporizator Pornire: ${DELAY_SEC}s (schimbă 0s / 3s / 5s)" \
+                "🎤 Alege Microfonul Sursă" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" ⚙️ Setări Studio Audio & Filtre Live " \
+                --border-label-pos=3 \
+                --prompt="Setare ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"WAV Lossless"*) save_var "FORMAT" "wav24" ;;
+            *"FLAC Lossless"*) save_var "FORMAT" "flac" ;;
+            *"MP3 320"*) save_var "FORMAT" "mp3" ;;
+            *"OGG Vorbis"*) save_var "FORMAT" "ogg" ;;
+            *"M4A / AAC"*) save_var "FORMAT" "m4a" ;;
+            *"Anulare Zgomot"*) [[ "${NOISE_REDUCTION}" == "1" ]] && save_var "NOISE_REDUCTION" "0" || save_var "NOISE_REDUCTION" "1" ;;
+            *"Compresor Voce"*) [[ "${VOICE_COMP}" == "1" ]] && save_var "VOICE_COMP" "0" || save_var "VOICE_COMP" "1" ;;
+            *"Limitator"*) [[ "${LIMITER}" == "1" ]] && save_var "LIMITER" "0" || save_var "LIMITER" "1" ;;
+            *"Temporizator"*)
+                case "${DELAY_SEC}" in
+                    0) save_var "DELAY_SEC" "3" ;;
+                    3) save_var "DELAY_SEC" "5" ;;
+                    *) save_var "DELAY_SEC" "0" ;;
+                esac
+                ;;
+            *"Alege Microfonul"*)
+                local mp
+                mp=$(pactl list short sources 2>/dev/null | awk '$2 !~ /\.monitor$/ {print $2}' | fzf --layout=reverse --border=rounded --border-label=" 🎤 Alege Microfonul " --color="${FZF_COLORS}") || continue
+                [[ -n "${mp}" ]] && save_var "MIC_SOURCE" "${mp}"
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+test_mic_level() {
+    clear
+    local mic
+    mic="$(active_mic_source)"
+    echo "📊 Analiză semnal microfon timp de 3 secunde (${mic}) — vorbește acum..."
+    local tmp="/tmp/ryoku-mic-test-${UID}.wav"
+    ffmpeg -y -loglevel error -f pulse -i "${mic}" -t 3 "${tmp}" || true
+    echo ""
+    if [[ -f "${tmp}" ]]; then
+        ffmpeg -i "${tmp}" -af volumedetect -f null - 2>&1 | grep -E "mean_volume|max_volume" || true
+        echo ""
+        if command -v sox >/dev/null 2>&1; then
+            sox "${tmp}" -n stat 2>&1 | head -n 10 || true
+        fi
+        rm -f "${tmp}"
+    fi
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🎙️ Înregistrează DOAR Microfon (Voce / Podcast / Studio)" \
+            "🖥️  Înregistrează DOAR Sunet Sistem / Desktop (Jocuri / YouTube)" \
+            "🎧 Înregistrează MIXT: Microfon + Sunet Sistem simultan" \
+            "⚙️  Format & Filtre Live (WAV 24-bit / FLAC / MP3 320k / Compresor)" \
+            "📂 Înregistrările Mele (Ascultă / Audacity / Convertor)" \
+            "📊 Test Semnal Microfon (Analiză nivel & Peak dB)" \
+            "📦 Verifică / Instalează Pachete (sox, audacity etc.)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🎙️ Ryoku • Studio Profesional de Înregistrare Audio " \
+            --border-label-pos=3 \
+            --prompt="Alege opțiunea ❯ " \
+            --pointer="▶" \
+            --header="ENTER: pornește │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"DOAR Microfon"*) start_recording "mic" ;;
+        *"DOAR Sunet Sistem"*) start_recording "sys" ;;
+        *"MIXT"*) start_recording "mix" ;;
+        *"Format & Filtre"*) menu_settings ;;
+        *"Înregistrările Mele"*) menu_recordings_library ;;
+        *"Test Semnal"*) test_mic_level ;;
+        *"Instalează Pachete"*) check_and_install_deps 1 ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -u
+
+GAME_REGEX='reaper SteamLaunch AppId=|steam_app_|/steamapps/common/|/SteamLibrary/steamapps/common/|wine64-preloader|wine-preloader|gamescope|umu-run|lutris-wrapper|\.exe|Modern Warships\.exe|ModernWarships|WorldOfWarships|WorldOfWarplanes|WorldWarLegion|\bwgc(\.exe)?\b'
+IGNORE_REGEX='ryoku-auto-gamemode|steam\.sh|steamwebhelper|pressure-vessel|srt-bwrap|pv-adverb|winedevice\.exe|services\.exe|plugplay\.exe|svchost\.exe|rpcss\.exe|explorer\.exe|tabtip\.exe|conhost\.exe|start\.exe'
+
+holder_pid=""
+tick_count=0
+GPU_DEV="/sys/class/drm/card1/device"
+
+boost_on() {
+    [ -x /usr/bin/ryoku-game-tune ] && pkexec --disable-internal-agent /usr/bin/ryoku-game-tune apply >/dev/null 2>&1 || true
+    [ -x /usr/lib/gamemode/cpugovctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/cpugovctl set performance >/dev/null 2>&1 || true
+    [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set high >/dev/null 2>&1 || true
+    if [ -w "$GPU_DEV/power_dpm_force_performance_level" ]; then
+        echo high > "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || true
+    fi
+    if [ -w "$GPU_DEV/pp_power_profile_mode" ]; then
+        echo 1 > "$GPU_DEV/pp_power_profile_mode" 2>/dev/null || true
+    fi
+    for ft in /sys/devices/platform/applesmc.768/hwmon/hwmon*/fan*_target; do
+        [ -w "$ft" ] && echo 4200 > "$ft" 2>/dev/null || true
+    done
+}
+
+maintain_sustained() {
+    local dpm gov
+    dpm="$(cat "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || true)"
+    gov="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || true)"
+    if [[ "$dpm" != "high" ]]; then
+        [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set high >/dev/null 2>&1 || true
+    fi
+    if [[ "$gov" != "performance" ]]; then
+        [ -x /usr/lib/gamemode/cpugovctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/cpugovctl set performance >/dev/null 2>&1 || true
+    fi
+    if [[ -r "$GPU_DEV/pp_power_profile_mode" ]] && ! grep -qE '^\s*1\s+3D_FULL_SCREEN\s+\*' "$GPU_DEV/pp_power_profile_mode" 2>/dev/null; then
+        if [[ -w "$GPU_DEV/pp_power_profile_mode" ]]; then
+            echo 1 > "$GPU_DEV/pp_power_profile_mode" 2>/dev/null || true
+        elif [[ -x /usr/lib/gamemode/gpuclockctl ]]; then
+            pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set high >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
+boost_off() {
+    [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set auto >/dev/null 2>&1 || true
+    if [ -w "$GPU_DEV/power_dpm_force_performance_level" ]; then
+        echo auto > "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || true
+    fi
+    [ -x /usr/bin/ryoku-game-tune ] && pkexec --disable-internal-agent /usr/bin/ryoku-game-tune restore >/dev/null 2>&1 || true
+}
+
+prioritize_game_pids() {
+    local line pid
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        [[ "$line" =~ $IGNORE_REGEX ]] && continue
+        pid="${line%% *}"
+        [[ "$pid" =~ ^[0-9]+$ ]] || continue
+        renice -n -10 -p "$pid" >/dev/null 2>&1 || true
+        ionice -c 2 -n 0 -p "$pid" >/dev/null 2>&1 || true
+    done < <(pgrep -af 'WorldOfWarships|WorldOfWarplanes|WorldWarLegion|Modern Warships|ModernWarships|\.exe|wineserver' 2>/dev/null || true)
+}
+
+cleanup() {
+    if [[ -n "$holder_pid" ]] && kill -0 "$holder_pid" 2>/dev/null; then
+        kill "$holder_pid" 2>/dev/null || true
+        wait "$holder_pid" 2>/dev/null || true
+    fi
+    boost_off
+    exit 0
+}
+trap cleanup EXIT INT TERM
+
+is_game_running() {
+    local line
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        if [[ "$line" =~ $IGNORE_REGEX ]]; then
+            continue
+        fi
+        return 0
+    done < <(pgrep -af "$GAME_REGEX" 2>/dev/null || true)
+    return 1
+}
+
+while true; do
+    if is_game_running; then
+        if [[ -z "$holder_pid" ]] || ! kill -0 "$holder_pid" 2>/dev/null; then
+            boost_on
+            gamemoderun sleep 86400 >/dev/null 2>&1 &
+            holder_pid=$!
+            tick_count=0
+        fi
+        prioritize_game_pids
+        tick_count=$((tick_count + 1))
+        if (( tick_count >= 10 )); then
+            maintain_sustained
+            tick_count=0
+        fi
+    else
+        if [[ -n "$holder_pid" ]] && kill -0 "$holder_pid" 2>/dev/null; then
+            kill "$holder_pid" 2>/dev/null || true
+            wait "$holder_pid" 2>/dev/null || true
+            holder_pid=""
+            boost_off
+        fi
+        tick_count=0
+    fi
+    sleep 2
+done

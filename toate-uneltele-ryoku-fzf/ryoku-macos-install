@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+
+usage() {
+  cat <<'EOF'
+Utilizare: ryoku-macos-install [--install-darling] [--shell] [--linearity] [--status]
+Compatibilitate macOS pe Ryoku Linux (CachyOS):
+  • Homebrew nativ în ~/.local/share/homebrew (fără sudo)
+  • Darling (layer compatibilitate Mach-O / macOS CLI, pachet AUR darling-bin)
+  • Integrare Pages, Keynote, Numbers (Apple iWork Web/macOS) & Linearity
+EOF
+}
+
+case "${1:-}" in
+  --help|-h) usage; exit 0 ;;
+  --status)
+    ryoku_banner "Ryoku macOS · Stare Compatibilitate"
+    command -v brew >/dev/null 2>&1 && echo "✔ Homebrew: $(brew --version | head -n1)" || echo "✘ Homebrew: neinstalat"
+    command -v darling >/dev/null 2>&1 && echo "✔ Darling: $(which darling)" || echo "○ Darling: neinstalat (instalează cu: yay -S darling-bin)"
+    exit 0
+    ;;
+  --install-darling)
+    ryoku_banner "Instalare Darling (macOS pe Linux)"
+    exec yay -S --needed darling-bin
+    ;;
+  --shell)
+    if command -v darling >/dev/null 2>&1; then
+      exec darling shell
+    else
+      echo -e "${RYOKU_C_YELLOW}Darling nu este instalat încă. Rulează în terminal cu parola ta:${RYOKU_C_RESET}"
+      echo "  yay -S darling-bin"
+      read -rp "Vrei să rulez acum yay -S darling-bin? (d/n): " ans
+      [[ "${ans,,}" == "d" || "${ans,,}" == "da" || "${ans,,}" == "y" ]] && exec yay -S darling-bin
+      exit 0
+    fi
+    ;;
+  --linearity)
+    ryoku_banner "Linearity Curve & Move / Alternativă Vectorială"
+    if command -v inkscape >/dev/null 2>&1; then
+      echo "✔ Deschid Inkscape (editor vectorial nativ SVG)..."
+      exec setsid -f inkscape >/dev/null 2>&1
+    else
+      echo "Linearity Curve/Move este exclusiv Apple (macOS/iPadOS)."
+      echo "Poți rula direct Penpot Web sau instala Inkscape (sudo pacman -S inkscape)."
+      exec setsid -f xdg-open "https://penpot.app/" >/dev/null 2>&1
+    fi
+    ;;
+  "")
+    ryoku_banner "Ryoku macOS · Compatibilitate & Aplicații Apple"
+    echo "  1) Stare Homebrew & Darling"
+    echo "  2) Instalează Darling (yay -S darling-bin)"
+    echo "  3) Pornește shell macOS (darling shell)"
+    echo "  4) Deschide Apple Pages (iCloud)"
+    echo "  5) Deschide Apple Keynote (iCloud)"
+    echo "  6) Deschide Apple Numbers (iCloud)"
+    echo "  7) Deschide Linearity / Editor Vectorial"
+    read -rp "Alege 1-7: " ch
+    case "$ch" in
+      1) exec "$0" --status ;;
+      2) exec "$0" --install-darling ;;
+      3) exec "$0" --shell ;;
+      4) exec setsid -f xdg-open "https://www.icloud.com/pages" >/dev/null 2>&1 ;;
+      5) exec setsid -f xdg-open "https://www.icloud.com/keynote" >/dev/null 2>&1 ;;
+      6) exec setsid -f xdg-open "https://www.icloud.com/numbers" >/dev/null 2>&1 ;;
+      7) exec "$0" --linearity ;;
+    esac
+    ;;
+esac

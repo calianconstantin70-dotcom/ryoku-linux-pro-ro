@@ -1,0 +1,342 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Tastatură Virtuală pe Ecran" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-keyboard-ecran"
+CONF_ENV="${STATE_DIR}/config.env"
+SNIPPETS_FILE="${STATE_DIR}/snippets.txt"
+mkdir -p "${STATE_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_conf() {
+    [[ -f "${CONF_ENV}" ]] || cat > "${CONF_ENV}" <<'EOF'
+ENGINE="auto"
+LAYOUT="ro"
+THEME="dark"
+HEIGHT_PRESET="medie"
+PRESS_FEEDBACK="1"
+EOF
+    [[ -f "${SNIPPETS_FILE}" ]] || cat > "${SNIPPETS_FILE}" <<'EOF'
+Bună ziua! │ Mesaj salut română
+Mulțumesc frumos! │ Mulțumire
+Ne auzim mai târziu! │ Încheiere
+https:// │ Prefix link
+EOF
+}
+
+save_var() {
+    local k="$1" v="$2"
+    init_conf
+    if grep -qE "^${k}=" "${CONF_ENV}"; then
+        sed -i "s|^${k}=.*|${k}=\"${v}\"|" "${CONF_ENV}"
+    else
+        echo "${k}=\"${v}\"" >> "${CONF_ENV}"
+    fi
+}
+
+check_and_install_deps() {
+    clear
+    local pac_needed=(squeekboard wtype ydotool fzf)
+    local missing=() p
+    for p in "${pac_needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        echo "📦 Instalez pachetele oficiale lipsă: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    if ! command -v wvkbd-mobintl >/dev/null 2>&1 && ! pacman -Qi wvkbd >/dev/null 2>&1; then
+        echo ""
+        echo "⌨️  Motorul recomandat wvkbd (wvkbd-mobintl) este în AUR:"
+        if command -v paru >/dev/null 2>&1; then
+            echo "Rulez: paru -S --needed wvkbd"
+            paru -S --needed wvkbd || true
+        elif command -v yay >/dev/null 2>&1; then
+            yay -S --needed wvkbd || true
+        else
+            echo "⚠️  Instalează wvkbd din AUR (ex. paru -S --needed wvkbd)."
+        fi
+    else
+        echo "✅ Motoarele necesare sunt pregătite!"
+    fi
+    ryoku_pkg_pause
+}
+
+active_osk_pid() {
+    pgrep -x wvkbd-mobintl 2>/dev/null || pgrep -x squeekboard 2>/dev/null || pgrep -x onboard 2>/dev/null || true
+}
+
+build_wvkbd_args() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    local h=280
+    case "${HEIGHT_PRESET}" in
+        compacta) h=200 ;;
+        mare)     h=380 ;;
+        *)        h=280 ;;
+    esac
+
+    local layers="full,special"
+    case "${LAYOUT}" in
+        ro)     layers="simple,special,full" ;;
+        us)     layers="simple,special" ;;
+        full)   layers="full,special" ;;
+        numpad) layers="numpad,special" ;;
+    esac
+
+    local bg="111318ff" fg="1d2024ff" fgsp="292d36ff" text="e1e2e9ff" textsp="a5c8ffff" press="a5c8ffff" presssp="dabde2ff"
+    case "${THEME}" in
+        neon)
+            bg="0d1021f2"; fg="161c36ff"; fgsp="1f294dff"; text="e0f7faff"; textsp="00f5d4ff"; press="00f5d4ff"; presssp="f15bb5ff"
+            ;;
+        transparent)
+            bg="111318b8"; fg="1d2024cc"; fgsp="292d36cc"; text="ffffffff"; textsp="a5c8ffff"; press="a5c8ffff"; presssp="dabde2ff"
+            ;;
+    esac
+    if [[ "${PRESS_FEEDBACK}" != "1" ]]; then
+        press="${fg}"
+        presssp="${fgsp}"
+    fi
+
+    WVKBD_ARGS=(-H "${h}" -L "${h}" -l "${layers}" --bg "${bg}" --fg "${fg}" --fg-sp "${fgsp}" --text "${text}" --text-sp "${textsp}" --press "${press}" --press-sp "${presssp}")
+}
+
+toggle_osk() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    if pkill -x wvkbd-mobintl 2>/dev/null || pkill -x squeekboard 2>/dev/null || pkill -x onboard 2>/dev/null; then
+        echo "🔽 Tastatura virtuală de pe ecran a fost ASCUNSĂ."
+        sleep 0.6
+        return 0
+    fi
+
+    if command -v wvkbd-mobintl >/dev/null 2>&1; then
+        # Asigură layout-ul Hyprland română dacă este selectat 'ro'
+        if [[ "${LAYOUT}" == "ro" ]]; then
+            local sig
+            sig="$(ls -1t "/run/user/${UID}/hypr/" 2>/dev/null | head -n1 || true)"
+            [[ -n "${sig}" ]] && HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl eval "hl.config({ input = { kb_layout = 'ro' } })" >/dev/null 2>&1 || true
+        fi
+        build_wvkbd_args
+        nohup setsid -f wvkbd-mobintl "${WVKBD_ARGS[@]}" >/dev/null 2>&1 </dev/null &
+        echo "⌨️  Tastatura virtuală wvkbd pornită în partea de jos a ecranului!"
+        sleep 0.7
+    elif command -v squeekboard >/dev/null 2>&1; then
+        nohup setsid -f squeekboard >/dev/null 2>&1 </dev/null &
+        echo "⌨️  Tastatura virtuală squeekboard pornită!"
+        sleep 0.7
+    elif command -v onboard >/dev/null 2>&1; then
+        nohup setsid -f onboard >/dev/null 2>&1 </dev/null &
+        echo "⌨️  Tastatura virtuală onboard pornită!"
+        sleep 0.7
+    else
+        clear
+        echo "⚠️  Niciun motor OSK Wayland (wvkbd / squeekboard / onboard) nu este instalat!"
+        echo "Dorești să le instalez acum?"
+        check_and_install_deps
+    fi
+}
+
+render_preview() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${CONF_ENV}"
+
+    local pid status_txt
+    pid="$(active_osk_pid | head -n1 || true)"
+    [[ -n "${pid}" ]] && status_txt="🟢 PORNITĂ pe ecran (PID ${pid})" || status_txt="⚪ Ascunsă (oprită)"
+
+    echo "⌨️  RYOKU • TASTATURĂ VIRTUALĂ PE ECRAN (WAYLAND OSK)"
+    echo "────────────────────────────────────────────────────────"
+    echo "🖥️ Status pe ecran  : ${status_txt}"
+    echo "🌍 Layout activ     : ${LAYOUT^^} (RO cu diacritice / US / Full F1-F12 / NumPad)"
+    echo "🎨 Temă vizuală     : ${THEME^^}"
+    echo "📏 Înălțime         : ${HEIGHT_PRESET^^}"
+    echo "✨ Feedback apăsare : $( [[ "${PRESS_FEEDBACK}" == "1" ]] && echo "PORNIT" || echo "Oprit" )"
+    echo ""
+    echo "🛠️ Motoare detectate:"
+    command -v wvkbd-mobintl >/dev/null 2>&1 && echo "   ✅ wvkbd-mobintl : instalat" || echo "   ⚠️  wvkbd-mobintl : lipsește (AUR: paru -S wvkbd)"
+    command -v squeekboard >/dev/null 2>&1   && echo "   ✅ squeekboard   : instalat" || echo "   ⚠️  squeekboard   : lipsește (pacman -S squeekboard)"
+    command -v wtype >/dev/null 2>&1         && echo "   ✅ wtype         : instalat" || echo "   ⚠️  wtype         : lipsește"
+    command -v ydotool >/dev/null 2>&1       && echo "   ✅ ydotool       : instalat" || echo "   ⚠️  ydotool       : lipsește"
+    echo ""
+    echo "⚡ Scurtătură Hyprland: SUPER + SHIFT + K"
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+if [[ "${1:-}" == "--toggle" ]]; then
+    toggle_osk
+    exit 0
+fi
+
+menu_layout() {
+    local choice
+    choice=$(
+        printf '%s\n' \
+            "🇷🇴 Română (RO cu diacritice ă, â, î, ș, ț)" \
+            "🇺🇸 English (US / UK)" \
+            "⌨️  Tastatură Completă (F1–F12 + Săgeți + Ctrl / Alt / Super)" \
+            "🔢 NumPad (Tastatură Numerică)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🌍 Layout Tastatură Virtuală " \
+            --border-label-pos=3 --prompt="Layout ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+    ) || return 0
+
+    case "${choice}" in
+        *"Română"*) save_var "LAYOUT" "ro" ;;
+        *"English"*) save_var "LAYOUT" "us" ;;
+        *"Completă"*) save_var "LAYOUT" "full" ;;
+        *"NumPad"*) save_var "LAYOUT" "numpad" ;;
+        *) return 0 ;;
+    esac
+    if [[ -n "$(active_osk_pid)" ]]; then
+        pkill -x wvkbd-mobintl 2>/dev/null || true
+        sleep 0.2
+        toggle_osk
+    fi
+}
+
+menu_appearance() {
+    while true; do
+        init_conf
+        # shellcheck source=/dev/null
+        source "${CONF_ENV}"
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🌑 Temă: Dark Ryoku" \
+                "⚡ Temă: Neon Cyber" \
+                "🪟 Temă: Transparentă" \
+                "📏 Înălțime: Compactă (200px)" \
+                "📏 Înălțime: Medie (280px)" \
+                "📏 Înălțime: Mare (380px)" \
+                "✨ Feedback vizual la apăsare: $( [[ "${PRESS_FEEDBACK}" == "1" ]] && echo "PORNIT" || echo "OPRIT" )" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 🎨 Aspect & Dimensiune Tastatură pe Ecran " \
+                --border-label-pos=3 --prompt="Aspect ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Dark"*) save_var "THEME" "dark" ;;
+            *"Neon"*) save_var "THEME" "neon" ;;
+            *"Transparentă"*) save_var "THEME" "transparent" ;;
+            *"Compactă"*) save_var "HEIGHT_PRESET" "compacta" ;;
+            *"Medie"*) save_var "HEIGHT_PRESET" "medie" ;;
+            *"Mare"*) save_var "HEIGHT_PRESET" "mare" ;;
+            *"Feedback"*) [[ "${PRESS_FEEDBACK}" == "1" ]] && save_var "PRESS_FEEDBACK" "0" || save_var "PRESS_FEEDBACK" "1" ;;
+            *) return 0 ;;
+        esac
+    done
+}
+
+menu_text_and_symbols() {
+    init_conf
+    local pick txt
+    pick=$(
+        {
+            printf '%s\n' \
+                "€ │ Euro" \
+                "£ │ Liră Sterlină" \
+                "© │ Copyright" \
+                "™ │ Trademark" \
+                "® │ Registered" \
+                "° │ Grad (temperatură/unghi)" \
+                "± │ Plus-Minus" \
+                "→ │ Săgeată Dreapta" \
+                "← │ Săgeată Stânga" \
+                "↑ │ Săgeată Sus" \
+                "↓ │ Săgeată Jos" \
+                "✓ │ Bifat" \
+                "✗ │ X / Anulat" \
+                "★ │ Stea" \
+                "ă │ Diacritic ă" \
+                "â │ Diacritic â" \
+                "î │ Diacritic î" \
+                "ș │ Diacritic ș" \
+                "ț │ Diacritic ț" \
+                "🔥 │ Foc" \
+                "❤️ │ Inimă" \
+                "👍 │ Like / OK" \
+                "🚀 │ Rachetă" \
+                "✅ │ Succes"
+            cat "${SNIPPETS_FILE}" 2>/dev/null || true
+            echo "➕ Adaugă o frază nouă salvată (Snippet)"
+        } | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" ✨ Generator Text, Simboluri & Emoji (ENTER = Copiază & Inserează) " \
+            --border-label-pos=3 --prompt="Caută simbol/frază ❯ " --pointer="▶" \
+            --header="ENTER: copiază în clipboard & tastează în fereastra activă" \
+            --color="${FZF_COLORS}"
+    ) || return 0
+
+    if [[ "${pick}" == *"Adaugă o frază"* ]]; then
+        clear
+        read -r -p "Scrie fraza/textul de salvat: " txt || true
+        read -r -p "Descriere scurtă: " desc || true
+        [[ -n "${txt}" ]] && printf '%s │ %s\n' "${txt}" "${desc:-Personal}" >> "${SNIPPETS_FILE}"
+        return 0
+    fi
+
+    txt="${pick%% │*}"
+    txt="$(printf '%s' "${txt}" | sed 's/[[:space:]]*$//')"
+    printf '%s' "${txt}" | wl-copy 2>/dev/null || true
+    if command -v wtype >/dev/null 2>&1; then
+        echo "✅ Copiat '${txt}'! Revenire & scriere cu wtype în 0.6s..."
+        sleep 0.6
+        wtype "${txt}" 2>/dev/null || true
+    else
+        echo "✅ Copiat în clipboard: ${txt} (lipește cu Ctrl+V / Super+V)"
+        ryoku_pkg_pause
+    fi
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "⌨️  Pornește / Oprește Tastatura Virtuală pe Ecran (Toggle OSK)" \
+            "🌍 Alege Layout (Română ăâîșț / English / Complet F1–F12 / NumPad)" \
+            "🎨 Personalizează Aspect & Dimensiune (Temă, Înălțime, Feedback)" \
+            "✨ Generator Rapid Simboluri (€ £ © ™ →), Emoji & Fraze (wtype / clipboard)" \
+            "📦 Instalează Motoare Tastatură Virtuală (wvkbd, squeekboard, wtype, ydotool)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" ⌨️  Ryoku • Tastatură Virtuală pe Ecran (Wayland OSK) " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: execută │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Pornește / Oprește"*) toggle_osk ;;
+        *"Alege Layout"*) menu_layout ;;
+        *"Personalizează"*) menu_appearance ;;
+        *"Generator Rapid"*) menu_text_and_symbols ;;
+        *"Instalează Motoare"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pornește managerul nativ Wayland de iconițe Desktop (sincronizat cu ~/Desktop și Birou din GNOME Files)
+exec 9>"/tmp/ryoku-desktop-icons-${UID}.lock"
+flock -n 9 || exit 0
+
+pkill -f "quickshell/desktop/shell.qml" 2>/dev/null || true
+sleep 0.2
+nohup setsid -f qs -p "${HOME}/.config/quickshell/desktop/shell.qml" >/tmp/ryoku-desktop-icons-${UID}.log 2>&1 </dev/null &

@@ -1,0 +1,614 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+# 1. Verificare & instalare automată a dependențelor necesare
+ensure_deps() {
+    local req_pkgs=(ffmpeg imagemagick libwebp libavif fzf)
+    local missing=()
+    local p
+    for p in "${req_pkgs[@]}"; do
+        if ! pacman -Q "$p" >/dev/null 2>&1; then
+            missing+=("$p")
+        fi
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        clear
+        echo "Se instalează dependențele lipsă pentru ryoku-media-convert:"
+        printf '  • %s\n' "${missing[@]}"
+        echo ""
+        sudo pacman -S --needed --noconfirm "${missing[@]}"
+    fi
+}
+
+ensure_deps
+
+# Limitare inteligentă a procesorului pentru conversii reci și silențioase
+CPU_TOTAL="$(nproc 2>/dev/null || echo 4)"
+MAX_THREADS=$(( CPU_TOTAL / 2 ))
+(( MAX_THREADS < 2 )) && MAX_THREADS=2
+(( MAX_THREADS > 3 )) && MAX_THREADS=3
+export MAGICK_THREAD_LIMIT="$MAX_THREADS"
+export OMP_NUM_THREADS="$MAX_THREADS"
+
+run_low_cpu() {
+    if command -v ionice >/dev/null 2>&1; then
+        nice -n 15 ionice -c 2 -n 7 "$@"
+    else
+        nice -n 15 "$@"
+    fi
+}
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+is_image() {
+    case "${1,,}" in
+        *.jpg|*.jpeg|*.png|*.webp|*.avif|*.heic|*.heif|*.bmp|*.tif|*.tiff|*.ico|*.svg|*.gif) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+is_video() {
+    case "${1,,}" in
+        *.mp4|*.mkv|*.mov|*.webm|*.avi|*.m4v|*.flv|*.wmv|*.ts|*.mts|*.3gp|*.ogv) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+is_audio() {
+    case "${1,,}" in
+        *.mp3|*.flac|*.wav|*.ogg|*.oga|*.aac|*.m4a|*.opus|*.wma|*.aiff|*.alac) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+human_size() {
+    local bytes="$1"
+    if command -v numfmt >/dev/null 2>&1; then
+        numfmt --to=iec-i --suffix=B "$bytes"
+    else
+        echo "${bytes} B"
+    fi
+}
+
+collect_media_files() {
+    local search_dirs=()
+    local d real
+    declare -A seen_dirs=()
+
+    add_dir() {
+        local candidate="$1"
+        [[ -d "$candidate" ]] || return 0
+        real="$(realpath "$candidate" 2>/dev/null || printf '%s' "$candidate")"
+        [[ -d "$real" ]] || return 0
+        [[ -z "${seen_dirs[$real]:-}" ]] || return 0
+        seen_dirs["$real"]=1
+        search_dirs+=("$real")
+    }
+
+    add_dir "$PWD"
+    add_dir "$HOME"
+    for d in "$HOME"/*; do
+        [[ -L "$d" && -d "$d" ]] && add_dir "$d"
+    done
+    for d in /mnt/* /run/media/"$USER"/* /run/media/* /media/"$USER"/* /media/*; do
+        [[ -d "$d" ]] && add_dir "$d"
+    done
+
+    [[ ${#search_dirs[@]} -gt 0 ]] || return 0
+
+    find "${search_dirs[@]}" -maxdepth 7 \
+        \( -type d \( \
+            -name '.*' -o -name 'converted' -o -name 'node_modules' \
+            -o -name 'SteamLibrary' -o -name 'steamapps' -o -name 'compatdata' \
+            -o -name 'lost+found' -o -name '$RECYCLE.BIN' \
+            -o -name 'System Volume Information' -o -name '_site' \
+        \) -prune \) -o \
+        \( -type f \( \
+            -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \
+            -o -iname '*.avif' -o -iname '*.heic' -o -iname '*.heif' -o -iname '*.bmp' \
+            -o -iname '*.tif' -o -iname '*.tiff' -o -iname '*.ico' -o -iname '*.gif' \
+            -o -iname '*.mp4' -o -iname '*.mkv' -o -iname '*.mov' -o -iname '*.webm' \
+            -o -iname '*.avi' -o -iname '*.m4v' \
+            -o \( \( -iname '*.ts' -o -iname '*.mts' \) -size +256k \) \
+            -o -iname '*.3gp' -o -iname '*.ogv' -o -iname '*.flv' -o -iname '*.wmv' \
+            -o -iname '*.mp3' -o -iname '*.flac' -o -iname '*.wav' -o -iname '*.ogg' \
+            -o -iname '*.oga' -o -iname '*.aac' -o -iname '*.m4a' -o -iname '*.opus' \
+            -o -iname '*.wma' -o -iname '*.aiff' -o -iname '*.alac' \
+        \) -printf '%T@\t%s\t%p\n' \) 2>/dev/null \
+    | sort -rn -k1,1 \
+    | awk -F'\t' '
+        !seen[$3]++ {
+            path = $3
+            size = $2
+            if (size >= 1048576) {
+                sz = sprintf("%.1f MB", size / 1048576)
+            } else if (size >= 1024) {
+                sz = sprintf("%.0f KB", size / 1024)
+            } else {
+                sz = sprintf("%d B", size)
+            }
+            low = tolower(path)
+            if (low ~ /\.(mp4|mkv|mov|webm|avi|m4v|ts|mts|3gp|ogv|flv|wmv)$/) {
+                kind = "🎬 VIDEO"
+            } else if (low ~ /\.(mp3|flac|wav|ogg|oga|aac|m4a|opus|wma|aiff|alac)$/) {
+                kind = "🎵 AUDIO"
+            } else {
+                kind = "🖼️ IMG  "
+            }
+            n = split(path, parts, "/")
+            if (n >= 3) {
+                short = parts[n-2] "/" parts[n-1] "/" parts[n]
+            } else if (n == 2) {
+                short = parts[1] "/" parts[2]
+            } else {
+                short = path
+            }
+            printf "%s │ %-9s │ %s\t%s\n", kind, sz, short, path
+        }
+    '
+}
+
+selected_paths=()
+
+if [[ $# -gt 0 ]]; then
+    for arg in "$@"; do
+        [[ -f "$arg" ]] && selected_paths+=("$(realpath "$arg")")
+    done
+else
+    media_list="$(collect_media_files)"
+    if [[ -z "${media_list}" ]]; then
+        clear
+        echo "Nu s-au găsit imagini sau videoclipuri pe PC sau pe discurile montate."
+        ryoku_pkg_pause
+        exit 0
+    fi
+
+    file_preview='
+        p={2}
+        echo "📄 Fișier: $(basename "$p")"
+        echo "📁 Cale:   $p"
+        if [[ -f "$p" ]]; then
+            bytes=$(stat -c%s "$p" 2>/dev/null || echo 0)
+            echo "💾 Mărime: $(numfmt --to=iec-i --suffix=B "$bytes" 2>/dev/null || echo "${bytes} B")"
+            echo "────────────────────────────────────────"
+            case "${p,,}" in
+                *.mp4|*.mkv|*.mov|*.webm|*.avi|*.m4v|*.ts|*.mts|*.3gp|*.ogv|*.flv|*.wmv|*.mp3|*.flac|*.wav|*.ogg|*.oga|*.aac|*.m4a|*.opus|*.wma|*.aiff|*.alac)
+                    ffprobe -v error -show_entries format=duration,bit_rate -show_entries stream=codec_type,codec_name,sample_rate,channels,width,height,r_frame_rate -of default=noprint_wrappers=1 "$p" 2>/dev/null || true
+                    ;;
+                *)
+                    magick identify -format "Format: %m\nRezoluție: %wx%h px\nSpațiu culoare: %[colorspace]\n" "$p"[0] 2>/dev/null || file -b "$p"
+                    ;;
+            esac
+        fi
+    '
+
+    selections=$(
+        printf '%s\n' "${media_list}" | fzf \
+            --ansi \
+            --multi \
+            --delimiter=$'\t' \
+            --with-nth=1 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🎬 Ryoku • Convertor Media Universal (Imagini & Video) " \
+            --border-label-pos=3 \
+            --prompt="Găsește fișier ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="TAB: selecție multiplă │ ENTER: alege formatul │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="${file_preview}" \
+            --preview-window="right:50%:wrap:border-rounded"
+    ) || exit 0
+
+    while IFS=$'\t' read -r _ path; do
+        [[ -n "${path:-}" && -f "$path" ]] && selected_paths+=("$path")
+    done <<< "${selections}"
+fi
+
+[[ ${#selected_paths[@]} -gt 0 ]] || exit 0
+
+has_img=0
+has_vid=0
+has_aud=0
+for f in "${selected_paths[@]}"; do
+    if is_video "$f"; then
+        has_vid=1
+    elif is_audio "$f"; then
+        has_aud=1
+    else
+        has_img=1
+    fi
+done
+
+format_options=()
+if [[ $has_img -eq 1 && $has_vid -eq 1 ]]; then
+    format_options+=(
+        "🚀 Optimizat Web / Date Mobile (80% — Imagini → WebP 80%, Video → MP4 H.264)"
+    )
+fi
+if [[ $has_img -eq 1 ]]; then
+    format_options+=(
+        "🌐 WebP — Optimizat Web / Date mobile (calitate 80%)"
+        "✨ WebP — Lossless (calitate 100%, fără pierderi)"
+        "⚡ AVIF — Compresie maximă Web (calitate 80%)"
+        "🖼️  PNG  — Fără pierderi (cu transparență)"
+        "📸 JPG  — Optimizat Web / Date mobile (calitate 80%)"
+        "📷 JPG  — Calitate ridicată (95%)"
+        "🔷 ICO  — Iconiță multi-rezoluție (16..256px)"
+        "🗂️  TIFF — Arhivare / print"
+        "🎨 BMP  — Bitmap necomprimat"
+    )
+fi
+if [[ $has_vid -eq 1 ]]; then
+    format_options+=(
+        "💬 WhatsApp — Compatibil 100% WhatsApp (MP4 H.264 Main yuv420p, 720p, AAC)"
+        "📱 MP4  — Optimizat Web / Date mobile (H.264 yuv420p CRF 24 + faststart)"
+        "🎥 MP4  — Calitate ridicată (H.264 yuv420p CRF 18 + faststart)"
+        "🌐 WebM — Optimizat Web (VP9 CRF 30 + Opus)"
+        "🎞️  MKV  — Matroska (H.264 + AAC)"
+        "🍏 MOV  — QuickTime (H.264 + AAC)"
+        "🔁 GIF  — Animație cu paletă optimizată (15 fps)"
+    )
+fi
+if [[ $has_vid -eq 1 || $has_aud -eq 1 ]]; then
+    format_options+=(
+        "🎵 MP3  — Audio universal (alegi bitrate: 128k / 192k / 320k)"
+        "🎼 FLAC — Audio Lossless (fără pierderi, compresie 100% fidelă)"
+        "🔊 WAV  — Audio Lossless (PCM 16-bit necomprimat)"
+        "🎶 OGG  — Audio Vorbis (alegi bitrate: 128k / 192k / 320k)"
+        "🍏 AAC  — Audio AAC (alegi bitrate: 128k / 192k / 320k)"
+        "📱 M4A  — Audio MPEG-4 AAC (alegi bitrate: 128k / 192k / 320k)"
+        "⚡ OPUS — Audio Ultra-Eficient (alegi bitrate: 128k / 192k / 320k)"
+        "🪟 WMA  — Windows Media Audio (alegi bitrate: 128k / 192k / 320k)"
+    )
+fi
+
+fmt_preview='
+case {} in
+    *"Optimizat Web / Date Mobile"*)
+        echo "🚀 Profil mixt Web / Date Mobile"
+        echo "• Imaginile → WebP calitate 80% (încărcare rapidă pe mobil)"
+        echo "• Videoclipurile → MP4 H.264 yuv420p CRF 24 + faststart (universal)"
+        ;;
+    *"WebP — Optimizat Web"*)
+        echo "🌐 WebP 80% (cwebp -q 80)"
+        echo "• Dimensiune cu 60-85% mai mică decât PNG/JPG"
+        echo "• Ideal pentru site-uri și date mobile"
+        ;;
+    *"WebP — Lossless"*)
+        echo "✨ WebP Lossless"
+        echo "• Păstrează fidel fiecare pixel (inclusiv transparența)"
+        ;;
+    *"AVIF"*)
+        echo "⚡ AVIF 80%"
+        echo "• Format modern cu compresie superioară WebP/JPG"
+        ;;
+    *"PNG"*)
+        echo "🖼️  PNG (Portable Network Graphics)"
+        echo "• Fără pierdere de calitate, păstrează canalul alpha"
+        ;;
+    *"JPG  — Optimizat Web"*)
+        echo "📸 JPEG 80% (progresiv, fără metadate EXIF)"
+        echo "• Compatibil cu absolut orice dispozitiv și browser"
+        ;;
+    *"JPG  — Calitate ridicată"*)
+        echo "📷 JPEG 95%"
+        echo "• Fidelitate vizuală foarte mare"
+        ;;
+    *"ICO"*)
+        echo "🔷 ICO multi-rezoluție"
+        echo "• Generează 256, 128, 64, 48, 32 și 16 px într-un singur .ico"
+        ;;
+    *"WhatsApp"*)
+        echo "💬 MP4 Compatibil 100% WhatsApp (Android, iPhone & WhatsApp Web)"
+        echo "• Video H.264 Main@L4.0, pixeli yuv420p, max 1280px (720p), max 30 fps"
+        echo "• Bitrate controlat (~max 2.5 Mbps) pentru trimitere rapidă pe WhatsApp"
+        echo "• Audio stereo AAC 128k @ 44.1 kHz, atom moov la început (faststart)"
+        ;;
+    *"MP4  — Optimizat Web"*)
+        echo "📱 MP4 Web / Mobil (H.264 High/Main, yuv420p, CRF 24, faststart)"
+        echo "• Redare instantă pe Android, iPhone, tablete și browsere"
+        echo "• Audio AAC 128k, atom moov mutat la început (faststart)"
+        ;;
+    *"MP4  — Calitate ridicată"*)
+        echo "🎥 MP4 Calitate Ridicată (H.264 yuv420p, CRF 18, faststart)"
+        echo "• Aproape identic vizual cu originalul, compatibil universal"
+        ;;
+    *"WebM"*)
+        echo "🌐 WebM (VP9 + Opus)"
+        echo "• Format web deschis cu fișiere compacte"
+        ;;
+    *"GIF"*)
+        echo "🔁 GIF Animat"
+        echo "• 15 fps, lățime max 720px, paletă optimizată per clip"
+        ;;
+    *"MP3"*)
+        echo "🎵 Audio MP3 (libmp3lame — bitrate 128k / 192k / 320k)"
+        ;;
+    *"FLAC"*)
+        echo "🎼 Audio FLAC (Lossless — 0 pierderi, ideal arhivare/Hi-Fi)"
+        ;;
+    *"WAV"*)
+        echo "🔊 Audio WAV (PCM 16-bit Lossless necomprimat)"
+        ;;
+    *"OGG"*|*"AAC"*|*"M4A"*|*"OPUS"*|*"WMA"*)
+        echo "🎶 Conversie Audio Profesională (bitrate 128k / 192k / 320k)"
+        echo "• Suportă atât fișiere audio cât și extragere din video"
+        ;;
+    *)
+        echo "• Conversie directă fără ștergerea originalului"
+        echo "• Salvare în subdirectoarele converted/"
+        ;;
+esac
+echo ""
+echo "📂 Originalele rămân neatinse; rezultatele se salvează în converted/"
+'
+
+chosen_fmt=$(
+    printf '%s\n' "${format_options[@]}" | fzf \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" ⚙️  Alege formatul de ieșire (${#selected_paths[@]} fișiere) " \
+        --border-label-pos=3 \
+        --prompt="Format țintă ❯ " \
+        --pointer="▶" \
+        --header="ENTER: pornește conversia │ ESC: anulare" \
+        --color="${FZF_COLORS}" \
+        --preview="${fmt_preview}" \
+        --preview-window="right:50%:wrap:border-rounded"
+) || exit 0
+
+audio_bitrate="192k"
+case "$chosen_fmt" in
+    *"MP3"*|*"OGG"*|*"AAC"*|*"M4A"*|*"OPUS"*|*"WMA"*)
+        br_choice=$(
+            printf '%s\n' \
+                "🎧 320k — Calitate Maximă (Recomandat muzică)" \
+                "⚖️  192k — Echilibrat (Calitate / Dimensiune)" \
+                "📱 128k — Compact (Date mobile / Voce)" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🎚️  Alege Bitrate Audio " \
+                --border-label-pos=3 \
+                --prompt="Bitrate ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}"
+        ) || exit 0
+        case "$br_choice" in
+            *"320k"*) audio_bitrate="320k" ;;
+            *"128k"*) audio_bitrate="128k" ;;
+            *)        audio_bitrate="192k" ;;
+        esac
+        ;;
+esac
+
+unique_out_path() {
+    local dir="$1" base="$2" ext="$3"
+    local candidate="${dir}/${base}.${ext}"
+    local i=1
+    while [[ -e "$candidate" ]]; do
+        candidate="${dir}/${base}_${i}.${ext}"
+        ((i++))
+    done
+    printf '%s' "$candidate"
+}
+
+convert_image() {
+    local src="$1" out="$2" mode="$3"
+    case "$mode" in
+        webp80)
+            if command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
+                run_low_cpu cwebp -quiet -m 6 -q 80 "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient -strip -quality 80 "$out"
+            else
+                run_low_cpu magick "$src"[0] -auto-orient -strip -quality 80 "$out"
+            fi
+            ;;
+        webp100)
+            if command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
+                run_low_cpu cwebp -quiet -lossless "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient -define webp:lossless=true "$out"
+            else
+                run_low_cpu magick "$src"[0] -auto-orient -define webp:lossless=true "$out"
+            fi
+            ;;
+        avif80)
+            run_low_cpu magick "$src"[0] -auto-orient -strip -quality 80 "$out"
+            ;;
+        png)
+            run_low_cpu magick "$src"[0] -auto-orient "$out"
+            ;;
+        jpg80)
+            run_low_cpu magick "$src"[0] -auto-orient -strip -interlace Plane -quality 80 "$out"
+            ;;
+        jpg95)
+            run_low_cpu magick "$src"[0] -auto-orient -quality 95 "$out"
+            ;;
+        ico)
+            run_low_cpu magick "$src"[0] -auto-orient -background none -define icon:auto-resize=256,128,64,48,32,16 "$out"
+            ;;
+        tiff)
+            run_low_cpu magick "$src"[0] -auto-orient -compress lzw "$out"
+            ;;
+        bmp)
+            run_low_cpu magick "$src"[0] -auto-orient "$out"
+            ;;
+    esac
+}
+
+run_ffmpeg() {
+    run_low_cpu ffmpeg -hide_banner -loglevel error -stats -threads "$MAX_THREADS" -filter_threads 2 -y "$@"
+}
+
+encode_h264_vaapi_or_cpu() {
+    local src="$1" out="$2" vf_scale="$3" fps_cap="$4" qp="$5" crf="$6" prof="$7" lvl_vaapi="$8" lvl_cpu="$9" abps="${10}" arate="${11}" faststart="${12}"
+    local fps_args=()
+    local rate_args=()
+    local fs_args=()
+    [[ -n "$fps_cap" ]] && fps_args=(-fpsmax "$fps_cap")
+    [[ -n "$arate" ]] && rate_args=(-ac 2 -ar "$arate")
+    [[ "$faststart" == "1" ]] && fs_args=(-movflags +faststart)
+
+    if [[ -r /dev/dri/renderD128 ]]; then
+        if run_ffmpeg -vaapi_device /dev/dri/renderD128 -i "$src" \
+            -vf "${vf_scale},format=nv12,hwupload" \
+            "${fps_args[@]}" -c:v h264_vaapi -qp "$qp" -profile:v "$prof" -level "$lvl_vaapi" \
+            -c:a aac -b:a "$abps" "${rate_args[@]}" "${fs_args[@]}" "$out"; then
+            return 0
+        fi
+    fi
+
+    run_ffmpeg -i "$src" \
+        -vf "${vf_scale},format=yuv420p" \
+        "${fps_args[@]}" -c:v libx264 -preset fast -crf "$crf" -profile:v "$prof" -level "$lvl_cpu" \
+        -c:a aac -b:a "$abps" "${rate_args[@]}" "${fs_args[@]}" "$out"
+}
+
+convert_video() {
+    local src="$1" out="$2" mode="$3"
+    case "$mode" in
+        whatsapp)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale='trunc(min(1280,iw)/2)*2':-2:flags=lanczos" "30" "25" "24" "main" "40" "4.0" "128k" "44100" "1"
+            ;;
+        mp4web)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale='trunc(min(1920,iw)/2)*2':-2:flags=lanczos" "" "24" "24" "high" "41" "4.1" "128k" "44100" "1"
+            ;;
+        mp4hq)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale=trunc(iw/2)*2:trunc(ih/2)*2" "" "18" "18" "high" "41" "4.1" "192k" "" "1"
+            ;;
+        webm)
+            run_ffmpeg -i "$src" \
+                -c:v libvpx-vp9 -crf 30 -b:v 0 -cpu-used 4 -row-mt 1 \
+                -c:a libopus -b:a 128k "$out"
+            ;;
+        mkv)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale=trunc(iw/2)*2:trunc(ih/2)*2" "" "20" "20" "high" "41" "4.1" "192k" "" "0"
+            ;;
+        mov)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale=trunc(iw/2)*2:trunc(ih/2)*2" "" "20" "20" "high" "41" "4.1" "192k" "" "1"
+            ;;
+        gif)
+            run_ffmpeg -i "$src" \
+                -vf "fps=15,scale='min(720,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" \
+                -loop 0 "$out"
+            ;;
+    esac
+}
+
+convert_audio() {
+    local src="$1" out="$2" mode="$3" bitrate="$4"
+    case "$mode" in
+        mp3)
+            run_ffmpeg -i "$src" -vn -c:a libmp3lame -b:a "$bitrate" "$out"
+            ;;
+        flac)
+            run_ffmpeg -i "$src" -vn -c:a flac -compression_level 5 "$out"
+            ;;
+        wav)
+            run_ffmpeg -i "$src" -vn -c:a pcm_s16le "$out"
+            ;;
+        ogg)
+            run_ffmpeg -i "$src" -vn -c:a libvorbis -b:a "$bitrate" "$out"
+            ;;
+        aac)
+            run_ffmpeg -i "$src" -vn -c:a aac -b:a "$bitrate" "$out"
+            ;;
+        m4a)
+            run_ffmpeg -i "$src" -vn -c:a aac -b:a "$bitrate" -movflags +faststart "$out"
+            ;;
+        opus)
+            run_ffmpeg -i "$src" -vn -c:a libopus -b:a "$bitrate" "$out"
+            ;;
+        wma)
+            run_ffmpeg -i "$src" -vn -c:a wmav2 -b:a "$bitrate" "$out"
+            ;;
+    esac
+}
+
+clear
+echo "═══════════════════════════════════════════════════════════════"
+echo " 🎬 Ryoku Media Convert — Procesare în converted/"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+ok_count=0
+fail_count=0
+
+for src in "${selected_paths[@]}"; do
+    src_dir="$(dirname "$src")"
+    out_dir="${src_dir}/converted"
+    mkdir -p "$out_dir"
+    filename="$(basename "$src")"
+    stem="${filename%.*}"
+
+    ext=""
+    kind=""
+    mode=""
+
+    case "$chosen_fmt" in
+        *"Optimizat Web / Date Mobile"*)
+            if is_video "$src"; then kind="video"; ext="mp4"; mode="mp4web"
+            else kind="image"; ext="webp"; mode="webp80"; fi
+            ;;
+        *"WebP — Optimizat Web"*) kind="image"; ext="webp"; mode="webp80" ;;
+        *"WebP — Lossless"*)      kind="image"; ext="webp"; mode="webp100" ;;
+        *"AVIF"*)                 kind="image"; ext="avif"; mode="avif80" ;;
+        *"PNG"*)                  kind="image"; ext="png";  mode="png" ;;
+        *"JPG  — Optimizat Web"*) kind="image"; ext="jpg";  mode="jpg80" ;;
+        *"JPG  — Calitate ridicată"*) kind="image"; ext="jpg"; mode="jpg95" ;;
+        *"ICO"*)                  kind="image"; ext="ico";  mode="ico" ;;
+        *"TIFF"*)                 kind="image"; ext="tiff"; mode="tiff" ;;
+        *"BMP"*)                  kind="image"; ext="bmp";  mode="bmp" ;;
+        *"WhatsApp"*)             kind="video"; ext="mp4";  mode="whatsapp" ;;
+        *"MP4  — Optimizat Web"*) kind="video"; ext="mp4";  mode="mp4web" ;;
+        *"MP4  — Calitate ridicată"*) kind="video"; ext="mp4"; mode="mp4hq" ;;
+        *"WebM"*)                 kind="video"; ext="webm"; mode="webm" ;;
+        *"MKV"*)                  kind="video"; ext="mkv";  mode="mkv" ;;
+        *"MOV"*)                  kind="video"; ext="mov";  mode="mov" ;;
+        *"GIF"*)                  kind="video"; ext="gif";  mode="gif" ;;
+        *"MP3"*)                  kind="audio"; ext="mp3";  mode="mp3" ;;
+        *"FLAC"*)                 kind="audio"; ext="flac"; mode="flac" ;;
+        *"WAV"*)                  kind="audio"; ext="wav";  mode="wav" ;;
+        *"OGG"*)                  kind="audio"; ext="ogg";  mode="ogg" ;;
+        *"AAC"*)                  kind="audio"; ext="aac";  mode="aac" ;;
+        *"M4A"*)                  kind="audio"; ext="m4a";  mode="m4a" ;;
+        *"OPUS"*)                 kind="audio"; ext="opus"; mode="opus" ;;
+        *"WMA"*)                  kind="audio"; ext="wma";  mode="wma" ;;
+    esac
+
+    if [[ "$kind" == "image" ]] && { is_video "$src" || is_audio "$src"; }; then
+        echo "⏭️  Sărit (format ales doar pentru imagine): $filename"
+        continue
+    fi
+    if [[ "$kind" == "video" ]] && ! is_video "$src"; then
+        echo "⏭️  Sărit (format ales doar pentru video): $filename"
+        continue
+    fi
+    if [[ "$kind" == "audio" ]] && ! { is_video "$src" || is_audio "$src"; }; then
+        echo "⏭️  Sărit (format audio indisponibil pentru imagine): $filename"
+        continue
+    fi
+
+    out="$(unique_out_path "$out_dir" "$stem" "$ext")"
+    in_bytes=$(stat -c%s "$src" 2>/dev/null || echo 0)
+
+    printf '▶ %s  →  %s\n' "$filename" "converted/$(basename "$out")"
+    if { [[ "$kind" == "image" ]] && convert_image "$src" "$out" "$mode"; } || \
+       { [[ "$kind" == "video" ]] && convert_video "$src" "$out" "$mode"; } || \
+       { [[ "$kind" == "audio" ]] && convert_audio "$src" "$out" "$mode" "$audio_bitrate"; }; then
+        out_bytes=$(stat -c%s "$out" 2>/dev/null || echo 0)
+        printf '  ✓ Gata: %s → %s\n\n' "$(human_size "$in_bytes")" "$(human_size "$out_bytes")"
+        ((ok_count++)) || true
+    else
+        printf '  ✗ Eroare la conversia: %s\n\n' "$filename"
+        rm -f "$out"
+        ((fail_count++)) || true
+    fi
+done
+
+echo "───────────────────────────────────────────────────────────────"
+echo "Rezultat: $ok_count convertite cu succes, $fail_count eșuate."
+ryoku_pkg_pause

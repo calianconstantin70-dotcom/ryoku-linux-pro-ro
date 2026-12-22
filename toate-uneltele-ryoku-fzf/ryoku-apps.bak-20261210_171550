@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+preview_cmd='
+case {} in
+    *"Instalare Pachete Oficiale"*)
+        echo "📦 Instalare Pachete Oficiale (pacman)"
+        echo "────────────────────────────────────────"
+        echo "• Listează toate pachetele din depozitele oficiale"
+        echo "• Indică pachetele deja instalate cu [instalat]"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER pentru instalare cu: sudo pacman -S --needed"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + I"
+        ;;
+    *"Instalare Programe AUR"*)
+        echo "󰣇 Instalare Programe AUR (paru / yay)"
+        echo "────────────────────────────────────────"
+        echo "• Caută în întregul catalog AUR"
+        echo "• Afișează detalii PKGBUILD în previzualizare"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER pentru compilare și instalare"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + A"
+        ;;
+    *"Eliminare Pachete"*)
+        echo "🗑️  Eliminare Pachete / Programe (pacman -Rns)"
+        echo "────────────────────────────────────────"
+        echo "• Listează toate pachetele instalate pe sistem"
+        echo "• Afișează detaliile și dependențele inverse (pactree)"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER pentru dezinstalare curată (-Rns)"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + X"
+        ;;
+    *"Lansator Comenzi"*)
+        echo "⚡ Lansator Comenzi ($PATH)"
+        echo "────────────────────────────────────────"
+        echo "• Scanează toate executabilele din \$PATH (istoric recent primul)"
+        echo "• Previzualizare cu cale, pachet pacman și primele linii"
+        echo "• ENTER: rulează detașat în fundal (Hyprland)"
+        echo "• ALT + ENTER: rulează într-un terminal Kitty"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + R"
+        ;;
+    *"Notițe & Desen"*)
+        echo "📝 Ryoku Notițe, Schițe & Desen"
+        echo "────────────────────────────────────────"
+        echo "• Notiță rapidă Markdown în ~/Notite/"
+        echo "• Desen de mână / PDF cu Xournal++"
+        echo "• Pictură digitală Pinta & Vectorial Inkscape"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + SHIFT + N"
+        ;;
+    *"Flathub"*)
+        echo " Ryoku • Manager Flathub"
+        echo "────────────────────────────────────────"
+        echo "• Instalare & Eliminare programe Flathub (TAB selecție multiplă)"
+        echo "• Previzualizare versiune, dimensiune, descriere și permisiuni"
+        echo "• Curățare automată runtime-uri nefolosite la dezinstalare"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + B"
+        ;;
+    *"AMD Radeon"*)
+        echo "󰢮 Ryoku AMD • Adrenalin Control Center"
+        echo "────────────────────────────────────────"
+        echo "• Profiluri Performance / Balanced / Eco pentru Radeon Pro 580X"
+        echo "• Control Ventilatoare, CAS 75%, Anti-Lag, VRR, 10bpc, Vivid Gaming"
+        echo "• Monitorizare live GPU, temperatură, Watti și Steam Launch Options"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + C"
+        ;;
+    *"Programe Web"*)
+        echo "🌐 Programe Web (WebApps)"
+        echo "────────────────────────────────────────"
+        echo "• Creează sau elimină aplicații web (.desktop)"
+        echo "• Deschidere curată în fereastră dedicată (--app)"
+        echo "• Pornește direct fără întrebare de keybind"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + W"
+        ;;
+    *"Convertor Media"*)
+        echo "🎬 Convertor Media Universal (Imagini & Video)"
+        echo "────────────────────────────────────────"
+        echo "• Convertește imagini (WebP, AVIF, PNG, JPG, ICO, TIFF, BMP)"
+        echo "• Convertește video/audio (WhatsApp MP4, WebM, MKV, MOV, GIF, MP3, WAV)"
+        echo "• Preset rapid Web / Date mobile (calitate 80%)"
+        echo "• Salvează rezultatele în subdirectoarele converted/"
+        echo ""
+        echo "Scurtătură Hyprland: SUPER + ALT + E"
+        ;;
+    *"Grup Ferestre"*)
+        echo "🪟 Grup Ferestre (Tab-uri Hyprland / Omarchy)"
+        echo "────────────────────────────────────────"
+        echo "• Listează toate ferestrele deschise"
+        echo "• TAB pentru selecție multiplă"
+        echo "• ENTER unește ferestrele alese într-un singur grup cu tab-uri"
+        echo ""
+        echo "Scurtături: SUPER + G │ SUPER + ALT + G │ SUPER + ALT + TAB │ SUPER + ALT + T"
+        ;;
+esac
+'
+
+choice=$(
+    printf '%s\n' \
+        "📦 Instalare Pachete Oficiale (pacman)" \
+        "󰣇 Instalare Programe AUR (paru)" \
+        "🗑️  Eliminare Pachete / Programe (-Rns)" \
+        "⚡ Lansator Comenzi (Run)" \
+        "📝 Notițe, Schițe & Desen" \
+        " Flathub (Instalare & Eliminare)" \
+        "󰢮 AMD Radeon Pro 580X Control (Adrenalin)" \
+        "🌐 Programe Web (WebApps)" \
+        "🎬 Convertor Media (Imagini & Video)" \
+        "🪟 Grup Ferestre (Tab-uri Hyprland)" | fzf \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 󰣇 Ryoku • Meniu Central Pachete " \
+        --border-label-pos=3 \
+        --prompt="Alege acțiunea ❯ " \
+        --pointer="▶" \
+        --header="ENTER: deschide │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --preview="${preview_cmd}" \
+        --preview-window="right:55%:wrap:border-rounded"
+) || exit 0
+
+case "${choice}" in
+    *"Instalare Pachete Oficiale"*)
+        exec "${SCRIPT_DIR}/ryoku-pkg-install"
+        ;;
+    *"Instalare Programe AUR"*)
+        exec "${SCRIPT_DIR}/ryoku-aur-install"
+        ;;
+    *"Eliminare Pachete"*)
+        exec "${SCRIPT_DIR}/ryoku-pkg-remove"
+        ;;
+    *"Lansator Comenzi"*)
+        exec "${SCRIPT_DIR}/ryoku-run"
+        ;;
+    *"Notițe & Desen"*)
+        exec "${SCRIPT_DIR}/ryoku-notite"
+        ;;
+    *"Flathub"*)
+        exec "${SCRIPT_DIR}/ryoku-flathub"
+        ;;
+    *"AMD Radeon"*)
+        exec "${SCRIPT_DIR}/ryoku-amd"
+        ;;
+    *"Programe Web"*)
+        exec "${SCRIPT_DIR}/ryoku-webprog"
+        ;;
+    *"Convertor Media"*)
+        exec "${SCRIPT_DIR}/ryoku-media-convert"
+        ;;
+    *"Grup Ferestre"*)
+        exec "${SCRIPT_DIR}/ryoku-group"
+        ;;
+esac

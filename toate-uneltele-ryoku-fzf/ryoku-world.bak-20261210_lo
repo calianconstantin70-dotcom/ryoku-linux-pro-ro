@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Studio Documente Word & Office" "${BASH_SOURCE[0]}" "$@"
+
+DOCS_DIR="${HOME}/Documents"
+[[ -d "${HOME}/Documente" ]] && ALT_DOCS="${HOME}/Documente" || ALT_DOCS=""
+mkdir -p "${DOCS_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+check_and_install_deps() {
+    clear
+    local needed=(libreoffice-fresh fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    if ! command -v onlyoffice-desktopeditors >/dev/null 2>&1; then
+        echo "📦 onlyoffice-bin oferă compatibilitate 100% Microsoft Word .docx:"
+        if pacman -Si onlyoffice-bin >/dev/null 2>&1; then
+            sudo pacman -S --needed onlyoffice-bin || true
+        elif command -v paru >/dev/null 2>&1; then
+            paru -S --needed onlyoffice-bin || true
+        fi
+    fi
+    if ! command -v pandoc >/dev/null 2>&1; then
+        if pacman -Si pandoc-cli >/dev/null 2>&1; then
+            sudo pacman -S --needed pandoc-cli || true
+        elif command -v paru >/dev/null 2>&1; then
+            paru -S --needed pandoc-cli || true
+        fi
+    fi
+    ryoku_pkg_pause
+}
+
+render_preview() {
+    echo "📘 RYOKU WORLD • STUDIO DOCUMENTE WORD & OFFICE"
+    echo "────────────────────────────────────────────────────────"
+    command -v libreoffice >/dev/null 2>&1 && echo "   ✅ LibreOffice Writer : instalat" || echo "   ⚠️  LibreOffice : lipsește"
+    command -v onlyoffice-desktopeditors >/dev/null 2>&1 && echo "   ✅ ONLYOFFICE Word    : instalat" || echo "   ⚠️  onlyoffice-bin : opțional (recomandat .docx)"
+    command -v pandoc >/dev/null 2>&1 && echo "   ✅ Pandoc             : instalat" || echo "   ℹ️  Conversie prin LibreOffice Headless activă"
+    echo ""
+    echo "📂 Ultimele documente din ~/Documents/:"
+    local cnt=0 f sz
+    while IFS= read -r f; do
+        [[ -z "${f}" ]] && continue
+        sz="$(du -h "${f}" 2>/dev/null | awk '{print $1}')"
+        echo "   • $(basename "${f}") (${sz})"
+        ((cnt++)) || true
+        [[ ${cnt} -ge 10 ]] && break
+    done < <(find "${DOCS_DIR}" ${ALT_DOCS:+"${ALT_DOCS}"} -maxdepth 2 -type f \( -iname '*.docx' -o -iname '*.odt' -o -iname '*.doc' -o -iname '*.pdf' -o -iname '*.rtf' -o -iname '*.txt' -o -iname '*.md' \) -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
+    if [[ ${cnt} -eq 0 ]]; then echo "   (Niciun document găsit încă în ~/Documents/)"; fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+open_office_file() {
+    local file="$1"
+    if command -v onlyoffice-desktopeditors >/dev/null 2>&1 && [[ "${file,,}" == *.docx ]]; then
+        nohup setsid -f onlyoffice-desktopeditors "${file}" >/dev/null 2>&1 </dev/null &
+    elif command -v libreoffice >/dev/null 2>&1; then
+        nohup setsid -f libreoffice --writer "${file}" >/dev/null 2>&1 </dev/null &
+    else
+        nohup setsid -f xdg-open "${file}" >/dev/null 2>&1 </dev/null &
+    fi
+}
+
+generate_docx_from_template() {
+    local tpl="$1" out_docx="$2"
+    local tmp_html="/tmp/ryoku-world-${UID}.html"
+
+    case "${tpl}" in
+        blank)
+            cat > "${tmp_html}" <<'EOF'
+<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Titlu Document</h1><p>Scrie conținutul aici...</p></body></html>
+EOF
+            ;;
+        cv)
+            cat > "${tmp_html}" <<'EOF'
+<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;line-height:1.5}h1{color:#1d4ed8;border-bottom:2px solid #1d4ed8}h2{color:#1e293b;margin-top:18px}</style></head><body>
+<h1>NUME ȘI PRENUME — CURRICULUM VITAE</h1>
+<p><b>Telefon:</b> +40 7XX XXX XXX &nbsp;|&nbsp; <b>Email:</b> nume@exemplu.ro &nbsp;|&nbsp; <b>Localitate:</b> Bacău, România</p>
+<h2>PROFIL PROFESIONAL</h2><p>Descriere scurtă a experienței, abilităților și obiectivelor profesionale.</p>
+<h2>EXPERIENȚĂ PROFESIONALĂ</h2><p><b>Funcție / Companie</b> — <i>2022 – Prezent</i></p><ul><li>Responsabilitate principală 1</li><li>Realizare măsurabilă 2</li></ul>
+<h2>EDUCAȚIE ȘI FORMARE</h2><p><b>Instituție / Specializare</b> — <i>An absolvire</i></p>
+<h2>COMPETENȚE &amp; LIMBI STRĂINE</h2><ul><li>Competențe tehnice / digitale</li><li>Engleză (avansat), Română (nativ)</li></ul>
+</body></html>
+EOF
+            ;;
+        contract)
+            cat > "${tmp_html}" <<'EOF'
+<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif}h1{text-align:center}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #999;padding:8px}</style></head><body>
+<h1>CONTRACT DE PRESTĂRI SERVICII / OFERTĂ COMERCIALĂ</h1>
+<p><b>Nr.:</b> _____ / Data: ____________</p>
+<p><b>1. PĂRȚILE CONTRACTANTE:</b><br>Prestator: __________________________, CUI ____________<br>Beneficiar: _________________________, Tel: ____________</p>
+<p><b>2. OBIECTUL CONTRACTULUI:</b><br>Descrierea lucrărilor / serviciilor prestate conform devizului anexat.</p>
+<p><b>3. VALOAREA ȘI MODALITATEA DE PLATĂ:</b><br>Valoarea totală convenită este de __________ RON/EUR.</p>
+<table><tr><th>PRESTATOR</th><th>BENEFICIAR</th></tr><tr><td height="60">Semnătură:</td><td>Semnătură:</td></tr></table>
+</body></html>
+EOF
+            ;;
+        factura)
+            cat > "${tmp_html}" <<'EOF'
+<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #444;padding:8px;text-align:left}th{background:#f1f5f9}</style></head><body>
+<h1>DEVIZ LUCRĂRI / FACTURĂ PROFORMĂ</h1>
+<p><b>Data:</b> ____________ &nbsp;|&nbsp; <b>Client:</b> ________________________</p>
+<table>
+<tr><th>Nr.</th><th>Descriere Lucrare / Material</th><th>U.M.</th><th>Cantitate</th><th>Preț Unitar</th><th>Total</th></tr>
+<tr><td>1</td><td>Manoperă / Serviciu 1</td><td>mp</td><td>10</td><td>100</td><td>1000</td></tr>
+<tr><td>2</td><td>Materiale 2</td><td>buc</td><td>5</td><td>50</td><td>250</td></tr>
+<tr><th colspan="5">TOTAL DE PLATĂ</th><th>1250</th></tr>
+</table>
+</body></html>
+EOF
+            ;;
+        scrisoare)
+            cat > "${tmp_html}" <<'EOF'
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<p align="right">Data: ____________</p>
+<h2>Către Conducere / Destinatar,</h2>
+<p>Subsemnatul(a) ________________________, vă adresez prezenta cerere prin care solicit următoarele:</p>
+<p>[Detaliați motivul solicitării aici...]</p>
+<br><p>Cu stimă,<br>________________________</p>
+</body></html>
+EOF
+            ;;
+    esac
+
+    if command -v pandoc >/dev/null 2>&1; then
+        pandoc "${tmp_html}" -f html -t docx -o "${out_docx}"
+    elif command -v libreoffice >/dev/null 2>&1; then
+        libreoffice -env:UserInstallation="file:///tmp/ryoku-lo-${UID}" --headless --convert-to docx:"MS Word 2007 XML" --outdir "$(dirname "${out_docx}")" "${tmp_html}" >/dev/null 2>&1
+        local gen="${out_docx%/*}/$(basename "${tmp_html%.*}").docx"
+        [[ -f "${gen}" ]] && mv -f "${gen}" "${out_docx}"
+    else
+        cp "${tmp_html}" "${out_docx%.docx}.html"
+    fi
+    rm -f "${tmp_html}"
+}
+
+menu_new_doc() {
+    local tpl_choice fmt_choice name
+    tpl_choice=$(
+        printf '%s\n' \
+            "📄 Document Gol (Curat)" \
+            "👔 CV Profesional (Curriculum Vitae complet)" \
+            "📝 Contract / Ofertă Comercială" \
+            "🧾 Factură / Deviz Lucrări" \
+            "✉️  Scrisoare Oficială / Cerere" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 📘 Alege Șablonul Documentului " --color="${FZF_COLORS}"
+    ) || return 0
+    [[ "${tpl_choice}" == *"Înapoi"* ]] && return 0
+
+    local tpl="blank"
+    case "${tpl_choice}" in
+        *"CV"*) tpl="cv" ;;
+        *"Contract"*) tpl="contract" ;;
+        *"Factură"*) tpl="factura" ;;
+        *"Scrisoare"*) tpl="scrisoare" ;;
+    esac
+
+    fmt_choice=$(printf '%s\n' "docx (Microsoft Word / OnlyOffice)" "odt (LibreOffice Writer)" "pdf (Direct PDF)" | fzf --layout=reverse --border=rounded --border-label=" Format Fișier " --color="${FZF_COLORS}") || return 0
+    local ext="${fmt_choice%% *}"
+
+    clear
+    read -r -p "Nume document (fără extensie, ex. Oferta_Acoperis): " name || true
+    name="${name:-Document_${tpl}_$(date +%Y%m%d_%H%M%S)}"
+    name="${name//\//_}"
+
+    local docx_path="${DOCS_DIR}/${name}.docx"
+    generate_docx_from_template "${tpl}" "${docx_path}"
+
+    local final_path="${docx_path}"
+    if [[ "${ext}" != "docx" ]] && command -v libreoffice >/dev/null 2>&1; then
+        libreoffice -env:UserInstallation="file:///tmp/ryoku-lo-${UID}" --headless --convert-to "${ext}" --outdir "${DOCS_DIR}" "${docx_path}" >/dev/null 2>&1 || true
+        rm -f "${docx_path}"
+        final_path="${DOCS_DIR}/${name}.${ext}"
+    fi
+    echo "✅ Document creat: ${final_path}"
+    open_office_file "${final_path}"
+    sleep 1
+}
+
+menu_recent_docs() {
+    local pick
+    pick=$(find "${DOCS_DIR}" ${ALT_DOCS:+"${ALT_DOCS}"} -maxdepth 2 -type f \( -iname '*.docx' -o -iname '*.odt' -o -iname '*.doc' -o -iname '*.pdf' -o -iname '*.rtf' -o -iname '*.txt' -o -iname '*.md' \) -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2- | fzf \
+        --layout=reverse --border=rounded --border-label=" 📂 Documente Recente (ENTER = Deschide) " --color="${FZF_COLORS}" \
+        --preview='ls -lh {1}; echo "───"; pandoc {1} -t plain 2>/dev/null | head -n 25 || head -n 25 {1} 2>/dev/null || true' \
+        --preview-window="right:55%:wrap:border-rounded") || return 0
+    [[ -f "${pick}" ]] && open_office_file "${pick}"
+}
+
+menu_convert_doc() {
+    local pick target_fmt
+    pick=$(find "${DOCS_DIR}" ${ALT_DOCS:+"${ALT_DOCS}"} "${HOME}/Downloads" -maxdepth 2 -type f \( -iname '*.docx' -o -iname '*.odt' -o -iname '*.doc' -o -iname '*.rtf' -o -iname '*.md' \) 2>/dev/null | fzf \
+        --layout=reverse --border=rounded --border-label=" 🔄 Alege Documentul de Convertit " --color="${FZF_COLORS}") || return 0
+    target_fmt=$(printf '%s\n' "pdf" "docx" "odt" "txt" "md" "html" | fzf --layout=reverse --border=rounded --border-label=" 📤 Format Destinație " --color="${FZF_COLORS}") || return 0
+
+    clear
+    local out_dir
+    out_dir="$(dirname "${pick}")"
+    if [[ "${target_fmt}" == "md" ]] && command -v pandoc >/dev/null 2>&1; then
+        pandoc "${pick}" -o "${pick%.*}.md"
+    elif command -v libreoffice >/dev/null 2>&1; then
+        libreoffice -env:UserInstallation="file:///tmp/ryoku-lo-${UID}" --headless --convert-to "${target_fmt}" --outdir "${out_dir}" "${pick}"
+    elif command -v pandoc >/dev/null 2>&1; then
+        pandoc "${pick}" -o "${pick%.*}.${target_fmt}"
+    fi
+    echo "✅ Conversie finalizată în: ${pick%.*}.${target_fmt}"
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "📝 Creare Document Nou Profesional (Gol / CV / Contract / Factură / Scrisoare)" \
+            "📂 Deschidere Rapidă & Editare Documente Recente (~/Documents/)" \
+            "🔄 Conversie Instantanee Documente (.docx ↔ .pdf / .txt / .md / .html)" \
+            "🚀 Deschide LibreOffice Writer Direct" \
+            "📦 Verifică / Instalează Pachete (onlyoffice-bin, pandoc etc.)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📘 Ryoku World • Studio Documente Word & Office " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: execută │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Creare Document"*) menu_new_doc ;;
+        *"Documente Recente"*) menu_recent_docs ;;
+        *"Conversie Instantanee"*) menu_convert_doc ;;
+        *"Deschide LibreOffice"*) nohup setsid -f libreoffice --writer >/dev/null 2>&1 </dev/null & ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

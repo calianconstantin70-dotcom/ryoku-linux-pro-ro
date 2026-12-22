@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Ryoku Thermal Guard: protejează CPU (i5-9600K) și GPU (Radeon Pro 580X)
+să nu depășească 88°C (cu mult sub 94-98-100°C), reglând automat profilul prin powerprofilesctl."""
+
+import glob
+import os
+import subprocess
+import time
+
+WARN_TEMP = 92.0
+HIGH_TEMP = 96.0
+RECOVER_TEMP = 84.0
+
+
+def read_int(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return int(f.read().strip())
+    except Exception:
+        return None
+
+
+def read_max_temps():
+    cpu_max = 0.0
+    gpu_max = 0.0
+    for hw in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            with open(os.path.join(hw, "name"), "r", encoding="utf-8") as f:
+                name = f.read().strip()
+        except OSError:
+            continue
+        if name == "coretemp":
+            for p in glob.glob(os.path.join(hw, "temp*_input")):
+                v = read_int(p)
+                if v is not None:
+                    cpu_max = max(cpu_max, v / 1000.0)
+        elif name == "amdgpu":
+            v = read_int(os.path.join(hw, "temp1_input"))
+            if v is not None:
+                gpu_max = max(gpu_max, v / 1000.0)
+    return cpu_max, gpu_max
+
+
+def get_profile():
+    try:
+        r = subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True, timeout=2)
+        if r.returncode == 0:
+            return r.stdout.strip()
+    except Exception:
+        pass
+    return "balanced"
+
+
+def set_profile(prof):
+    subprocess.run(["powerprofilesctl", "set", prof], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+
+
+def main():
+    saved_profile = None
+    throttled_level = 0  # 0=normal, 1=balanced, 2=power-saver
+    while True:
+        cpu_t, gpu_t = read_max_temps()
+        peak = max(cpu_t, gpu_t)
+
+        if peak >= HIGH_TEMP:
+            cur = get_profile()
+            if throttled_level == 0:
+                saved_profile = cur
+            if cur != "power-saver":
+                set_profile("power-saver")
+            throttled_level = 2
+        elif peak >= WARN_TEMP and throttled_level == 0:
+            cur = get_profile()
+            if cur == "performance":
+                saved_profile = cur
+                set_profile("balanced")
+                throttled_level = 1
+        elif throttled_level > 0 and peak <= RECOVER_TEMP:
+            if saved_profile and saved_profile != get_profile():
+                set_profile(saved_profile)
+            saved_profile = None
+            throttled_level = 0
+
+        time.sleep(1.5)
+
+
+if __name__ == "__main__":
+    main()

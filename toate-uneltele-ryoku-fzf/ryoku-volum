@@ -1,0 +1,741 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+ryoku_ensure_single_tty "Ryoku • Volum & Vizualizator" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-volum"
+CAVA_CONF="${STATE_DIR}/cava.conf"
+CAVA_STATE="${STATE_DIR}/cava.env"
+mkdir -p "${STATE_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_cava_defaults() {
+    if [[ ! -f "${CAVA_STATE}" ]]; then
+        cat > "${CAVA_STATE}" <<'EOF'
+STYLE="bars"
+GRADIENT="neon"
+SENSITIVITY="130"
+SOURCE_MODE="output"
+EOF
+    fi
+}
+
+render_cava_conf() {
+    init_cava_defaults
+    # shellcheck source=/dev/null
+    source "${CAVA_STATE}"
+
+    local method="pulse"
+    local source_val="auto"
+    if [[ "${SOURCE_MODE}" == "mic" ]]; then
+        source_val="$(pactl get-default-source 2>/dev/null || echo auto)"
+    fi
+
+    local monstercat=1 waves=0 integral=77 gravity=200 bar_width=2 bar_spacing=1
+    case "${STYLE}" in
+        bars)
+            monstercat=1; waves=0; integral=77; gravity=220; bar_width=2; bar_spacing=1
+            ;;
+        waves)
+            monstercat=1; waves=1; integral=85; gravity=160; bar_width=1; bar_spacing=0
+            ;;
+        mirror)
+            monstercat=1; waves=1; integral=75; gravity=200; bar_width=2; bar_spacing=1
+            ;;
+        blocks)
+            monstercat=0; waves=0; integral=60; gravity=260; bar_width=3; bar_spacing=1
+            ;;
+    esac
+
+    local g1="'#00f5d4'" g2="'#00bbf9'" g3="'#9b5de5'" g4="'#f15bb5'"
+    case "${GRADIENT}" in
+        neon)
+            g1="'#00f5d4'"; g2="'#00bbf9'"; g3="'#9b5de5'"; g4="'#f15bb5'"
+            ;;
+        rosu)
+            g1="'#9e0059'"; g2="'#ff0054'"; g3="'#ff5400'"; g4="'#ffbd00'"
+            ;;
+        albastru)
+            g1="'#03045e'"; g2="'#0077b6'"; g3="'#00b4d8'"; g4="'#90e0ef'"
+            ;;
+        verde)
+            g1="'#004b23'"; g2="'#008000'"; g3="'#38b000'"; g4="'#9ef01a'"
+            ;;
+    esac
+
+    cat > "${CAVA_CONF}" <<EOF
+[general]
+framerate = 60
+autosens = 1
+sensitivity = ${SENSITIVITY}
+bars = 0
+bar_width = ${bar_width}
+bar_spacing = ${bar_spacing}
+
+[input]
+method = ${method}
+source = ${source_val}
+
+[output]
+method = ncurses
+channels = stereo
+mono_option = average
+waves = ${waves}
+
+[color]
+gradient = 1
+gradient_count = 4
+gradient_color_1 = ${g1}
+gradient_color_2 = ${g2}
+gradient_color_3 = ${g3}
+gradient_color_4 = ${g4}
+
+[smoothing]
+integral = ${integral}
+monstercat = ${monstercat}
+waves = ${waves}
+gravity = ${gravity}
+ignore = 0
+EOF
+}
+
+check_and_install_deps() {
+    local needed=(pipewire-pulse wireplumber pamixer playerctl cava fzf)
+    local missing=()
+    local pkg
+    for pkg in "${needed[@]}"; do
+        if ! pacman -Qi "${pkg}" >/dev/null 2>&1; then
+            missing+=("${pkg}")
+        fi
+    done
+
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt deja instalate (${needed[*]})."
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    echo "📦 Pachete lipsă detectate: ${missing[*]}"
+    echo "Rulez: sudo pacman -S --needed ${missing[*]}"
+    echo ""
+    if sudo pacman -S --needed "${missing[@]}"; then
+        echo ""
+        echo "✅ Pachetele au fost instalate."
+    else
+        echo ""
+        echo "⚠️  Instalarea nu s-a finalizat (poți rula manual: sudo pacman -S --needed ${missing[*]})."
+    fi
+    ryoku_pkg_pause
+}
+
+get_master_vol() {
+    if command -v pamixer >/dev/null 2>&1; then
+        pamixer --get-volume 2>/dev/null || echo "?"
+    else
+        pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -oE '[0-9]+%' | head -n1 | tr -d '%' || echo "?"
+    fi
+}
+
+get_master_mute() {
+    if command -v pamixer >/dev/null 2>&1; then
+        [[ "$(pamixer --get-mute 2>/dev/null || echo false)" == "true" ]] && echo "MUT" || echo "ACTIV"
+    else
+        pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -q "yes" && echo "MUT" || echo "ACTIV"
+    fi
+}
+
+get_mic_vol() {
+    pactl get-source-volume @DEFAULT_SOURCE@ 2>/dev/null | grep -oE '[0-9]+%' | head -n1 | tr -d '%' || echo "?"
+}
+
+get_mic_mute() {
+    pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null | grep -q "yes" && echo "MUT" || echo "ACTIV"
+}
+
+noise_suppression_active() {
+    pactl list short sources 2>/dev/null | grep -q "ryoku_mic_clean"
+}
+
+sink_desc_by_name() {
+    local target="$1"
+    pactl -f json list sinks 2>/dev/null | python3 -c '
+import json, sys
+target = sys.argv[1]
+try:
+    data = json.load(sys.stdin)
+    for s in data:
+        if s.get("name") == target:
+            print(s.get("description") or target)
+            sys.exit(0)
+except Exception:
+    pass
+print(target)
+' "${target}"
+}
+
+source_desc_by_name() {
+    local target="$1"
+    pactl -f json list sources 2>/dev/null | python3 -c '
+import json, sys
+target = sys.argv[1]
+try:
+    data = json.load(sys.stdin)
+    for s in data:
+        if s.get("name") == target:
+            print(s.get("description") or target)
+            sys.exit(0)
+except Exception:
+    pass
+print(target)
+' "${target}"
+}
+
+render_preview() {
+    init_cava_defaults
+    # shellcheck source=/dev/null
+    source "${CAVA_STATE}"
+
+    local mvol mmute micvol micmute def_sink def_src sink_desc src_desc ns_state media_info pam_status
+    mvol="$(get_master_vol)"
+    mmute="$(get_master_mute)"
+    micvol="$(get_mic_vol)"
+    micmute="$(get_mic_mute)"
+    def_sink="$(pactl get-default-sink 2>/dev/null || echo "N/A")"
+    def_src="$(pactl get-default-source 2>/dev/null || echo "N/A")"
+    sink_desc="$(sink_desc_by_name "${def_sink}")"
+    src_desc="$(source_desc_by_name "${def_src}")"
+
+    if noise_suppression_active; then
+        ns_state="PORNIT (WebRTC Filter)"
+    else
+        ns_state="Oprit"
+    fi
+
+    if command -v pamixer >/dev/null 2>&1; then
+        pam_status="instalat"
+    else
+        pam_status="lipsește (folosesc pactl; apasă Dependențe pt instalare)"
+    fi
+
+    media_info="$(playerctl metadata --format '{{playerName}}: {{title}} — {{artist}} ({{status}})' 2>/dev/null | head -n1 || echo "Nicio redare activă")"
+
+    echo "🔊 RYOKU VOLUM • CENTRU AUDIO PRO"
+    echo "────────────────────────────────────────────────────────"
+    echo "🎧 Volum Master      : ${mvol}% [${mmute}]"
+    echo "📢 Ieșire activă     : ${sink_desc}"
+    echo "🎙️ Microfon          : ${micvol}% [${micmute}]"
+    echo "🎚️ Intrare activă    : ${src_desc}"
+    echo "🔇 Noise Suppression : ${ns_state}"
+    echo "🎵 Media activă      : ${media_info}"
+    echo "🛠️ pamixer           : ${pam_status}"
+    echo ""
+    echo "📊 Profil Vizualizator Cava:"
+    echo "   Stil: ${STYLE} | Gradient: ${GRADIENT} | Sensibilitate: ${SENSITIVITY}% | Sursă: ${SOURCE_MODE}"
+    echo ""
+    echo "📱 Aplicații cu sunet activ:"
+    pactl -f json list sink-inputs 2>/dev/null | python3 -c '
+import json, sys
+try:
+    items = json.load(sys.stdin)
+    if not items:
+        print("   (Nicio aplicație nu redă sunet acum)")
+    for it in items:
+        props = it.get("properties", {})
+        name = props.get("application.name") or props.get("node.name") or "App"
+        media = props.get("media.name") or ""
+        muted = "MUT" if it.get("mute") else "ACTIV"
+        vol = "?"
+        for ch, v in (it.get("volume") or {}).items():
+            vol = v.get("value_percent", "?")
+            break
+        idx = it.get("index")
+        print(f"   • #{idx} {name} ({media[:24]}): {vol} [{muted}]")
+except Exception:
+    print("   (Indisponibil)")
+'
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+menu_master_volume() {
+    while true; do
+        local cur mute boost_note
+        cur="$(get_master_vol)"
+        mute="$(get_master_mute)"
+        boost_note="Normal"
+        if [[ "${cur}" =~ ^[0-9]+$ ]] && (( cur > 100 )); then
+            boost_note="⚡ BOOST ${cur}%"
+        fi
+
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🔊 +5% (Crește)" \
+                "🔉 -5% (Scade)" \
+                "🔇 Comută Mut / Activ (acum: ${mute})" \
+                "🎚️ 25%" \
+                "🎚️ 50%" \
+                "🎚️ 75%" \
+                "🎚️ 100% (Maxim Standard)" \
+                "⚡ 115% (Boost Ușor)" \
+                "⚡ 130% (Boost Mediu)" \
+                "🔥 150% (Boost Maxim)" \
+                "⌨️  Introdu procent manual (0–150%)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🔊 Volum Master: ${cur}% [${mute}] (${boost_note}) " \
+                --border-label-pos=3 \
+                --prompt="Nivel ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"+5%"*) pactl set-sink-volume @DEFAULT_SINK@ +5% ;;
+            *"-5%"*) pactl set-sink-volume @DEFAULT_SINK@ -5% ;;
+            *"Comută Mut"*) pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
+            *"25%"*) pactl set-sink-volume @DEFAULT_SINK@ 25% ;;
+            *"50%"*) pactl set-sink-volume @DEFAULT_SINK@ 50% ;;
+            *"75%"*) pactl set-sink-volume @DEFAULT_SINK@ 75% ;;
+            *"100%"*) pactl set-sink-volume @DEFAULT_SINK@ 100% ;;
+            *"115%"*) pactl set-sink-volume @DEFAULT_SINK@ 115% ;;
+            *"130%"*) pactl set-sink-volume @DEFAULT_SINK@ 130% ;;
+            *"150%"*) pactl set-sink-volume @DEFAULT_SINK@ 150% ;;
+            *"Introdu procent"*)
+                read -r -p "Introdu procentul dorit (ex. 85 sau 125): " val || true
+                if [[ "${val}" =~ ^[0-9]+$ ]] && (( val >= 0 && val <= 150 )); then
+                    pactl set-sink-volume @DEFAULT_SINK@ "${val}%"
+                else
+                    echo "Valoare invalidă (permis 0..150)."
+                    sleep 1
+                fi
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+toggle_noise_suppression() {
+    if noise_suppression_active; then
+        local mods
+        mods=$(pactl list short modules | awk '/module-echo-cancel/ {print $1}')
+        for m in ${mods}; do
+            pactl unload-module "${m}" 2>/dev/null || true
+        done
+        echo "🔇 Anularea zgomotului de fundal (WebRTC) a fost oprită."
+    else
+        local base_src
+        base_src="$(pactl list short sources | awk '$2 !~ /\.monitor$/ && $2 != "ryoku_mic_clean" {print $2; exit}')"
+        if [[ -z "${base_src}" ]]; then
+            base_src="$(pactl get-default-source 2>/dev/null || true)"
+        fi
+        pactl load-module module-echo-cancel \
+            aec_method=webrtc \
+            source_master="${base_src}" \
+            source_name=ryoku_mic_clean \
+            source_properties=device.description="Microfon_Curat_Fara_Zgomot" >/dev/null
+        pactl set-default-source ryoku_mic_clean 2>/dev/null || true
+        echo "✅ Noise Suppression WebRTC activat! Dispozitiv activ: Microfon Curat Fără Zgomot."
+    fi
+    sleep 1.2
+}
+
+menu_microphone() {
+    while true; do
+        local mvol mmute ns_txt
+        mvol="$(get_mic_vol)"
+        mmute="$(get_mic_mute)"
+        noise_suppression_active && ns_txt="PORNIT (Dezactivează)" || ns_txt="OPRIT (Activează Anulare Zgomot)"
+
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🎙️ +5% Microfon" \
+                "🎙️ -5% Microfon" \
+                "🔇 Comută Mut Microfon (acum: ${mmute})" \
+                "🎚️ Setează 50%" \
+                "🎚️ Setează 80%" \
+                "🎚️ Setează 100%" \
+                "⚡ Boost Microfon 125%" \
+                "✨ Noise Suppression WebRTC: ${ns_txt}" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🎙️ Microfon: ${mvol}% [${mmute}] " \
+                --border-label-pos=3 \
+                --prompt="Microfon ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"+5%"*) pactl set-source-volume @DEFAULT_SOURCE@ +5% ;;
+            *"-5%"*) pactl set-source-volume @DEFAULT_SOURCE@ -5% ;;
+            *"Comută Mut"*) pactl set-source-mute @DEFAULT_SOURCE@ toggle ;;
+            *"50%"*) pactl set-source-volume @DEFAULT_SOURCE@ 50% ;;
+            *"80%"*) pactl set-source-volume @DEFAULT_SOURCE@ 80% ;;
+            *"100%"*) pactl set-source-volume @DEFAULT_SOURCE@ 100% ;;
+            *"125%"*) pactl set-source-volume @DEFAULT_SOURCE@ 125% ;;
+            *"Noise Suppression"*) toggle_noise_suppression ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+menu_per_app() {
+    while true; do
+        local lines
+        lines=$(pactl -f json list sink-inputs 2>/dev/null | python3 -c '
+import json, sys
+try:
+    items = json.load(sys.stdin)
+    for it in items:
+        idx = it.get("index")
+        props = it.get("properties", {})
+        app = props.get("application.name") or props.get("node.name") or "App"
+        media = props.get("media.name") or "-"
+        muted = "MUT" if it.get("mute") else "ACTIV"
+        vol = "?"
+        for _, v in (it.get("volume") or {}).items():
+            vol = v.get("value_percent", "?")
+            break
+        print(f"#{idx} │ {app} │ {media[:32]} │ {vol} [{muted}]")
+except Exception:
+    pass
+')
+        if [[ -z "${lines}" ]]; then
+            clear
+            echo "ℹ️  Nicio aplicație nu redă sunet în acest moment (pornește YouTube, Steam, Spotify sau Discord)."
+            ryoku_pkg_pause
+            return 0
+        fi
+
+        local selected
+        selected=$(
+            printf '%s\n⬅️  Înapoi\n' "${lines}" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 📱 Mixer per Aplicație (Sink Inputs) " \
+                --border-label-pos=3 \
+                --prompt="Alege aplicația ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        [[ "${selected}" == *"Înapoi"* ]] && return 0
+        local idx
+        idx="$(echo "${selected}" | sed -n 's/^#\([0-9]\+\).*/\1/p')"
+        [[ -z "${idx}" ]] && continue
+
+        local act
+        act=$(
+            printf '%s\n' \
+                "🔊 +10%" \
+                "🔉 -10%" \
+                "🔇 Comută Mut" \
+                "🎚️ 50%" \
+                "🎚️ 100%" \
+                "⚡ 130% Boost" \
+                "📢 Mută pe altă ieșire audio" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" ⚙️ Control ${selected} " \
+                --border-label-pos=3 \
+                --prompt="Acțiune ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || continue
+
+        case "${act}" in
+            *"+10%"*) pactl set-sink-input-volume "${idx}" +10% ;;
+            *"-10%"*) pactl set-sink-input-volume "${idx}" -10% ;;
+            *"Comută Mut"*) pactl set-sink-input-mute "${idx}" toggle ;;
+            *"50%"*) pactl set-sink-input-volume "${idx}" 50% ;;
+            *"100%"*) pactl set-sink-input-volume "${idx}" 100% ;;
+            *"130%"*) pactl set-sink-input-volume "${idx}" 130% ;;
+            *"Mută pe altă ieșire"*)
+                local target_sink
+                target_sink=$(pactl -f json list sinks 2>/dev/null | python3 -c '
+import json, sys
+for s in json.load(sys.stdin):
+    sname = s.get("name", "")
+    sdesc = s.get("description", "")
+    print(f"{sname} │ {sdesc}")
+' | fzf --layout=reverse --border=rounded --border-label=" 📢 Alege Ieșirea " --color="${FZF_COLORS}") || continue
+                target_sink="${target_sink%% │*}"
+                [[ -n "${target_sink}" ]] && pactl move-sink-input "${idx}" "${target_sink}"
+                ;;
+        esac
+    done
+}
+
+menu_devices() {
+    while true; do
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "📢 Alege Dispozitiv Ieșire (Boxe / Căști / HDMI)" \
+                "🎙️ Alege Dispozitiv Intrare (Microfon)" \
+                "🎛️ Schimbă Profil Placă Audio (Analog / HDMI / Pro Audio)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🔌 Dispozitive & Profile Audio " \
+                --border-label-pos=3 \
+                --prompt="Alege ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Dispozitiv Ieșire"*)
+                local def s_pick s_name
+                def="$(pactl get-default-sink 2>/dev/null || true)"
+                s_pick=$(pactl -f json list sinks 2>/dev/null | python3 -c '
+import json, sys
+d = sys.argv[1]
+for s in json.load(sys.stdin):
+    sname = s.get("name", "")
+    sdesc = s.get("description", "?")
+    mark = "✓ ACTIV" if sname == d else "       "
+    print(f"[{mark}] {sdesc} │ {sname}")
+' "${def}" | fzf --layout=reverse --border=rounded --border-label=" 📢 Selectează Ieșirea Audio " --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded") || continue
+                s_name="${s_pick##*│ }"
+                [[ -n "${s_name}" ]] && pactl set-default-sink "${s_name}"
+                ;;
+            *"Dispozitiv Intrare"*)
+                local def i_pick i_name
+                def="$(pactl get-default-source 2>/dev/null || true)"
+                i_pick=$(pactl -f json list sources 2>/dev/null | python3 -c '
+import json, sys
+d = sys.argv[1]
+for s in json.load(sys.stdin):
+    sname = s.get("name", "")
+    if ".monitor" in sname: continue
+    sdesc = s.get("description", "?")
+    mark = "✓ ACTIV" if sname == d else "       "
+    print(f"[{mark}] {sdesc} │ {sname}")
+' "${def}" | fzf --layout=reverse --border=rounded --border-label=" 🎙️ Selectează Microfonul " --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded") || continue
+                i_name="${i_pick##*│ }"
+                [[ -n "${i_name}" ]] && pactl set-default-source "${i_name}"
+                ;;
+            *"Profil Placă"*)
+                local card_pick card_name prof_pick prof_name
+                card_pick=$(pactl -f json list cards 2>/dev/null | python3 -c '
+import json, sys
+for c in json.load(sys.stdin):
+    cname = c.get("name", "")
+    desc = (c.get("properties") or {}).get("device.description", cname)
+    act_p = c.get("active_profile", "?")
+    print(f"{desc} │ activ: {act_p} │ {cname}")
+' | fzf --layout=reverse --border=rounded --border-label=" 🎛️ Selectează Placa Audio " --color="${FZF_COLORS}") || continue
+                card_name="${card_pick##*│ }"
+                [[ -z "${card_name}" ]] && continue
+                prof_pick=$(pactl -f json list cards 2>/dev/null | python3 -c '
+import json, sys
+cname = sys.argv[1]
+for c in json.load(sys.stdin):
+    if c["name"] == cname:
+        act = c.get("active_profile")
+        for pname, pinfo in (c.get("profiles") or {}).items():
+            mark = "✓" if pname == act else " "
+            pdesc = pinfo.get("description", pname)
+            print(f"[{mark}] {pdesc} │ {pname}")
+' "${card_name}" | fzf --layout=reverse --border=rounded --border-label=" 🎛️ Alege Profilul " --color="${FZF_COLORS}") || continue
+                prof_name="${prof_pick##*│ }"
+                [[ -n "${prof_name}" ]] && pactl set-card-profile "${card_name}" "${prof_name}"
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+run_visualizer() {
+    if ! command -v cava >/dev/null 2>&1; then
+        echo "❌ cava nu este instalat. Rulează: sudo pacman -S --needed cava"
+        ryoku_pkg_pause
+        return 0
+    fi
+    render_cava_conf
+    clear
+    echo "🎵 Vizualizator Live CAVA — Apasă 'q' sau CTRL+C pentru a reveni la meniu"
+    sleep 0.6
+    cava -p "${CAVA_CONF}" || true
+}
+
+menu_cava_customize() {
+    while true; do
+        init_cava_defaults
+        # shellcheck source=/dev/null
+        source "${CAVA_STATE}"
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🚀 Pornește Vizualizatorul Live ACUM (cava)" \
+                "📊 Stil: Bare Clasice ($( [[ "${STYLE}" == "bars" ]] && echo "✓" || echo " "))" \
+                "🌊 Stil: Unde Fluide / Waves ($( [[ "${STYLE}" == "waves" ]] && echo "✓" || echo " "))" \
+                "🪞 Stil: Oglindă Stereo ($( [[ "${STYLE}" == "mirror" ]] && echo "✓" || echo " "))" \
+                "🧱 Stil: Blocuri Retro ($( [[ "${STYLE}" == "blocks" ]] && echo "✓" || echo " "))" \
+                "🎨 Gradient: Neon Cyber ($( [[ "${GRADIENT}" == "neon" ]] && echo "✓" || echo " "))" \
+                "🎨 Gradient: Roșu Gaming ($( [[ "${GRADIENT}" == "rosu" ]] && echo "✓" || echo " "))" \
+                "🎨 Gradient: Albastru Ocean ($( [[ "${GRADIENT}" == "albastru" ]] && echo "✓" || echo " "))" \
+                "🎨 Gradient: Verde Matrix ($( [[ "${GRADIENT}" == "verde" ]] && echo "✓" || echo " "))" \
+                "⚡ Sensibilitate: ${SENSITIVITY}% (schimbă 70 / 130 / 200)" \
+                "🎧 Sursă Audio: $( [[ "${SOURCE_MODE}" == "output" ]] && echo "Ieșire Boxe/Căști (Muzică/Joc)" || echo "Intrare Microfon (Voce)" )" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 📊 Personalizare Vizualizator Ritm (cava) " \
+                --border-label-pos=3 \
+                --prompt="Cava ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Pornește Vizualizatorul"*) run_visualizer ;;
+            *"Bare Clasice"*) STYLE="bars" ;;
+            *"Unde Fluide"*) STYLE="waves" ;;
+            *"Oglindă Stereo"*) STYLE="mirror" ;;
+            *"Blocuri Retro"*) STYLE="blocks" ;;
+            *"Neon Cyber"*) GRADIENT="neon" ;;
+            *"Roșu Gaming"*) GRADIENT="rosu" ;;
+            *"Albastru Ocean"*) GRADIENT="albastru" ;;
+            *"Verde Matrix"*) GRADIENT="verde" ;;
+            *"Sensibilitate"*)
+                case "${SENSITIVITY}" in
+                    70) SENSITIVITY="130" ;;
+                    130) SENSITIVITY="200" ;;
+                    *) SENSITIVITY="70" ;;
+                esac
+                ;;
+            *"Sursă Audio"*)
+                [[ "${SOURCE_MODE}" == "output" ]] && SOURCE_MODE="mic" || SOURCE_MODE="output"
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+
+        cat > "${CAVA_STATE}" <<EOF
+STYLE="${STYLE}"
+GRADIENT="${GRADIENT}"
+SENSITIVITY="${SENSITIVITY}"
+SOURCE_MODE="${SOURCE_MODE}"
+EOF
+    done
+}
+
+test_stereo_lr() {
+    clear
+    echo "🔊 Test Sunet Stereo (Canal Stânga -> Canal Dreapta)..."
+    if command -v ffmpeg >/dev/null 2>&1 && command -v paplay >/dev/null 2>&1; then
+        local tmp_l="/tmp/ryoku-test-left-${UID}.wav"
+        local tmp_r="/tmp/ryoku-test-right-${UID}.wav"
+        ffmpeg -y -loglevel error -f lavfi -i "sine=frequency=440:duration=0.7" -af "pan=stereo|c0=c0|c1=0*c0" "${tmp_l}"
+        ffmpeg -y -loglevel error -f lavfi -i "sine=frequency=587:duration=0.7" -af "pan=stereo|c0=0*c0|c1=c0" "${tmp_r}"
+        echo "  ◀ Redau canalul STÂNGA (Left)..."
+        paplay "${tmp_l}" || true
+        sleep 0.25
+        echo "  ▶ Redau canalul DREAPTA (Right)..."
+        paplay "${tmp_r}" || true
+        rm -f "${tmp_l}" "${tmp_r}"
+        echo "✅ Test stereo complet!"
+    elif command -v speaker-test >/dev/null 2>&1; then
+        speaker-test -c 2 -t wav -l 1 || true
+    else
+        echo "❌ Nu am găsit ffmpeg/paplay sau speaker-test."
+    fi
+    ryoku_pkg_pause
+}
+
+menu_media_ctrl() {
+    while true; do
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "⏯️  Play / Pause" \
+                "⏭️  Melodia Următoare (Next)" \
+                "⏮️  Melodia Anterioară (Previous)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🎵 Control Media (MPRIS / playerctl) " \
+                --border-label-pos=3 \
+                --prompt="Media ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+        case "${choice}" in
+            *"Play / Pause"*) playerctl play-pause 2>/dev/null || true ;;
+            *"Următoare"*) playerctl next 2>/dev/null || true ;;
+            *"Anterioară"*) playerctl previous 2>/dev/null || true ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🎵 Pornește Vizualizator Ritm Live (cava)" \
+            "🎨 Personalizare Vizualizator (Stil, Culori, Mic/Boxe)" \
+            "🔊 Volum Master & Boost (până la 150%)" \
+            "📱 Volum separat per Aplicație (YouTube, Steam, Discord)" \
+            "🎙️ Microfon & Noise Suppression (Anulare Zgomot)" \
+            "🔌 Dispozitive Ieșire/Intrare & Profile Audio" \
+            "⏯️  Control Redare Media (Play/Pause/Next/Prev)" \
+            "🔈 Test Sunet Stereo (Stânga / Dreapta)" \
+            "📦 Verifică / Instalează pachete audio lipsă (pamixer etc.)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🔊 Ryoku Volum • Centru Audio Pro & Vizualizator " \
+            --border-label-pos=3 \
+            --prompt="Alege opțiunea ❯ " \
+            --pointer="▶" \
+            --header="ENTER: deschide │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Pornește Vizualizator"*) run_visualizer ;;
+        *"Personalizare Vizualizator"*) menu_cava_customize ;;
+        *"Volum Master"*) menu_master_volume ;;
+        *"Volum separat"*) menu_per_app ;;
+        *"Microfon"*) menu_microphone ;;
+        *"Dispozitive"*) menu_devices ;;
+        *"Control Redare"*) menu_media_ctrl ;;
+        *"Test Sunet"*) test_stereo_lr ;;
+        *"Instalează pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

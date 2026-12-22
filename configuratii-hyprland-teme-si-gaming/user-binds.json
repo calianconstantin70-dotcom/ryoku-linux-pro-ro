@@ -1,0 +1,1198 @@
+{
+  "categories": [
+    {
+      "name": "Ryoku Unelte Pro",
+      "binds": [
+        {
+          "id": "ryoku.user.volum",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Volum & Vizualizator Ritm (cava)",
+          "desc": "Ryoku Volum & Vizualizator (ryoku-volum)",
+          "hint": "Centru audio pro PipeWire, Boost 150%, mixer per program, Noise Suppression & cava",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "V"
+          ],
+          "default": "SUPER + CONTROL + ALT + V",
+          "chord": "SUPER + CONTROL + ALT + V",
+          "combo": "SUPER + CONTROL + ALT + V",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.keyboard",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Keyboard & Creator Keybind-uri",
+          "desc": "Ryoku Keyboard • Magic Keyboard 2 (ryoku-keyboard)",
+          "hint": "Baterie tastatură Bluetooth, layout RO/US/UK, creator keybind & Game Mode SUPER Lock",
+          "keys": [
+            "Super",
+            "Alt",
+            "K"
+          ],
+          "default": "SUPER + ALT + K",
+          "chord": "SUPER + ALT + K",
+          "combo": "SUPER + ALT + K",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.maus",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Maus • Control Mouse & Trackpad",
+          "desc": "Ryoku Maus (ryoku-maus)",
+          "hint": "Baterie mouse Bluetooth, sensibilitate, Raw Input Flat vs Adaptive, scroll & gesturi",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "M"
+          ],
+          "default": "SUPER + SHIFT + ALT + M",
+          "chord": "SUPER + SHIFT + ALT + M",
+          "combo": "SUPER + SHIFT + ALT + M",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.telefonecran",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Telefon Ecran & Sunet iMac (S24 Ultra / Tab S10 Ultra)",
+          "desc": "Ryoku Telefon Ecran (ryoku-telefonecran)",
+          "hint": "Oglindire ecran telefon/tabletă pe iMac la rezoluție mare cu sunet redat pe boxele iMac",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "C"
+          ],
+          "default": "SUPER + SHIFT + ALT + C",
+          "chord": "SUPER + SHIFT + ALT + C",
+          "combo": "SUPER + SHIFT + ALT + C",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.vreme",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Vreme • Stație Meteo Completă",
+          "desc": "Ryoku Vreme (ryoku-vreme)",
+          "hint": "Prognoză 48h & 15 zile, Valea Budului/Mărgineni/Grays, ICA, Polen, UV, Lună",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "W"
+          ],
+          "default": "SUPER + SHIFT + ALT + W",
+          "chord": "SUPER + SHIFT + ALT + W",
+          "combo": "SUPER + SHIFT + ALT + W",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.amd",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku AMD • Radeon Pro 580X Control",
+          "desc": "Ryoku AMD Adrenalin (ryoku-amd)",
+          "hint": "Profiluri gaming Radeon Pro 580X, ventilatoare, CAS, Anti-Lag, VRR & rezoluții",
+          "keys": [
+            "Super",
+            "Alt",
+            "C"
+          ],
+          "default": "SUPER + ALT + C",
+          "chord": "SUPER + ALT + C",
+          "combo": "SUPER + ALT + C",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.flathub",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Flathub Manager",
+          "desc": "Ryoku Flathub (ryoku-flathub)",
+          "hint": "Instalare și dezinstalare programe Flatpak de pe Flathub cu fzf",
+          "keys": [
+            "Super",
+            "Alt",
+            "B"
+          ],
+          "default": "SUPER + ALT + B",
+          "chord": "SUPER + ALT + B",
+          "combo": "SUPER + ALT + B",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.run",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Run • Lansator Comenzi ($PATH)",
+          "desc": "Ryoku Run (ryoku-run)",
+          "hint": "Lansator rapid fzf pentru toate executabilele din PATH",
+          "keys": [
+            "Super",
+            "Alt",
+            "R"
+          ],
+          "default": "SUPER + ALT + R",
+          "chord": "SUPER + ALT + R",
+          "combo": "SUPER + ALT + R",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.mediaConvert",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Media Convert • Imagini, Video & Audio",
+          "desc": "Ryoku Media Convert (ryoku-media-convert)",
+          "hint": "Convertor universal WebP/AVIF/MP4/WhatsApp/MP3/FLAC/WAV/OGG/OPUS/AAC/WMA",
+          "keys": [
+            "Super",
+            "Alt",
+            "E"
+          ],
+          "default": "SUPER + ALT + E",
+          "chord": "SUPER + ALT + E",
+          "combo": "SUPER + ALT + E",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.inregistrareAudio",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Înregistrare Audio • Studio Pro",
+          "desc": "Ryoku Studio Înregistrare Audio (ryoku-inregistrare-audio)",
+          "hint": "Înregistrare Microfon / Sunet Sistem / Mixt WAV 24-bit, FLAC, MP3 320k & filtre",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "I"
+          ],
+          "default": "SUPER + SHIFT + ALT + I",
+          "chord": "SUPER + SHIFT + ALT + I",
+          "combo": "SUPER + SHIFT + ALT + I",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.telecomanda",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Telecomandă • Smart TV Wi-Fi",
+          "desc": "Ryoku Telecomandă Smart TV (ryoku-telecomanda)",
+          "hint": "Sony Bravia, Android TV, Samsung, LG, Philips: Wake-on-LAN, HDMI, programe & text",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "T"
+          ],
+          "default": "SUPER + SHIFT + ALT + T",
+          "chord": "SUPER + SHIFT + ALT + T",
+          "combo": "SUPER + SHIFT + ALT + T",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.keyboardEcran",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Tastatură Virtuală pe Ecran (Wayland OSK)",
+          "desc": "Ryoku Keyboard Ecran (ryoku-keyboard-ecran)",
+          "hint": "Toggle OSK pe ecran (wvkbd/squeekboard), layout RO/US/F1-F12/NumPad & simboluri wtype",
+          "keys": [
+            "Super",
+            "Shift",
+            "K"
+          ],
+          "default": "SUPER + SHIFT + K",
+          "chord": "SUPER + SHIFT + K",
+          "combo": "SUPER + SHIFT + K",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.traducere",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Traducere • Interpret Vocal & Dictator",
+          "desc": "Ryoku Traducere Universală (ryoku-traducere / ryoku-traducator)",
+          "hint": "Traducere 100+ limbi, Voice-to-Voice Samsung Interpret, Dictator Vocal & TTS",
+          "keys": [
+            "Super",
+            "Alt",
+            "Y"
+          ],
+          "default": "SUPER + ALT + Y",
+          "chord": "SUPER + ALT + Y",
+          "combo": "SUPER + ALT + Y",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.world",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku World • LibreOffice Writer & PDF",
+          "desc": "Ryoku World LibreOffice & PDF (ryoku-world)",
+          "hint": "Șabloane CV, Contract, Factură/Deviz .odt/.pdf/.docx în LibreOffice Writer & conversie PDF",
+          "keys": [
+            "Super",
+            "Shift",
+            "O"
+          ],
+          "default": "SUPER + SHIFT + O",
+          "chord": "SUPER + SHIFT + O",
+          "combo": "SUPER + SHIFT + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.exel",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Exel • Studio Foi de Calcul & Excel",
+          "desc": "Ryoku Exel Tabele (ryoku-exel)",
+          "hint": "Tabele .xlsx/.ods/.csv (Buget, Vânzări, Deviz) cu formule + analiză sume/medii",
+          "keys": [
+            "Super",
+            "Shift",
+            "U"
+          ],
+          "default": "SUPER + SHIFT + U",
+          "chord": "SUPER + SHIFT + U",
+          "combo": "SUPER + SHIFT + U",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.video",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Video • Studio Editare & Efecte (Clipchamp)",
+          "desc": "Ryoku Video Studio (ryoku-video)",
+          "hint": "OmaEdit 1080p60/4K/Shorts + Trim, Slow-Mo, Stabilizare, Filtre & Subtitrări AI",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "V"
+          ],
+          "default": "SUPER + SHIFT + ALT + V",
+          "chord": "SUPER + SHIFT + ALT + V",
+          "combo": "SUPER + SHIFT + ALT + V",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.viteza",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Viteză • Test Internet & SSD/NVMe Pro",
+          "desc": "Ryoku Viteză (ryoku-viteza)",
+          "hint": "Download/Upload/Ping/Jitter, Benchmark SSD Read/Write + 4K IOPS & Ping Gaming EU",
+          "keys": [
+            "Super",
+            "Alt",
+            "J"
+          ],
+          "default": "SUPER + ALT + J",
+          "chord": "SUPER + ALT + J",
+          "combo": "SUPER + ALT + J",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.media",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Media • Descărcare Video & Audio (URL)",
+          "desc": "Ryoku Media Downloader (ryoku-media)",
+          "hint": "yt-dlp 4K/1080p MP4, MP3 320k/FLAC/WAV cu copertă, Playlist, Decupare & Subtitrări RO/EN",
+          "keys": [
+            "Super",
+            "Shift",
+            "H"
+          ],
+          "default": "SUPER + SHIFT + H",
+          "chord": "SUPER + SHIFT + H",
+          "combo": "SUPER + SHIFT + H",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaedit",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaEdit • Editor Video",
+          "desc": "Deschide OmaEdit (SUPER + CTRL + O)",
+          "hint": "Deschide direct programul OmaEdit",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "O"
+          ],
+          "default": "SUPER + CONTROL + O",
+          "chord": "SUPER + CONTROL + O",
+          "combo": "SUPER + CTRL + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omavector",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaVector • Grafică Vectorială (100% Română)",
+          "desc": "Deschide OmaVector în Română (SUPER + CONTROL + ALT + O)",
+          "hint": "Deschide direct studioul de grafică vectorială OmaVector (profil stabil RX 580X)",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "O"
+          ],
+          "default": "SUPER + CONTROL + ALT + O",
+          "chord": "SUPER + CONTROL + ALT + O",
+          "combo": "SUPER + CONTROL + ALT + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.vector",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Vector • Studio CLI & Generator Vectorial",
+          "desc": "Ryoku Vector fzf (ryoku-vector)",
+          "hint": "Desenează forme, generează grafică din text, vectorizează poze și exportă OmaVector",
+          "keys": [
+            "Super",
+            "Alt",
+            "V"
+          ],
+          "default": "SUPER + ALT + V",
+          "chord": "SUPER + ALT + V",
+          "combo": "SUPER + ALT + V",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.plugin",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Plugin • Manager Plugin-uri Bara Python",
+          "desc": "Ryoku Plugin Manager (ryoku-plugin)",
+          "hint": "Instalează, activează, dezactivează și elimină plugin-uri pentru bara Python",
+          "keys": [
+            "Super",
+            "Alt",
+            "Q"
+          ],
+          "default": "SUPER + ALT + Q",
+          "chord": "SUPER + ALT + Q",
+          "combo": "SUPER + ALT + Q",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.camere",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Camere • Supraveghere DDM's (RTSP/ONVIF)",
+          "desc": "Ryoku Camere DDM's (ryoku-camere)",
+          "hint": "Live HD/4K, Picture-in-Picture, Multi-Grid 2x2/3x3, PTZ ONVIF, Proiector LED & Înregistrare",
+          "keys": [
+            "Super",
+            "Alt",
+            "N"
+          ],
+          "default": "SUPER + ALT + N",
+          "chord": "SUPER + ALT + N",
+          "combo": "SUPER + ALT + N",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.gameVibes",
+          "category": "Ryoku Unelte Pro",
+          "label": "Game Vibes • Jocuri Arcade Retro-Neon",
+          "desc": "Game Vibes (game-vibes)",
+          "hint": "Vapor de Război, Curse Auto, Neon Swarm, Șah Pro, Cărți Solitaire & generator mini-jocuri",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "G"
+          ],
+          "default": "SUPER + CONTROL + G",
+          "chord": "SUPER + CONTROL + G",
+          "combo": "SUPER + CTRL + G",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.imacCare",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku iMac Care & Thermal Guard",
+          "desc": "Ryoku iMac Care (ryoku-imac-care)",
+          "hint": "Dashboard iMac19,1: grafic 24h AppleSMC RPM (3600–4200), Radeon Pro 580X, i5-9600K & Retina 5K",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "I"
+          ],
+          "default": "SUPER + CONTROL + I",
+          "chord": "SUPER + CONTROL + I",
+          "combo": "SUPER + CTRL + I",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.gameHud",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku GameBar & FPS Overlay",
+          "desc": "Ryoku GameBar HUD (ryoku-hud)",
+          "hint": "Panou live peste jocuri fullscreen cu MangoHud, profiluri RADV (aco,nggc / 3D_FULL_SCREEN) & AppleSMC",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "M"
+          ],
+          "default": "SUPER + CONTROL + M",
+          "chord": "SUPER + CONTROL + M",
+          "combo": "SUPER + CTRL + M",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.snapBackup",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Snap & Timemachine",
+          "desc": "Ryoku Snap & Timemachine (ryoku-backup)",
+          "hint": "Cronologie vizuală Apple Time Machine pentru snapshot-uri Btrfs / Snapper & Limine pe SSD 4 TB",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "S"
+          ],
+          "default": "SUPER + CONTROL + S",
+          "chord": "SUPER + CONTROL + S",
+          "combo": "SUPER + CTRL + S",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.nikonPro",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Studio Nikon & OmaRAW",
+          "desc": "Ryoku Studio Nikon D7500 (ryoku-nikon-pro)",
+          "hint": "Import card SD cu verificare checksum SHA-256, preview RAW rapid, export WhatsApp/Web & OmaRAW",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "N"
+          ],
+          "default": "SUPER + CONTROL + N",
+          "chord": "SUPER + CONTROL + N",
+          "combo": "SUPER + CTRL + N",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.camereAi",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Camere AI Guard",
+          "desc": "Ryoku Camere AI Guard (ryoku-camere-ai)",
+          "hint": "Detecție locală persoane/mișcare DDM's RTSP, alertă în bara Python & clip automat 15s",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "C"
+          ],
+          "default": "SUPER + CONTROL + C",
+          "chord": "SUPER + CONTROL + C",
+          "combo": "SUPER + CTRL + C",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omarchyMenu",
+          "category": "Ryoku Unelte Pro",
+          "label": "Meniu Omarchy (Complet în Română)",
+          "desc": "Deschide Meniul Omarchy (SUPER + F1)",
+          "hint": "Deschide Meniul Omarchy tradus complet în română (SUPER + F1)",
+          "keys": [
+            "Super",
+            "F1"
+          ],
+          "default": "SUPER + F1",
+          "chord": "SUPER + F1",
+          "combo": "SUPER + F1",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omacast",
+          "category": "Ryoku Unelte Pro",
+          "label": "Omacast Launcher (Spotlight / Raycast)",
+          "desc": "Lansator rapid Omacast (ALT + SPACE)",
+          "hint": "Găsește Programe, Comenzi, Calculator, Clipboard, Teme și Pluginuri Omarchy",
+          "keys": [
+            "Alt",
+            "Space"
+          ],
+          "default": "ALT + SPACE",
+          "chord": "ALT + SPACE",
+          "combo": "ALT + SPACE",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.visualIntelligence",
+          "category": "Ryoku Unelte Pro",
+          "label": "Inteligență Vizuală (Google Lens / Selectare Zona)",
+          "desc": "Inteligență Vizuală pe ecran (SUPER + SHIFT + L)",
+          "hint": "Selectezi orice zonă de pe ecran și cauți vizual cu Google Lens",
+          "keys": [
+            "Super",
+            "Shift",
+            "L"
+          ],
+          "default": "SUPER + SHIFT + L",
+          "chord": "SUPER + SHIFT + L",
+          "combo": "SUPER + SHIFT + L",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.colorPicker",
+          "category": "Ryoku Unelte Pro",
+          "label": "Selector Culoare (Color Picker Hex)",
+          "desc": "Copiază codul HEX al oricărui pixel (SUPER + SHIFT + C)",
+          "hint": "Preia instant culoarea de sub cursor și o copiază în clipboard",
+          "keys": [
+            "Super",
+            "Shift",
+            "C"
+          ],
+          "default": "SUPER + SHIFT + C",
+          "chord": "SUPER + SHIFT + C",
+          "combo": "SUPER + SHIFT + C",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.scratchpadMagicMove",
+          "category": "Ryoku Unelte Pro",
+          "label": "Trimite fereastra în Scratchpad Magic",
+          "desc": "Mută fereastra activă în workspace special:magic (SUPER + ALT + Z)",
+          "hint": "Ascunde rapid fereastra curentă în Scratchpad-ul Magic",
+          "keys": [
+            "Super",
+            "Alt",
+            "Z"
+          ],
+          "default": "SUPER + ALT + Z",
+          "chord": "SUPER + ALT + Z",
+          "combo": "SUPER + ALT + Z",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.scratchpadMagicToggle",
+          "category": "Ryoku Unelte Pro",
+          "label": "Afișează / Ascunde Scratchpad Magic",
+          "desc": "Comută workspace-ul special:magic (SUPER + ALT + O)",
+          "hint": "Aduce instant sau ascunde ferestrele din Scratchpad-ul Magic",
+          "keys": [
+            "Super",
+            "Alt",
+            "O"
+          ],
+          "default": "SUPER + ALT + O",
+          "chord": "SUPER + ALT + O",
+          "combo": "SUPER + ALT + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.scratchpadOut",
+          "category": "Ryoku Unelte Pro",
+          "label": "Scoate fereastra din Scratchpad",
+          "desc": "Readuce fereastra pe workspace-ul curent (SUPER + ALT + U)",
+          "hint": "Scoate fereastra activă din scratchpad înapoi pe ecranul principal",
+          "keys": [
+            "Super",
+            "Alt",
+            "U"
+          ],
+          "default": "SUPER + ALT + U",
+          "chord": "SUPER + ALT + U",
+          "combo": "SUPER + ALT + U",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.weatherFx",
+          "category": "Ryoku Unelte Pro",
+          "label": "Efecte Vreme Live Desktop (Bacău)",
+          "desc": "Comută Efectele Vreme Live pe Desktop (SUPER + SHIFT + ALT + E)",
+          "hint": "Ploaie, ninsoare, furtună sau senin sincronizat cu Bacău (pauză automată în jocuri)",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "E"
+          ],
+          "default": "SUPER + SHIFT + ALT + E",
+          "chord": "SUPER + SHIFT + ALT + E",
+          "combo": "SUPER + SHIFT + ALT + E",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.cycleLayout",
+          "category": "Ryoku Unelte Pro",
+          "label": "Schimbă Mod Ferestre Ciclic (Dwindle/Master/Scrolling/Monocle/Floating)",
+          "desc": "Schimbă modul de aranjare a ferestrelor (SUPER + L)",
+          "hint": "Ciclează fără a închide ferestrele prin: Dwindle → Master → Scrolling → Monocle → Floating",
+          "keys": [
+            "Super",
+            "L"
+          ],
+          "default": "SUPER + L",
+          "chord": "SUPER + L",
+          "combo": "SUPER + L",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.lockAlt",
+          "category": "Ryoku Unelte Pro",
+          "label": "Blocare Ecran (mutat de pe SUPER + L)",
+          "desc": "Blochează ecranul și sesiunea (SUPER + ALT + L / SUPER + CTRL + L)",
+          "hint": "Pornește blocarea ecranului ryoku-shell lock",
+          "keys": [
+            "Super",
+            "Alt",
+            "L"
+          ],
+          "default": "SUPER + ALT + L",
+          "chord": "SUPER + ALT + L",
+          "combo": "SUPER + ALT + L",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.exposeOverview",
+          "category": "Ryoku Unelte Pro",
+          "label": "Exposé • Previzualizare Ferestre",
+          "desc": "Deschide sau închide Exposé cu previzualizarea live a tuturor ferestrelor",
+          "hint": "Space mărește cu Quick Look, tastează pentru găsire, Tab schimbă spațiul",
+          "keys": [
+            "Super",
+            "Shift",
+            "Tab"
+          ],
+          "default": "SUPER + SHIFT + TAB",
+          "chord": "SUPER + SHIFT + TAB",
+          "combo": "SUPER + SHIFT + TAB",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaltTab",
+          "category": "Ryoku Unelte Pro",
+          "label": "omalt-tab • Comutare Vizuală Ferestre",
+          "desc": "Comută rapid ferestrele și spațiile de lucru cu ALT + TAB (sau ALT + SHIFT + TAB)",
+          "hint": "Eliberează ALT pentru selectare, tastează 1–9 pentru fereastră sau A–; pentru spațiu",
+          "keys": [
+            "Alt",
+            "Tab"
+          ],
+          "default": "ALT + TAB",
+          "chord": "ALT + TAB",
+          "combo": "ALT + TAB",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.presentScreen",
+          "category": "Ryoku Unelte Pro",
+          "label": "Present • Proiecție TV & Monitoare Externe",
+          "desc": "Deschide panoul de proiecție ecrane (Duplicare, Extindere, Potrivire TV, Sunet & Luminozitate)",
+          "hint": "1–5 alegi modul direct, +/- mărime, Esc închide",
+          "keys": [
+            "Super",
+            "P"
+          ],
+          "default": "SUPER + P",
+          "chord": "SUPER + P",
+          "combo": "SUPER + P",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.discPro",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Disc Pro & Inspector SMART",
+          "desc": "Manager Discuri & Partiții Btrfs/ext4/exFAT/HFS+/APFS (SUPER + ALT + D)",
+          "hint": "Verifică sănătatea SMART, temperaturile NVMe și montează în siguranță unități secundare",
+          "keys": [
+            "Super",
+            "Alt",
+            "D"
+          ],
+          "default": "SUPER + ALT + D",
+          "chord": "SUPER + ALT + D",
+          "combo": "SUPER + ALT + D",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.pilot",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Pilot • Automatizări Inteligente",
+          "desc": "Centru Automatizări Steam / AppleSMC / GPU AMD / Camere AI / S24 Ultra (SUPER + SHIFT + ALT + P)",
+          "hint": "Gaming Boost 3900 RPM + 3D_FULL_SCREEN, pauză automată Camere AI în meci și reguli Wi-Fi S24",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "P"
+          ],
+          "default": "SUPER + SHIFT + ALT + P",
+          "chord": "SUPER + SHIFT + ALT + P",
+          "combo": "SUPER + SHIFT + ALT + P",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.aether",
+          "category": "Ryoku Unelte Pro",
+          "label": "Aether • Studio Teme din Poză",
+          "desc": "Extrage culorile din orice poză/wallpaper și aplică automat tema peste Omarchy, Hyprland, Terminal și Neovim (SUPER + CONTROL + ALT + T)",
+          "hint": "Deschide GUI Aether sau generează temă instant din imagine cu salvare în ~/.config/omarchy/themes",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "T"
+          ],
+          "default": "SUPER + CONTROL + ALT + T",
+          "chord": "SUPER + CONTROL + ALT + T",
+          "combo": "SUPER + CONTROL + ALT + T",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.flea",
+          "category": "Ryoku Unelte Pro",
+          "label": "Flea • Manager de Fișiere Rapid",
+          "desc": "Manager de fișiere în Rust cu 4 moduri (Listă, Coloane, Grilă, Dual-Pane) și Quick Look pe Space (SUPER + SHIFT + ALT + F)",
+          "hint": "Pornește Flea tradus în română",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "F"
+          ],
+          "default": "SUPER + SHIFT + ALT + F",
+          "chord": "SUPER + SHIFT + ALT + F",
+          "combo": "SUPER + SHIFT + ALT + F",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.fleaDefault",
+          "category": "Ryoku Unelte Pro",
+          "label": "Flea • Manager Fișiere Implicit",
+          "desc": "Deschide Flea ca manager de fișiere implicit (SUPER + SHIFT + F)",
+          "hint": "Deschide Flea în modul GUI",
+          "keys": [
+            "Super",
+            "Shift",
+            "F"
+          ],
+          "default": "SUPER + SHIFT + F",
+          "chord": "SUPER + SHIFT + F",
+          "combo": "SUPER + SHIFT + F",
+          "kind": "user",
+          "rebindable": false,
+          "locked": true
+        },
+        {
+          "id": "ryoku.user.fleaShelf",
+          "category": "Ryoku Unelte Pro",
+          "label": "Flea • Raft Drag-and-Drop",
+          "desc": "Deschide / ascunde Raftul Flea (SUPER + D)",
+          "hint": "Raft persistent pentru drag-and-drop între aplicații",
+          "keys": [
+            "Super",
+            "D"
+          ],
+          "default": "SUPER + D",
+          "chord": "SUPER + D",
+          "combo": "SUPER + D",
+          "kind": "user",
+          "rebindable": false,
+          "locked": true
+        },
+        {
+          "id": "ryoku.user.poundF5",
+          "category": "Ryoku Unelte Pro",
+          "label": "Simbol Liră Sterlină (£)",
+          "desc": "Inserează simbolul £ la cursor (F5)",
+          "hint": "Tastează automat caracterul £",
+          "keys": [
+            "F5"
+          ],
+          "default": "F5",
+          "chord": "F5",
+          "combo": "F5",
+          "kind": "user",
+          "rebindable": false,
+          "locked": true
+        },
+        {
+          "id": "ryoku.user.f6",
+          "category": "Ryoku Unelte Pro",
+          "label": "Tastează simbolul Euro (€)",
+          "desc": "Simbolul € (Euro) la o apăsare de tastă (F6)",
+          "hint": "Inserează instant € prin wtype",
+          "keys": [
+            "F6"
+          ],
+          "default": "F6",
+          "chord": "F6",
+          "combo": "F6",
+          "kind": "user",
+          "rebindable": false,
+          "locked": true
+        },
+        {
+          "id": "ryoku.user.omaimage",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaImage (100% Română + AI)",
+          "desc": "Editor foto nativ cu straturi, FLUX.2, SAM 3 / YOLOX RO, LaMa, Nomos8k (SUPER + O)",
+          "hint": "Deschide OmaImage compilat local cu interfață 100% și prompturi AI în limba română",
+          "keys": [
+            "Super",
+            "O"
+          ],
+          "default": "SUPER + O",
+          "chord": "SUPER + O",
+          "combo": "SUPER + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaraw",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaRAW • Catalog & Developare Foto RAW (100% Română)",
+          "desc": "Deschide OmaRAW în Română fără lag (SUPER + CONTROL + ALT + R)",
+          "hint": "Catalog, editare RAW non-distructivă, măști și export rapid",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "R"
+          ],
+          "default": "SUPER + CONTROL + ALT + R",
+          "chord": "SUPER + CONTROL + ALT + R",
+          "combo": "SUPER + CONTROL + ALT + R",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omabroadcast",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaBroadcast • Streaming & Înregistrare Video (100% Română)",
+          "desc": "Deschide OmaBroadcast în Română fără lag (SUPER + CONTROL + ALT + B)",
+          "hint": "Înregistrare ecran/ferestre, mixaj audio PipeWire și streaming VA-API",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "B"
+          ],
+          "default": "SUPER + CONTROL + ALT + B",
+          "chord": "SUPER + CONTROL + ALT + B",
+          "combo": "SUPER + CONTROL + ALT + B",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaimageFzf",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaImage AI • Studio FZF (Română)",
+          "desc": "Meniu rapid FZF stil OmaVector pentru generare FLUX.2, editare RO, selecție SAM 3, umplere LaMa și mărire 4x Nomos8k (SUPER + CONTROL + ALT + I)",
+          "hint": "Deschide lansatorul FZF OmaImage în limba română",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "I"
+          ],
+          "default": "SUPER + CONTROL + ALT + I",
+          "chord": "SUPER + CONTROL + ALT + I",
+          "combo": "SUPER + CONTROL + ALT + I",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.unelte",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Unelte FZF (Centru Rapid)",
+          "desc": "Meniu interactiv FZF în română pentru uneltele Ryoku, calculator matematic rapid și schimbare bare (SUPER + CONTROL + ALT + U)",
+          "hint": "Deschide centrul FZF ryoku-unelte",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "U"
+          ],
+          "default": "SUPER + CONTROL + ALT + U",
+          "chord": "SUPER + CONTROL + ALT + U",
+          "combo": "SUPER + CONTROL + ALT + U",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.files",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Fișiere (ryoku-files TUI)",
+          "desc": "Manager de fișiere TUI C++20 cu 3 coloane, previzualizare chafa și deschidere în OmaImage (SUPER + CONTROL + ALT + F)",
+          "hint": "Deschide managerul de fișiere TUI ryoku-files",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "F"
+          ],
+          "default": "SUPER + CONTROL + ALT + F",
+          "chord": "SUPER + CONTROL + ALT + F",
+          "combo": "SUPER + CONTROL + ALT + F",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.quickshare",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku QuickShare (AirDrop LAN)",
+          "desc": "Partajare wireless instantă LAN cu cod QR pentru telefon Samsung S24 Ultra (SUPER + CONTROL + ALT + Q)",
+          "hint": "Pornește serverul local QuickShare cu cod QR",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "Q"
+          ],
+          "default": "SUPER + CONTROL + ALT + Q",
+          "chord": "SUPER + CONTROL + ALT + Q",
+          "combo": "SUPER + CONTROL + ALT + Q",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.aiEnhance",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku AI Enhance",
+          "desc": "Mărire AI 4x imagini (OmaImage), curățare audio (ffmpeg) și optimizare text în română (SUPER + CONTROL + ALT + E)",
+          "hint": "Deschide Ryoku AI Enhance",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "E"
+          ],
+          "default": "SUPER + CONTROL + ALT + E",
+          "chord": "SUPER + CONTROL + ALT + E",
+          "combo": "SUPER + CONTROL + ALT + E",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.primAjutor",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Prim Ajutor & 112",
+          "desc": "Protocoale offline de prim ajutor, 112, stomatologie de urgență și metronom live RCP (SUPER + CONTROL + ALT + H)",
+          "hint": "Deschide ghidul Ryoku Prim Ajutor",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "H"
+          ],
+          "default": "SUPER + CONTROL + ALT + H",
+          "chord": "SUPER + CONTROL + ALT + H",
+          "combo": "SUPER + CONTROL + ALT + H",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.repara",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Repară (DIY / Electric / Sanitar)",
+          "desc": "Asistent DIY reparații casnice, instalații electrice & sanitare cu reguli de siguranță (SUPER + CONTROL + ALT + D)",
+          "hint": "Deschide asistentul Ryoku Repară",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "D"
+          ],
+          "default": "SUPER + CONTROL + ALT + D",
+          "chord": "SUPER + CONTROL + ALT + D",
+          "combo": "SUPER + CONTROL + ALT + D",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.transcrie",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Transcrie (Whisper RO)",
+          "desc": "Transcriere audio/video/microfon în limba română cu whisper-cli + ffmpeg (SUPER + CONTROL + ALT + N)",
+          "hint": "Deschide Ryoku Transcrie",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "N"
+          ],
+          "default": "SUPER + CONTROL + ALT + N",
+          "chord": "SUPER + CONTROL + ALT + N",
+          "combo": "SUPER + CONTROL + ALT + N",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.tvCast",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku TV Cast (Sony DLNA)",
+          "desc": "Descoperire automată DLNA/UPnP și proiectare wireless media pe TV Sony (SUPER + CONTROL + ALT + Y)",
+          "hint": "Deschide Ryoku TV Cast",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "Y"
+          ],
+          "default": "SUPER + CONTROL + ALT + Y",
+          "chord": "SUPER + CONTROL + ALT + Y",
+          "combo": "SUPER + CONTROL + ALT + Y",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.gaming_off",
+          "category": "Ryoku Unelte Pro",
+          "label": "Mod Oprire Gaming (Desktop Fluid)",
+          "desc": "Dezactivează modul gaming, eliberează tasta SUPER și restaurează randarea fluidă fără ecran negru (SUPER + SHIFT + ALT + G)",
+          "hint": "Mod Oprire Gaming (Oprește V-Sync off/tearing și revine la desktop fluid)",
+          "keys": [
+            "Super",
+            "Shift",
+            "Alt",
+            "G"
+          ],
+          "default": "SUPER + SHIFT + ALT + G",
+          "chord": "SUPER + SHIFT + ALT + G",
+          "combo": "SUPER + SHIFT + ALT + G",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.ai_agents",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku AI Agents • Hub 20+ Agenți & Ollama",
+          "desc": "Deschide lansatorul unificat fzf pentru Agy, RyokuCode, Ryoni, Amp, Claude, Ollama Local & VRAM (SUPER + CONTROL + ALT + A)",
+          "hint": "20+ agenți AI și modele locale nelimitate",
+          "keys": ["Super", "Ctrl", "Alt", "A"],
+          "default": "SUPER + CONTROL + ALT + A",
+          "chord": "SUPER + CONTROL + ALT + A",
+          "combo": "SUPER + CONTROL + ALT + A",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.crash_doctor",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Crash Doctor • Depanare AI Erori",
+          "desc": "Colectează ultimele erori de sistem și pregătește repararea chirurgicală fără ștergerea traducerilor (SUPER + CONTROL + ALT + X)",
+          "hint": "Crash-to-Agent cu protecție traduceri RO",
+          "keys": ["Super", "Ctrl", "Alt", "X"],
+          "default": "SUPER + CONTROL + ALT + X",
+          "chord": "SUPER + CONTROL + ALT + X",
+          "combo": "SUPER + CONTROL + ALT + X",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.sync_github",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Sync GitHub • Publică Munca Andrei + Agy",
+          "desc": "Sincronizează uneltele, traducerile RO, barele și configurările pe GitHub (SUPER + CONTROL + ALT + G)",
+          "hint": "Pregătește și publică depozitul ryoku-linux-pro-ro",
+          "keys": ["Super", "Ctrl", "Alt", "G"],
+          "default": "SUPER + CONTROL + ALT + G",
+          "chord": "SUPER + CONTROL + ALT + G",
+          "combo": "SUPER + CONTROL + ALT + G",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "components": {
+    "bar": "noctalia-nomarchy",
+    "dock": "noctalia-nomarchy-dock",
+    "launcher": "noctalia-nomarchy-launcher"
+  },
+  "settings": {}
+}

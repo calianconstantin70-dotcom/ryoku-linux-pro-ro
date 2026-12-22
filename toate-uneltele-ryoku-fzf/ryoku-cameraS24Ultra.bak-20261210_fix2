@@ -1,0 +1,777 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Camera S24 Ultra & Tab S10 Ultra" "${BASH_SOURCE[0]}" "$@"
+
+STATE_DIR="${HOME}/.local/state/ryoku-cameraS24Ultra"
+STATE_ENV="${STATE_DIR}/config.env"
+REC_DIR="${HOME}/Videos/S24Ultra"
+PHOTO_DIR="${HOME}/Pictures/S24Ultra-Poze"
+PULL_DIR="${HOME}/Pictures/Galaxy-Transfer"
+WIFI_CAM_PY="${SCRIPT_DIR}/_ryoku-cam-wifi.py"
+mkdir -p "${STATE_DIR}" "${REC_DIR}" "${PHOTO_DIR}" "${PULL_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+init_conf() {
+    [[ -f "${STATE_ENV}" ]] || cat > "${STATE_ENV}" <<'EOF'
+SERIAL=""
+CAM_FACING="back"
+CAM_ID="0"
+CAM_SIZE="1920x1080"
+CAM_FPS="30"
+CAM_ORIENT="0"
+CAM_BITRATE="24M"
+CAM_ZOOM="1.0"
+CAM_AUDIO="0"
+MIRROR_AUDIO="0"
+V4L2_DEV="/dev/video10"
+EOF
+    grep -q '^CAM_ZOOM=' "${STATE_ENV}"     || echo 'CAM_ZOOM="1.0"' >> "${STATE_ENV}"
+    grep -q '^CAM_AUDIO=' "${STATE_ENV}"    || echo 'CAM_AUDIO="0"' >> "${STATE_ENV}"
+    grep -q '^MIRROR_AUDIO=' "${STATE_ENV}" || echo 'MIRROR_AUDIO="0"' >> "${STATE_ENV}"
+}
+
+save_conf_var() {
+    local k="$1" v="$2"
+    init_conf
+    if grep -qE "^${k}=" "${STATE_ENV}"; then
+        sed -i "s|^${k}=.*|${k}=\"${v}\"|" "${STATE_ENV}"
+    else
+        echo "${k}=\"${v}\"" >> "${STATE_ENV}"
+    fi
+}
+
+check_and_install_deps() {
+    local needed=(scrcpy android-tools v4l2loopback-dkms ffmpeg mpv fzf openssl)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare sunt instalate (${needed[*]})."
+        ryoku_pkg_pause
+        return 0
+    fi
+    echo "📦 Pachete lipsă detectate: ${missing[*]}"
+    sudo pacman -S --needed "${missing[@]}" || true
+    ryoku_pkg_pause
+}
+
+get_active_serial() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    if [[ -n "${SERIAL}" ]]; then
+        if command -v adb >/dev/null 2>&1 && adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}' | grep -qx "${SERIAL}"; then
+            echo "${SERIAL}"
+            return 0
+        fi
+    fi
+    if command -v adb >/dev/null 2>&1; then
+        adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}'
+    fi
+}
+
+adb_target() {
+    local s
+    s="$(get_active_serial || true)"
+    if [[ -n "${s}" ]]; then
+        adb -s "${s}" "$@"
+    else
+        adb "$@"
+    fi
+}
+
+scrcpy_target() {
+    local s
+    s="$(get_active_serial || true)"
+    if [[ -n "${s}" ]]; then
+        scrcpy -s "${s}" "$@"
+    else
+        scrcpy "$@"
+    fi
+}
+
+cleanup_stale_camera() {
+    # Curăță DOAR sesiunile scrcpy vechi (NU închide aplicația Cameră a utilizatorului!)
+    pkill -f "scrcpy.*--v4l2-sink" 2>/dev/null || true
+    pkill -f "scrcpy.*--video-source=camera" 2>/dev/null || true
+    pkill -f "ffmpeg.*${V4L2_DEV:-/dev/video10}" 2>/dev/null || true
+    local s
+    s="$(get_active_serial || true)"
+    if [[ -n "${s}" ]]; then
+        adb -s "${s}" shell "pkill -f com.genymobile.scrcpy || true" >/dev/null 2>&1 || true
+    fi
+    sleep 0.4
+}
+
+phone_camera_app_open() {
+    local s
+    s="$(get_active_serial || true)"
+    [[ -n "${s}" ]] || return 1
+    adb -s "${s}" shell "dumpsys window windows 2>/dev/null | grep -qE 'mCurrentFocus.*(com\.sec\.android\.app\.camera|camera)'" 2>/dev/null
+}
+
+render_preview() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+
+    echo "📱 RYOKU CAMERAS24ULTRA • GALAXY S24 ULTRA & TAB S10 ULTRA"
+    echo "────────────────────────────────────────────────────────"
+
+    local sc_st adb_st v4l_st
+    command -v scrcpy >/dev/null 2>&1 && sc_st="instalat ($(scrcpy --version 2>/dev/null | head -n1 | awk '{print $2}'))" || sc_st="LIPSEȘTE"
+    command -v adb >/dev/null 2>&1 && adb_st="instalat" || adb_st="LIPSEȘTE"
+    [[ -e "${V4L2_DEV}" ]] && v4l_st="ACTIV (${V4L2_DEV})" || v4l_st="Neîncărcat"
+
+    echo "🛠️ scrcpy  : ${sc_st} │ adb: ${adb_st}"
+    echo "🎥 Webcam  : ${v4l_st}"
+    echo ""
+    echo "⚙️ Profil Cameră & Oglindire:"
+    if [[ -n "${CAM_ID}" ]]; then
+        echo "   • Obiectiv    : Camera ID #${CAM_ID} (${CAM_FACING})"
+    else
+        echo "   • Obiectiv    : ${CAM_FACING} (Auto)"
+    fi
+    echo "   • Cameră      : ${CAM_SIZE} @ ${CAM_FPS} FPS │ Zoom: ${CAM_ZOOM}x"
+    echo "   • Oglindire   : Rezoluție Nativă Maximă (fără limită, bitrate 32M)"
+    echo "   • Sunet Cameră: $( [[ "${CAM_AUDIO}" == "1" ]] && echo "Microfon telefon" || echo "OPRIT (--no-audio — zero microfonie!)" )"
+    echo "   • Poze salvate: ${PHOTO_DIR}"
+    echo "   • Video salvat: ${REC_DIR}"
+    echo ""
+
+    if command -v adb >/dev/null 2>&1; then
+        local devs
+        devs="$(adb devices -l 2>/dev/null | awk 'NR>1 && NF>0')"
+        if [[ -z "${devs}" ]]; then
+            echo "📡 ADB USB / Wi-Fi:"
+            echo "   ⚠️ Niciun dispozitiv ADB activ acum."
+            echo "   💡 Dacă ai Auto Blocker PORNIT pe telefon, folosește:"
+            echo "      'Conectare cu Auto Blocker ON' (Cameră Browser / Wi-Fi ADB)!"
+        else
+            echo "📡 Dispozitive conectate:"
+            echo "${devs}" | sed 's/^/   • /'
+            local act_s
+            act_s="$(get_active_serial || true)"
+            if [[ -n "${act_s}" ]]; then
+                local model bat res
+                model="$(adb -s "${act_s}" shell getprop ro.product.model 2>/dev/null | tr -d '\r' || echo "?")"
+                bat="$(adb -s "${act_s}" shell dumpsys battery 2>/dev/null | awk '/level:/{print $2"%"; exit}' || echo "?")"
+                res="$(adb -s "${act_s}" shell wm size 2>/dev/null | awk -F': ' '{print $2; exit}' | tr -d '\r' || echo "?")"
+                echo ""
+                echo "🎯 Dispozitiv Activ [${act_s}]:"
+                echo "   Model: ${model} │ Baterie: ${bat} │ Ecran: ${res}"
+            fi
+        fi
+    fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+ensure_tools_ready() {
+    if ! command -v scrcpy >/dev/null 2>&1 || ! command -v adb >/dev/null 2>&1; then
+        clear
+        echo "⚠️  scrcpy și/sau android-tools (adb) lipsesc!"
+        check_and_install_deps
+        command -v scrcpy >/dev/null 2>&1 && command -v adb >/dev/null 2>&1
+    fi
+}
+
+ensure_v4l2_sink() {
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    if [[ ! -e "${V4L2_DEV}" ]]; then
+        echo "🔌 Încarc modulul kernel v4l2loopback pe ${V4L2_DEV}..."
+        sudo modprobe v4l2loopback video_nr=10 card_label="Ryoku_Galaxy_Webcam" exclusive_caps=1 || return 1
+    fi
+}
+
+build_cam_args() {
+    local force_fps="${1:-}"
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    local fps="${force_fps:-${CAM_FPS}}"
+    CAM_ARGS=(--video-source=camera "--camera-size=${CAM_SIZE}" "--camera-fps=${fps}" "--video-bit-rate=${CAM_BITRATE}" "--camera-zoom=${CAM_ZOOM}" --stay-awake)
+    if [[ "${CAM_AUDIO}" != "1" ]]; then
+        CAM_ARGS+=(--no-audio)
+    fi
+    if [[ -n "${CAM_ID}" ]]; then
+        CAM_ARGS+=("--camera-id=${CAM_ID}")
+    else
+        CAM_ARGS+=("--camera-facing=${CAM_FACING}")
+    fi
+    if [[ "${CAM_ORIENT}" != "0" ]]; then
+        CAM_ARGS+=("--orientation=${CAM_ORIENT}")
+    fi
+}
+
+mpv_ipc_cmd() {
+    local sock="$1" payload="$2"
+    python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(1.5)
+s.connect(sys.argv[1])
+s.sendall((sys.argv[2] + "\n").encode())
+s.close()
+' "${sock}" "${payload}" 2>/dev/null || return 1
+}
+
+spawn_v4l2_stream() {
+    local mode="$1" log_file="$2" force_fps="${3:-}" # mode: camera | display
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+    pkill -f "scrcpy.*--v4l2-sink" 2>/dev/null || true
+    sleep 0.35
+    if [[ "${mode}" == "display" ]]; then
+        # Rezoluție nativă completă pentru ecran telefon (fără --max-size micșorat!)
+        scrcpy_target --video-source=display --video-bit-rate=28M --max-fps=60 --no-audio --stay-awake --no-window --v4l2-sink="${V4L2_DEV}" >"${log_file}" 2>&1 &
+    else
+        build_cam_args "${force_fps}"
+        scrcpy_target "${CAM_ARGS[@]}" --no-window --v4l2-sink="${V4L2_DEV}" >"${log_file}" 2>&1 &
+    fi
+    echo $!
+}
+
+wait_v4l2_ready() {
+    local pid="$1" log_file="$2" tries=0
+    while (( tries < 24 )); do
+        kill -0 "${pid}" 2>/dev/null || return 1
+        if grep -q "v4l2 sink started" "${log_file}" 2>/dev/null; then
+            sleep 0.35
+            kill -0 "${pid}" 2>/dev/null || return 1
+            return 0
+        fi
+        sleep 0.25
+        tries=$((tries + 1))
+    done
+    kill -0 "${pid}" 2>/dev/null
+}
+
+start_live_view_studio() {
+    local start_mode="${1:-auto}" # auto | camera | display
+    ensure_tools_ready || return 0
+    ensure_v4l2_sink || { echo "❌ Nu am putut inițializa ${V4L2_DEV}"; ryoku_pkg_pause; return 0; }
+
+    local act_s
+    act_s="$(get_active_serial || true)"
+    if [[ -z "${act_s}" ]]; then
+        clear
+        echo "⚠️  Niciun dispozitiv detectat prin ADB (posibil Auto Blocker ON sau USB neconectat)."
+        echo "👉 Folosește 'Conectare cu Auto Blocker ON' (Camera Browser Zero-ADB sau Wi-Fi ADB)!"
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    cleanup_stale_camera
+
+    local stream_mode="camera"
+    if [[ "${start_mode}" == "display" ]]; then
+        stream_mode="display"
+    elif [[ "${start_mode}" == "auto" ]] && phone_camera_app_open; then
+        stream_mode="display"
+    fi
+
+    local sock="/tmp/ryoku-cam-mpv-${UID}.sock"
+    local input_conf="/tmp/ryoku-cam-mpv-input-${UID}.conf"
+    local sc_log="/tmp/ryoku-scrcpy-cam-${UID}.log"
+    local mpv_log="/tmp/ryoku-mpv-cam-${UID}.log"
+    rm -f "${sock}" "${sc_log}" "${mpv_log}"
+
+    cat > "${input_conf}" <<EOF
+p screenshot each-frame
+P screenshot each-frame
++ add video-zoom 0.35
+= add video-zoom 0.35
+- add video-zoom -0.35
+0 set video-zoom 0
+q quit
+EOF
+
+    clear
+    echo "🚀 Pornesc Live View Studio (${stream_mode}) fără microfonie..."
+    local sc_pid
+    sc_pid="$(spawn_v4l2_stream "${stream_mode}" "${sc_log}")"
+
+    if ! wait_v4l2_ready "${sc_pid}" "${sc_log}"; then
+        # Dacă 60 FPS a fost respins sau deconectat de Samsung Camera HAL, încercăm 30 FPS stabil pe Camera 0
+        if [[ "${stream_mode}" == "camera" ]]; then
+            echo "⚠️  Reîncerc la 30 FPS stabil (Galaxy S24 Ultra)..."
+            save_conf_var "CAM_FPS" "30"
+            sc_pid="$(spawn_v4l2_stream "camera" "${sc_log}" "30")"
+            if ! wait_v4l2_ready "${sc_pid}" "${sc_log}"; then
+                echo "⚠️  Senzorul direct e ocupat de aplicația de pe telefon — comut automat pe Mod Cameră Telefon (display)!"
+                stream_mode="display"
+                sc_pid="$(spawn_v4l2_stream "display" "${sc_log}")"
+                wait_v4l2_ready "${sc_pid}" "${sc_log}" || true
+            fi
+        fi
+    fi
+
+    if ! kill -0 "${sc_pid}" 2>/dev/null; then
+        echo "❌ Fluxul video nu a pornit:"
+        cat "${sc_log}"
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    mpv "av://v4l2:${V4L2_DEV}" \
+        --profile=low-latency \
+        --untimed \
+        --no-audio \
+        --force-window=yes \
+        --keep-open=yes \
+        --input-conf="${input_conf}" \
+        --input-ipc-server="${sock}" \
+        --screenshot-directory="${PHOTO_DIR}" \
+        --screenshot-format=png \
+        --screenshot-template="Galaxy_Poza_%tY%tm%td_%tH%tM%tS" \
+        --title="Galaxy S24 Ultra • Live View (P=Poză | +/-=Zoom | Q=Închide)" >"${mpv_log}" 2>&1 &
+    local mpv_pid=$!
+
+    sleep 0.9
+    if ! kill -0 "${mpv_pid}" 2>/dev/null; then
+        echo "❌ Fereastra video mpv nu a putut fi afișată:"
+        cat "${mpv_log}"
+        kill "${sc_pid}" 2>/dev/null || true
+        ryoku_pkg_pause
+        return 0
+    fi
+
+    local rec_pid="" rec_file="" dig_zoom="1.0" status_msg="🟢 Live View activ (${stream_mode})! ZERO microfonie."
+
+    cleanup_studio() {
+        if [[ -n "${rec_pid}" ]] && kill -0 "${rec_pid}" 2>/dev/null; then
+            kill -INT "${rec_pid}" 2>/dev/null || true
+            wait "${rec_pid}" 2>/dev/null || true
+        fi
+        kill "${mpv_pid}" 2>/dev/null || true
+        kill "${sc_pid}" 2>/dev/null || true
+        cleanup_stale_camera >/dev/null 2>&1 || true
+        rm -f "${sock}" "${input_conf}"
+    }
+    trap cleanup_studio RETURN
+
+    while kill -0 "${mpv_pid}" 2>/dev/null; do
+        # Watchdog: dacă scrcpy camera se deconectează (ex: deschizi aplicația Cameră pe telefon), comutăm instant pe display!
+        if ! kill -0 "${sc_pid}" 2>/dev/null; then
+            if [[ "${stream_mode}" == "camera" ]]; then
+                stream_mode="display"
+                sc_pid="$(spawn_v4l2_stream "display" "${sc_log}")"
+                wait_v4l2_ready "${sc_pid}" "${sc_log}" || true
+                status_msg="📱 Aplicația Cameră de pe telefon deschisă — Live View continuă automat!"
+                mpv_ipc_cmd "${sock}" '{"command": ["show-text", "📱 Mod Cameră Telefon (Zoom/Setări pe telefon)", 2500]}' || true
+            else
+                sc_pid="$(spawn_v4l2_stream "display" "${sc_log}")"
+                wait_v4l2_ready "${sc_pid}" "${sc_log}" || true
+                status_msg="🔄 Reconectare automată Live View..."
+            fi
+            continue
+        fi
+
+        init_conf
+        # shellcheck source=/dev/null
+        source "${STATE_ENV}"
+
+        clear
+        cat <<EOF
+╔══════════════════════════════════════════════════════════════════════════╗
+║        📸 GALAXY S24 ULTRA / TAB S10 ULTRA • LIVE VIEW STUDIO            ║
+╠══════════════════════════════════════════════════════════════════════════╣
+║  [P]     📸  FĂ POZĂ INSTANT   ──▶ ~/Pictures/S24Ultra-Poze/            ║
+║  [V]     ⏺️  PORNEȘTE / OPREȘTE VIDEO MP4  ──▶ ~/Videos/S24Ultra/        ║
+║  [+]/[-] 🔍  ZOOM LIVE VIEW (+ mărește / - micșorează / 0 = reset)       ║
+║  [Z]     🔭  ZOOM HARDWARE SAMSUNG (0.6x / 1x / 2x / 3x / 5x / 10x)      ║
+║  [C]     📱  COMUTĂ MOD: Cameră Directă vs Aplicație Cameră Telefon      ║
+║  [R]     📂  DESCHIDE FOLDERUL CU POZE                                   ║
+║  [Q]     🚪  ÎNCHIDE LIVE VIEW                                           ║
+╚══════════════════════════════════════════════════════════════════════════╝
+EOF
+        echo "📡 Mod flux activ : ${stream_mode^^} | FPS: ${CAM_FPS} | Zoom Hardware: ${CAM_ZOOM}x | Zoom Live: ${dig_zoom}"
+        if [[ -n "${rec_pid}" ]] && kill -0 "${rec_pid}" 2>/dev/null; then
+            echo "🔴 ÎNREGISTRARE VIDEO ACTIVĂ: $(basename "${rec_file}")"
+        else
+            echo "⚪ Video: Oprit (Apasă [V] ca să pornești filmarea în timp ce vezi Live)"
+        fi
+        echo "ℹ️  Status: ${status_msg}"
+
+        local key=""
+        IFS= read -rsn1 -t 0.6 key || true
+        case "${key}" in
+            p|P)
+                local ts photo_path
+                ts="$(date '+%Y%m%d_%H%M%S')"
+                photo_path="${PHOTO_DIR}/Galaxy_Poza_${ts}.png"
+                if mpv_ipc_cmd "${sock}" "{\"command\": [\"screenshot-to-file\", \"${photo_path}\", \"video\"]}"; then
+                    mpv_ipc_cmd "${sock}" '{"command": ["show-text", "📸 Poză salvată!", 1800]}' || true
+                    status_msg="📸 Poză salvată: $(basename "${photo_path}")"
+                fi
+                ;;
+            v|V)
+                if [[ -n "${rec_pid}" ]] && kill -0 "${rec_pid}" 2>/dev/null; then
+                    kill -INT "${rec_pid}" 2>/dev/null || true
+                    wait "${rec_pid}" 2>/dev/null || true
+                    rec_pid=""
+                    mpv_ipc_cmd "${sock}" '{"command": ["show-text", "✅ Video salvat!", 2000]}' || true
+                    status_msg="✅ Video salvat: $(basename "${rec_file}")"
+                else
+                    local ts
+                    ts="$(date '+%Y%m%d_%H%M%S')"
+                    rec_file="${REC_DIR}/Galaxy_Video_${ts}.mp4"
+                    ffmpeg -y -hide_banner -loglevel error \
+                        -f v4l2 -i "${V4L2_DEV}" \
+                        -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -movflags +faststart \
+                        "${rec_file}" >/dev/null 2>&1 &
+                    rec_pid=$!
+                    mpv_ipc_cmd "${sock}" '{"command": ["show-text", "🔴 REC VIDEO...", 2000]}' || true
+                    status_msg="🔴 Înregistrez video -> $(basename "${rec_file}")"
+                fi
+                ;;
+            +|"=")
+                mpv_ipc_cmd "${sock}" '{"command": ["add", "video-zoom", 0.35]}' || true
+                dig_zoom="$(awk "BEGIN{printf \"%.1fx\", ${dig_zoom%x}+0.35}")"
+                mpv_ipc_cmd "${sock}" "{\"command\": [\"show-text\", \"🔍 Zoom ${dig_zoom}\", 1200]}" || true
+                status_msg="🔍 Zoom Live mărit: ${dig_zoom}"
+                ;;
+            "-")
+                mpv_ipc_cmd "${sock}" '{"command": ["add", "video-zoom", -0.35]}' || true
+                dig_zoom="$(awk "BEGIN{v=${dig_zoom%x}-0.35; if(v<1.0)v=1.0; printf \"%.1fx\", v}")"
+                mpv_ipc_cmd "${sock}" "{\"command\": [\"show-text\", \"🔍 Zoom ${dig_zoom}\", 1200]}" || true
+                status_msg="🔍 Zoom Live micșorat: ${dig_zoom}"
+                ;;
+            0)
+                mpv_ipc_cmd "${sock}" '{"command": ["set", "video-zoom", 0]}' || true
+                dig_zoom="1.0x"
+                status_msg="🔍 Zoom resetat la 1.0x"
+                ;;
+            z|Z)
+                case "${CAM_ZOOM}" in
+                    0.6) save_conf_var "CAM_ZOOM" "1.0" ;;
+                    1.0) save_conf_var "CAM_ZOOM" "2.0" ;;
+                    2.0) save_conf_var "CAM_ZOOM" "3.0" ;;
+                    3.0) save_conf_var "CAM_ZOOM" "5.0" ;;
+                    5.0) save_conf_var "CAM_ZOOM" "10.0" ;;
+                    *)   save_conf_var "CAM_ZOOM" "0.6" ;;
+                esac
+                # shellcheck source=/dev/null
+                source "${STATE_ENV}"
+                if [[ "${stream_mode}" == "camera" ]]; then
+                    sc_pid="$(spawn_v4l2_stream "camera" "${sc_log}")"
+                    wait_v4l2_ready "${sc_pid}" "${sc_log}" || true
+                fi
+                status_msg="🔭 Zoom Hardware setat la ${CAM_ZOOM}x!"
+                ;;
+            c|C)
+                if [[ "${stream_mode}" == "camera" ]]; then
+                    stream_mode="display"
+                    adb_target shell am start -a android.media.action.STILL_IMAGE_CAMERA >/dev/null 2>&1 || true
+                    sc_pid="$(spawn_v4l2_stream "display" "${sc_log}")"
+                    status_msg="📱 Mod Aplicație Cameră Telefon!"
+                else
+                    stream_mode="camera"
+                    sc_pid="$(spawn_v4l2_stream "camera" "${sc_log}")"
+                    status_msg="🎥 Mod Cameră Directă scrcpy!"
+                fi
+                wait_v4l2_ready "${sc_pid}" "${sc_log}" || true
+                ;;
+            r|R)
+                nohup setsid -f xdg-open "${PHOTO_DIR}" >/dev/null 2>&1 </dev/null &
+                ;;
+            q|Q)
+                break
+                ;;
+        esac
+    done
+    cleanup_studio
+    trap - RETURN
+}
+
+start_webcam_v4l2() {
+    ensure_tools_ready || return 0
+    ensure_v4l2_sink || { echo "❌ Nu am putut inițializa ${V4L2_DEV}"; ryoku_pkg_pause; return 0; }
+    cleanup_stale_camera
+    build_cam_args "30"
+    clear
+    echo "🎥 Pornesc camera ca Webcam Pro pe ${V4L2_DEV} (OBS / Discord / Zoom) la 30 FPS stabil..."
+    echo "   Audio: Oprit (--no-audio — zero microfonie). Apasă CTRL+C pt oprire."
+    scrcpy_target "${CAM_ARGS[@]}" --no-window --v4l2-sink="${V4L2_DEV}" || {
+        echo ""
+        echo "ℹ️  Camera telefonului e ocupată — comut pe oglindirea aplicației Cameră în ${V4L2_DEV}..."
+        scrcpy_target --video-source=display --video-bit-rate=24M --max-fps=30 --no-audio --stay-awake --no-window --v4l2-sink="${V4L2_DEV}" || true
+    }
+    cleanup_stale_camera
+    ryoku_pkg_pause
+}
+
+start_camera_window() {
+    ensure_tools_ready || return 0
+    cleanup_stale_camera
+    build_cam_args
+    clear
+    echo "🎥 Deschid Live View Direct scrcpy (${CAM_SIZE} @ ${CAM_FPS} FPS, Zoom ${CAM_ZOOM}x, fără microfonie)..."
+    echo "   🔍 În fereastră: ALT + Săgeată Sus/Jos = ZOOM IN/OUT | ALT + T = Bliț ON"
+    scrcpy_target "${CAM_ARGS[@]}" --window-title="Galaxy Camera Direct (ALT+Sus/Jos = Zoom | ALT+T = Bliț)" || {
+        echo "⚠️  Reîncerc automat la 30 FPS stabil..."
+        build_cam_args "30"
+        scrcpy_target "${CAM_ARGS[@]}" --window-title="Galaxy Camera Direct (ALT+Sus/Jos = Zoom | ALT+T = Bliț)" || true
+    }
+    cleanup_stale_camera
+    ryoku_pkg_pause
+}
+
+start_phone_camera_mirror() {
+    ensure_tools_ready || return 0
+    cleanup_stale_camera
+    clear
+    echo "📱 Deschid aplicația Cameră Samsung pe telefon + Live View la rezoluție mare!"
+    adb_target shell am start -a android.media.action.STILL_IMAGE_CAMERA >/dev/null 2>&1 || true
+    start_live_view_studio "display"
+}
+
+start_screen_mirror() {
+    local mode="$1" # highres | screenoff
+    ensure_tools_ready || return 0
+    init_conf
+    # shellcheck source=/dev/null
+    source "${STATE_ENV}"
+
+    local audio_flag=(--no-audio)
+    if [[ "${MIRROR_AUDIO}" == "1" ]]; then
+        audio_flag=(--audio-source=output --audio-buffer=50)
+    fi
+
+    clear
+    echo "🖥️  Pornesc Oglindire Ecran la Rezoluție Mare (Nativă 1440x3120 / 32M bitrate)..."
+    echo "   💡 Scurtături în fereastră: ALT + F = Fullscreen | SUPER + F = Fullscreen Hyprland"
+    if [[ "${mode}" == "screenoff" ]]; then
+        scrcpy_target --video-bit-rate=32M --max-fps=60 --stay-awake --turn-screen-off \
+            "${audio_flag[@]}" \
+            --window-title="Galaxy S24 Ultra / Tab S10 Ultra • Rezoluție Mare" || true
+    else
+        scrcpy_target --video-bit-rate=32M --max-fps=60 --stay-awake \
+            "${audio_flag[@]}" \
+            --window-title="Galaxy S24 Ultra / Tab S10 Ultra • Rezoluție Mare" || true
+    fi
+}
+
+menu_auto_blocker_wifi() {
+    while true; do
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "🌐 Cameră Wi-Fi prin Browser (ZERO ADB — Merge 100% cu Auto Blocker PORNIT + Zoom!)" \
+                "📡 Conectare ADB prin Wi-Fi (Auto Blocker blochează USB, dar Wi-Fi ADB merge!)" \
+                "🔗 Asociere Nouă Wi-Fi ADB (adb pair cu cod din 6 cifre)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 🔓 Auto Blocker Safe • Cameră Browser & Wi-Fi ADB " \
+                --border-label-pos=3 --prompt="Mod conectare ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+                --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Cameră Wi-Fi prin Browser"*)
+                ensure_v4l2_sink || { echo "❌ Nu am putut inițializa /dev/video10"; ryoku_pkg_pause; continue; }
+                cleanup_stale_camera
+                clear
+                echo "🌐 Pornesc serverul Cameră Wi-Fi (ZERO ADB, compatibil Auto Blocker MAXIM)..."
+                python3 "${WIFI_CAM_PY}" "${V4L2_DEV}" 8443 &
+                local wpid=$!
+                sleep 2.2
+                echo "📺 Deschid fereastra Live View (Apasă S = Poză | Q = Închide)..."
+                mpv "av://v4l2:${V4L2_DEV}" --profile=low-latency --untimed --no-audio --force-window=yes --keep-open=yes \
+                    --screenshot-directory="${PHOTO_DIR}" --screenshot-format=png \
+                    --title="Galaxy Camera Wi-Fi (S=Poză | Q=Închide)" || true
+                kill "${wpid}" 2>/dev/null || true
+                ryoku_pkg_pause
+                ;;
+            *"Conectare ADB prin Wi-Fi"*)
+                clear
+                echo "📡 Conectare ADB prin Wi-Fi (funcționează chiar și cu Auto Blocker PORNIT pe USB!):"
+                echo "   Pe telefon: Setări -> Opțiuni dezvoltator -> Depanare wireless (PORNEȘTE)"
+                echo "   Servicii detectate automat în rețea:"
+                adb mdns services 2>/dev/null || true
+                echo ""
+                read -r -p "Introdu IP:Port (ex. 192.168.1.45:41235): " addr || true
+                if [[ -n "${addr}" ]]; then
+                    adb connect "${addr}" || true
+                    save_conf_var "SERIAL" "${addr}"
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"Asociere Nouă"*)
+                clear
+                echo "🔗 Asociere Nouă Wi-Fi ADB (pentru telefon cu Auto Blocker PORNIT):"
+                echo "   1. Pe telefon: Setări -> Opțiuni dezvoltator -> Depanare wireless (PORNIT)"
+                echo "   2. Apasă 'Asociați dispozitivul cu cod de asociere'"
+                echo "   3. Copiază mai jos Adresa IP și portul + Codul din 6 cifre:"
+                echo ""
+                read -r -p "IP:Port asociere (cu cod 6 cifre): " paddr || true
+                read -r -p "Cod din 6 cifre: " pcode || true
+                [[ -n "${paddr}" && -n "${pcode}" ]] && adb pair "${paddr}" "${pcode}" || true
+                echo ""
+                echo "Acum uită-te pe ecranul principal 'Depanare wireless' pentru IP:Port de conectare:"
+                adb mdns services 2>/dev/null || true
+                read -r -p "IP:Port principal Depanare wireless pt conectare: " caddr || true
+                if [[ -n "${caddr}" ]]; then
+                    adb connect "${caddr}" || true
+                    save_conf_var "SERIAL" "${caddr}"
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+choose_device() {
+    ensure_tools_ready || return 0
+    local pick ser
+    pick=$(adb devices -l 2>/dev/null | awk 'NR>1 && $2=="device"' | fzf \
+        --layout=reverse --border=rounded --border-label=" 📱 Alege Dispozitivul " \
+        --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded") || return 0
+    ser="$(echo "${pick}" | awk '{print $1}')"
+    [[ -n "${ser}" ]] && save_conf_var "SERIAL" "${ser}"
+}
+
+menu_camera_settings() {
+    while true; do
+        init_conf
+        # shellcheck source=/dev/null
+        source "${STATE_ENV}"
+        local choice
+        choice=$(
+            printf '%s\n' \
+                "📷 Obiectiv: Spate Principal (Camera 0)" \
+                "🔭 Obiectiv: Spate Zoom/Tele (Camera 2)" \
+                "🤳 Obiectiv: Cameră Frontală (Camera 1)" \
+                "🔭 Listează toate obiectivele (--list-cameras)" \
+                "🔍 Zoom Hardware Implicit: ${CAM_ZOOM}x (0.6x / 1x / 2x / 3x / 5x / 10x)" \
+                "📐 Rezoluție Cameră: ${CAM_SIZE} (4K 3840x2160 / 1080p / 720p)" \
+                "🎞️  FPS Cameră: ${CAM_FPS} FPS (Recomandat 30 FPS — Stabil pe S24 Ultra)" \
+                "🔄 Rotație: ${CAM_ORIENT}° (0 / 90 / 270)" \
+                "🔇 Sunet Cameră: $( [[ "${CAM_AUDIO}" == "1" ]] && echo "Microfon telefon" || echo "OPRIT (--no-audio)" )" \
+                "🔊 Sunet Oglindire Ecran: $( [[ "${MIRROR_AUDIO}" == "1" ]] && echo "PORNIT (Audio telefon)" || echo "OPRIT (--no-audio)" )" \
+                "🧹 Curăță procese vechi scrcpy" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded --border-label=" ⚙️ Setări Cameră, Zoom & Oglindire " \
+                --color="${FZF_COLORS}" --preview="bash '${BASH_SOURCE[0]}' --preview" --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        case "${choice}" in
+            *"Camera 0"*) save_conf_var "CAM_FACING" "back"; save_conf_var "CAM_ID" "0" ;;
+            *"Camera 2"*) save_conf_var "CAM_FACING" "back"; save_conf_var "CAM_ID" "2" ;;
+            *"Camera 1"*) save_conf_var "CAM_FACING" "front"; save_conf_var "CAM_ID" "1" ;;
+            *"--list-cameras"*)
+                clear; scrcpy_target --list-cameras || true; ryoku_pkg_pause
+                ;;
+            *"Zoom Hardware"*)
+                case "${CAM_ZOOM}" in
+                    0.6) save_conf_var "CAM_ZOOM" "1.0" ;;
+                    1.0) save_conf_var "CAM_ZOOM" "2.0" ;;
+                    2.0) save_conf_var "CAM_ZOOM" "3.0" ;;
+                    3.0) save_conf_var "CAM_ZOOM" "5.0" ;;
+                    5.0) save_conf_var "CAM_ZOOM" "10.0" ;;
+                    *)   save_conf_var "CAM_ZOOM" "0.6" ;;
+                esac
+                ;;
+            *"Rezoluție Cameră"*)
+                case "${CAM_SIZE}" in
+                    1920x1080) save_conf_var "CAM_SIZE" "3840x2160" ;;
+                    3840x2160) save_conf_var "CAM_SIZE" "1280x720" ;;
+                    *)         save_conf_var "CAM_SIZE" "1920x1080" ;;
+                esac
+                ;;
+            *"FPS Cameră"*)
+                [[ "${CAM_FPS}" == "30" ]] && save_conf_var "CAM_FPS" "60" || save_conf_var "CAM_FPS" "30"
+                ;;
+            *"Rotație"*)
+                case "${CAM_ORIENT}" in 0) save_conf_var "CAM_ORIENT" "90" ;; 90) save_conf_var "CAM_ORIENT" "270" ;; *) save_conf_var "CAM_ORIENT" "0" ;; esac
+                ;;
+            *"Sunet Cameră"*)
+                [[ "${CAM_AUDIO}" == "1" ]] && save_conf_var "CAM_AUDIO" "0" || save_conf_var "CAM_AUDIO" "1"
+                ;;
+            *"Sunet Oglindire"*)
+                [[ "${MIRROR_AUDIO}" == "1" ]] && save_conf_var "MIRROR_AUDIO" "0" || save_conf_var "MIRROR_AUDIO" "1"
+                ;;
+            *"Curăță"*) cleanup_stale_camera ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+adb_pull_browser() {
+    ensure_tools_ready || return 0
+    local s
+    s="$(get_active_serial || true)"
+    [[ -n "${s}" ]] || { echo "❌ Niciun dispozitiv ADB conectat."; ryoku_pkg_pause; return 0; }
+    local selected dest
+    selected=$(adb -s "${s}" shell 'find /sdcard/DCIM/Camera /sdcard/Download /sdcard/Pictures -maxdepth 2 -type f 2>/dev/null | head -n 150' 2>/dev/null | tr -d '\r' | fzf \
+        --multi --layout=reverse --border=rounded --border-label=" 📥 Transfer Rapid (TAB = selecție multiplă) " \
+        --pointer="▶" --marker="✓" --color="${FZF_COLORS}") || return 0
+    clear
+    while IFS= read -r remote; do
+        [[ -z "${remote}" ]] && continue
+        dest="${PULL_DIR}/$(basename "${remote}")"
+        adb -s "${s}" pull "${remote}" "${dest}" || true
+    done <<< "${selected}"
+    echo "✅ Transfer finalizat în ${PULL_DIR}!"
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "📸 Live View Studio + Buton POZĂ, VIDEO & ZOOM (Stabil, Fără sunet ciudat!)" \
+            "📱 Deschide Aplicația Cameră pe Telefon + Live View (Zoom 0.6x–100x Samsung!)" \
+            "🎥 Live View Direct scrcpy cu Zoom Hardware (ALT+Sus/Jos = Zoom, ALT+T = Bliț)" \
+            "🎬 Webcam Pro (/dev/video10 pentru OBS / Discord / Zoom)" \
+            "🖥️  Oglindire Ecran la Rezoluție Mare (Nativă 1440x3120, Calitate Maximă)" \
+            "🌑 Oglindire Ecran la Rezoluție Mare (Ecranul Telefonului Stins)" \
+            "🔓 Conectare cu Auto Blocker ON (Cameră Wi-Fi Browser / Wi-Fi ADB)" \
+            "⚙️  Setări Cameră, Zoom, FPS & Audio" \
+            "📥 Transfer Rapid Poze & Video pe PC (adb pull)" \
+            "📱 Alege Dispozitivul Activ (S24 Ultra / Tab S10 Ultra)" \
+            "📦 Verifică / Instalează Pachete" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📱 Ryoku • Camera & Oglindire S24 Ultra / Tab S10 Ultra " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: pornește │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Live View Studio"*) start_live_view_studio "auto" ;;
+        *"Aplicația Cameră pe Telefon"*) start_phone_camera_mirror ;;
+        *"Live View Direct scrcpy"*) start_camera_window ;;
+        *"Webcam Pro"*) start_webcam_v4l2 ;;
+        *"Ecranul Telefonului Stins"*) start_screen_mirror "screenoff" ;;
+        *"Oglindire Ecran la Rezoluție Mare"*) start_screen_mirror "highres" ;;
+        *"Auto Blocker ON"*) menu_auto_blocker_wifi ;;
+        *"Setări Cameră"*) menu_camera_settings ;;
+        *"Transfer Rapid"*) adb_pull_browser ;;
+        *"Alege Dispozitivul"*) choose_device ;;
+        *"Verifică / Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

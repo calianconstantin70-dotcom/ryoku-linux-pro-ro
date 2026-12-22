@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+case ":${PATH}:" in
+    *":${HOME}/.local/bin:"*) ;;
+    *) PATH="${HOME}/.local/bin:${PATH}" ;;
+esac
+export PATH
+
+STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/ryoku-run"
+HISTORY_FILE="${STATE_DIR}/history"
+
+preview_cmd() {
+    local raw="${1:-}"
+    local bin="${raw%% *}"
+    [[ -n "${bin}" ]] || exit 0
+
+    if [[ "${bin}" == "omacut" ]]; then
+        bin="omataiere"
+    fi
+
+    local cmd_path real_path pkg_info pkg_name pkg_desc ftype fsize desktop_desc
+    cmd_path="$(command -v -- "${bin}" 2>/dev/null || true)"
+    if [[ -z "${cmd_path}" ]]; then
+        printf 'Comandă personalizată (nu este executabil direct în $PATH):\n  %s\n' "${raw}"
+        exit 0
+    fi
+    real_path="$(readlink -f -- "${cmd_path}" 2>/dev/null || printf '%s' "${cmd_path}")"
+
+    printf '⚡ Comandă : %s\n' "${bin}"
+    printf '📁 Cale    : %s\n' "${cmd_path}"
+    if [[ "${real_path}" != "${cmd_path}" ]]; then
+        printf '↪ Țintă   : %s\n' "${real_path}"
+    fi
+
+    pkg_info="$(LC_ALL=C pacman -Qo "${cmd_path}" 2>/dev/null || LC_ALL=C pacman -Qo "${real_path}" 2>/dev/null || true)"
+    if [[ -n "${pkg_info}" ]]; then
+        printf '📦 Pachet  : %s\n' "${pkg_info}"
+        pkg_name="$(awk '{print $(NF-1)}' <<< "${pkg_info}")"
+        if [[ -n "${pkg_name}" ]]; then
+            pkg_desc="$(pacman -Qi "${pkg_name}" 2>/dev/null | awk -F': ' '/^(Descriere|Description)[[:space:]]*:/{print $2; exit}' || true)"
+            if [[ -n "${pkg_desc}" ]]; then
+                printf '📝 Descriere: %s\n' "${pkg_desc}"
+            fi
+        fi
+    else
+        printf '📦 Pachet  : Executabil / script local (fără pachet pacman)\n'
+    fi
+
+    ftype="$(file -b -- "${real_path}" 2>/dev/null || true)"
+    fsize="$(ls -lh -- "${real_path}" 2>/dev/null | awk '{print $5}')"
+    printf '📄 Tip     : %s (%s)\n' "${ftype:-necunoscut}" "${fsize:-?}"
+
+    if printf '%s' "${ftype}" | grep -qiE 'text|script|ASCII|UTF-8|Unicode|JSON|shell|Python|Perl|Lua|Ruby|Node'; then
+        printf '\n=== Primele 25 de linii ===\n'
+        head -n 25 -- "${real_path}" 2>/dev/null || true
+    else
+        desktop_desc="$(grep -m1 -h -E '^(Comment\[ro\]|Comment)=' \
+            "${HOME}/.local/share/applications/${bin}.desktop" \
+            "/usr/share/applications/${bin}.desktop" 2>/dev/null | head -n 1 | cut -d= -f2- || true)"
+        if [[ -n "${desktop_desc}" ]]; then
+            printf '\n=== Aplicație Desktop ===\n%s\n' "${desktop_desc}"
+        fi
+    fi
+
+    case "${bin}" in
+        cfdisk|fdisk|sfdisk)
+            printf '\n=== Mod automat NVMe în ryoku-run ===\n'
+            printf '• Pornește automat în Kitty cu sudo pe discul NVMe (/dev/nvme0n1)\n'
+            printf '  în loc de /dev/sda.\n'
+            lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINT /dev/nvme0n1 2>/dev/null || true
+            ;;
+    esac
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    shift
+    preview_cmd "${1:-}"
+    exit 0
+fi
+
+list_commands() {
+    local path_bins
+    path_bins="$(
+        IFS=':' read -ra dirs <<< "${PATH}"
+        for d in "${dirs[@]}"; do
+            [[ -d "${d}" ]] || continue
+            find -L "${d}" -maxdepth 1 \( -type f -o -type l \) -executable -printf '%f\n' 2>/dev/null || true
+        done | grep -Fxv 'omacut' | LC_ALL=C sort -u
+    )"
+
+    if [[ -f "${HISTORY_FILE}" ]] && [[ -s "${HISTORY_FILE}" ]]; then
+        awk '
+            NR == FNR {
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
+                if ($0 != "") avail[$0] = 1
+                next
+            }
+            ARGIND == 2 {
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
+                if ($0 == "omacut") $0 = "omataiere"
+                if ($0 == "" || ($0 in seen)) next
+                split($0, parts, /[[:space:]]+/)
+                bin = parts[1]
+                if ((bin in avail) || index($0, " ") > 0) {
+                    seen[$0] = 1
+                    printf "%-42s \033[36m[recent]\033[0m\n", $0
+                }
+                next
+            }
+            {
+                if ($0 != "" && ($0 in avail) && !($0 in seen)) {
+                    seen[$0] = 1
+                    print $0
+                }
+            }
+        ' <(printf '%s\n' "${path_bins}") "${HISTORY_FILE}" <(printf '%s\n' "${path_bins}")
+    else
+        printf '%s\n' "${path_bins}"
+    fi
+}
+
+if [[ "${1:-}" == "--list" ]]; then
+    list_commands
+    exit 0
+fi
+
+save_history() {
+    local cmd="$1"
+    mkdir -p "${STATE_DIR}"
+    local tmp
+    tmp="$(mktemp "${STATE_DIR}/history.XXXXXX")"
+    {
+        printf '%s\n' "${cmd}"
+        if [[ -f "${HISTORY_FILE}" ]]; then
+            grep -Fxv -- "${cmd}" "${HISTORY_FILE}" || true
+        fi
+    } | head -n 200 > "${tmp}"
+    mv -f "${tmp}" "${HISTORY_FILE}"
+}
+
+lua_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    printf '%s' "${s}"
+}
+
+hypr_exec() {
+    local cmd="$1"
+    local sig="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+    local rdir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    if [[ -z "${sig}" ]] && [[ -d "${rdir}/hypr" ]]; then
+        sig="$(ls -1t "${rdir}/hypr" 2>/dev/null | head -n 1 || true)"
+    fi
+    if command -v hyprctl >/dev/null 2>&1 && [[ -n "${sig}" ]]; then
+        local escaped
+        escaped="$(lua_escape "${cmd}")"
+        if HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl eval "hl.dispatch(hl.dsp.exec_cmd(\"${escaped}\"))" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+    nohup setsid -f bash -lc "${cmd}" >/dev/null 2>&1 </dev/null &
+}
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+SELF_SCRIPT="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")"
+
+# Format fzf output cu --print-query --expect=alt-enter:
+# linia 1 = query, linia 2 = key ("" pentru ENTER, "alt-enter" pentru ALT+ENTER), linia 3 = selecție.
+mapfile -t fzf_out < <(
+    list_commands | fzf \
+        --ansi \
+        --print-query \
+        --expect=alt-enter \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" 󰑓 Ryoku • Lansator Comenzi (Run) " \
+        --border-label-pos=3 \
+        --prompt="Rulează comandă ❯ " \
+        --pointer="▶" \
+        --marker="✓" \
+        --header="ENTER: rulează în fundal │ ALT+ENTER: rulează în Kitty │ TAB: editează │ ESC: ieșire" \
+        --color="${FZF_COLORS}" \
+        --bind="tab:transform-query(echo {1})" \
+        --preview="\"${SELF_SCRIPT}\" --preview {}" \
+        --preview-window="right:55%:wrap:border-rounded"
+) || exit 0
+
+query="${fzf_out[0]:-}"
+key="${fzf_out[1]:-}"
+selected="${fzf_out[2]:-}"
+
+cmd=""
+if [[ -n "${selected}" ]]; then
+    cmd="$(sed -E 's/[[:space:]]+\[recent\]$//; s/[[:space:]]+$//' <<< "${selected}")"
+elif [[ -n "${query}" ]]; then
+    cmd="${query}"
+fi
+
+[[ -n "${cmd}" ]] || exit 0
+if [[ "${cmd}" == "omacut" ]]; then
+    cmd="omataiere"
+elif [[ "${cmd}" == omacut\ * ]]; then
+    cmd="omataiere ${cmd#omacut }"
+fi
+save_history "${cmd}"
+
+run_in_kitty=0
+case "${cmd}" in
+    cfdisk)
+        cmd="sudo cfdisk /dev/nvme0n1"
+        run_in_kitty=1
+        ;;
+    "cfdisk /dev/sda")
+        cmd="sudo cfdisk /dev/nvme0n1"
+        run_in_kitty=1
+        ;;
+    cfdisk\ *)
+        cmd="sudo ${cmd}"
+        run_in_kitty=1
+        ;;
+    fdisk|"fdisk /dev/sda")
+        cmd="sudo fdisk /dev/nvme0n1"
+        run_in_kitty=1
+        ;;
+    fdisk\ *)
+        cmd="sudo ${cmd}"
+        run_in_kitty=1
+        ;;
+    sfdisk|"sfdisk /dev/sda")
+        cmd="sudo sfdisk -l /dev/nvme0n1"
+        run_in_kitty=1
+        ;;
+    sfdisk\ *)
+        cmd="sudo ${cmd}"
+        run_in_kitty=1
+        ;;
+esac
+
+if [[ "${key}" == "alt-enter" ]] || [[ "${run_in_kitty}" -eq 1 ]]; then
+    extra_banner=""
+    if [[ "${run_in_kitty}" -eq 1 ]]; then
+        extra_banner="echo '=== Disc NVMe (/dev/nvme0n1) ==='; lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINT /dev/nvme0n1 2>/dev/null || true; echo 'ATENȚIE: Nu șterge partițiile active (/ și /boot)!'; echo ''; "
+    fi
+    term_script="${extra_banner}${cmd}; printf '\n'; read -r -p 'Apasă ENTER pentru a închide...' _"
+    kitty_cmd="kitty --title $(printf '%q' "Ryoku • ${cmd}") -e bash -lc $(printf '%q' "${term_script}")"
+    hypr_exec "${kitty_cmd}"
+else
+    hypr_exec "${cmd}"
+fi

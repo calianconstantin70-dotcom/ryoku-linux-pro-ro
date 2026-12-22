@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Protejează automat bind-urile și scurtăturile personalizate (inclusiv după sudo pacman -Syu):
+#  1) SUPER + ALT + N / SUPER + MOD5 + N -> ryoku-camere (în user.lua & user-binds.json)
+#  2) SUPER + C -> Copiază universal (fără CTRL+C copy în Kitty și fără CTRL+Y în TUI)
+
+STATE_DIR="${HOME}/.local/state/ryoku-protect"
+USER_LUA="${HOME}/.config/hypr/user.lua"
+KITTY_CONF="${HOME}/.config/kitty/user.conf"
+BINDS_JSON="${HOME}/.config/quickshell/keys/user-binds.json"
+TUI_PRO="${HOME}/.local/bin/_ryoku-tui-pro.sh"
+
+mkdir -p "${STATE_DIR}"
+
+# Salvează o copie curată dacă există și conține deja SUPER + ALT + N
+if [[ -f "${USER_LUA}" ]] && grep -q "ryoku-camere" "${USER_LUA}" && grep -q "SUPER + C" "${USER_LUA}"; then
+    cp -f "${USER_LUA}" "${STATE_DIR}/user.lua.golden"
+fi
+if [[ -f "${BINDS_JSON}" ]] && grep -q "ryoku.user.camere" "${BINDS_JSON}"; then
+    cp -f "${BINDS_JSON}" "${STATE_DIR}/user-binds.json.golden"
+fi
+
+changed=0
+
+# 1. Protejează user.lua
+if [[ ! -f "${USER_LUA}" ]] && [[ -f "${STATE_DIR}/user.lua.golden" ]]; then
+    mkdir -p "$(dirname "${USER_LUA}")"
+    cp -f "${STATE_DIR}/user.lua.golden" "${USER_LUA}"
+    changed=1
+elif [[ -f "${USER_LUA}" ]]; then
+    if ! grep -q "SUPER + ALT + N" "${USER_LUA}" || ! grep -q "ryoku-camere" "${USER_LUA}"; then
+        cat >> "${USER_LUA}" <<'EOF'
+
+-- Protecție automată SUPER + ALT + N -> ryoku-camere
+hl.unbind("SUPER + ALT + N")
+hl.bind("SUPER + ALT + N",  hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-open 'Ryoku • Camere Supraveghere DDMs' /home/andrei15/.local/bin/ryoku-camere"))
+hl.unbind("SUPER + MOD5 + N")
+hl.bind("SUPER + MOD5 + N", hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-open 'Ryoku • Camere Supraveghere DDMs' /home/andrei15/.local/bin/ryoku-camere"))
+EOF
+        changed=1
+    fi
+fi
+
+# 2. Protejează Kitty (doar Super+C copiază; Ctrl+C = interrupt)
+if [[ ! -f "${KITTY_CONF}" ]] || ! grep -q "map super+c" "${KITTY_CONF}"; then
+    mkdir -p "$(dirname "${KITTY_CONF}")"
+    cat > "${KITTY_CONF}" <<'EOF'
+# Ryoku Kitty User Overrides
+# Command/Super+C copiază în clipboard în locul lui Ctrl+C (Ctrl+C rămâne doar întrerupere)
+map ctrl+c       interrupt
+map super+c      copy_to_clipboard
+map ctrl+shift+c copy_to_clipboard
+map super+v      paste_from_clipboard
+map ctrl+shift+v paste_from_clipboard
+EOF
+    pkill -USR1 kitty 2>/dev/null || true
+fi
+
+# 3. Protejează user-binds.json (ryoku-kit SUPER+K)
+if [[ -f "${STATE_DIR}/user-binds.json.golden" ]]; then
+    if [[ ! -f "${BINDS_JSON}" ]] || ! grep -q "ryoku.user.camere" "${BINDS_JSON}"; then
+        mkdir -p "$(dirname "${BINDS_JSON}")"
+        cp -f "${STATE_DIR}/user-binds.json.golden" "${BINDS_JSON}"
+        changed=1
+    fi
+fi
+
+# 4. Asigură eliminarea CTRL+Y din _ryoku-tui-pro.sh
+if [[ -f "${TUI_PRO}" ]] && grep -q "ctrl-y:" "${TUI_PRO}"; then
+    sed -i "/ctrl-y:/d" "${TUI_PRO}"
+    sed -i "s|SUPER+C / CTRL+Y: Copiază|SUPER+C: Copiază|g" "${TUI_PRO}"
+fi
+
+# 5. Reîncarcă Hyprland dacă s-a reparat ceva și există sesiune activă
+if [[ "${changed}" -eq 1 ]] && command -v hyprctl >/dev/null 2>&1; then
+    sig="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+    if [[ -z "${sig}" && -d "${XDG_RUNTIME_DIR:-/run/user/${UID}}/hypr" ]]; then
+        sig="$(ls -1t "${XDG_RUNTIME_DIR:-/run/user/${UID}}/hypr" 2>/dev/null | head -n 1 || true)"
+    fi
+    if [[ -n "${sig}" ]]; then
+        HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl reload >/dev/null 2>&1 || true
+    fi
+fi
+
+if [[ "${1:-}" != "--silent" ]]; then
+    echo "✅ Bind-urile personalizate (SUPER+ALT+N -> ryoku-camere, SUPER+C -> Copiază) sunt protejate."
+fi

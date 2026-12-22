@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# ryoku-cycle-layout — comută ciclic modurile de aranjare a ferestrelor în Hyprland 0.57.2:
+# dwindle -> master -> scrolling -> floating -> dwindle
+set -euo pipefail
+
+STATE_FILE="/tmp/ryoku-hypr-layout.state"
+FLOAT_SAVE="/tmp/ryoku-hypr-floating.addrs"
+
+if [[ "${1:-}" == "--get" ]]; then
+    if [[ -f "${STATE_FILE}" ]]; then
+        cat "${STATE_FILE}"
+    else
+        hyprctl getoption general:layout 2>/dev/null | awk -F': ' '/^str:/{print $2; exit}' || echo "dwindle"
+    fi
+    exit 0
+fi
+
+ORDER=("dwindle" "master" "scrolling" "floating")
+
+cur="dwindle"
+if [[ -f "${STATE_FILE}" ]]; then
+    cur="$(tr -d '[:space:]' < "${STATE_FILE}" 2>/dev/null || echo "dwindle")"
+else
+    cur="$(hyprctl getoption general:layout 2>/dev/null | awk -F': ' '/^str:/{print $2; exit}' || echo "dwindle")"
+fi
+
+next="dwindle"
+for i in "${!ORDER[@]}"; do
+    if [[ "${ORDER[$i]}" == "${cur}" ]]; then
+        next_idx=$(( (i + 1) % ${#ORDER[@]} ))
+        next="${ORDER[$next_idx]}"
+        break
+    fi
+done
+
+python3 - "${cur}" "${next}" "${FLOAT_SAVE}" <<'PY'
+import json, subprocess, sys, os
+
+cur_mode, next_mode, float_save = sys.argv[1:4]
+
+def hypr_json(*args):
+    return json.loads(subprocess.check_output(["hyprctl", "-j", *args], text=True))
+
+def hypr_eval(code):
+    subprocess.run(["hyprctl", "eval", code], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def focus_win(addr):
+    hypr_eval(f'hl.dispatch(hl.dsp.focus({{ window = "address:{addr}" }}))')
+
+def float_win(addr, action):
+    # action: "set" or "unset" in Ryoku Hyprland Lua hl.dsp.window.float
+    hypr_eval(f'hl.dispatch(hl.dsp.window.float({{ action = "{action}", window = "address:{addr}" }}))')
+
+def toggle_maximized(addr):
+    focus_win(addr)
+    hypr_eval('hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized" }))')
+
+ws = hypr_json("activeworkspace")
+ws_id = ws.get("id")
+all_clients = [c for c in hypr_json("clients") if c.get("mapped") and ((c.get("workspace") or {}).get("id") or 0) >= 1]
+clients = [c for c in all_clients if (c.get("workspace") or {}).get("id") == ws_id]
+active = hypr_json("activewindow") or {}
+active_addr = active.get("address", "")
+
+# 1. Ieșire curată din floating (oprim watcher-ul și readucem la tiling toate ferestrele făcute floating)
+if cur_mode == "floating" and next_mode != "floating":
+    pid_file = "/tmp/ryoku-floating-watcher.pid"
+    if os.path.isfile(pid_file):
+        try:
+            pid = int(open(pid_file).read().strip())
+            os.kill(pid, 15)
+        except Exception:
+            pass
+        try:
+            os.remove(pid_file)
+        except Exception:
+            pass
+    saved = []
+    if os.path.isfile(float_save):
+        try:
+            with open(float_save) as f:
+                saved = json.load(f)
+        except Exception:
+            saved = []
+    target_addrs = set(saved) if saved else {c["address"] for c in all_clients if c.get("floating")}
+    for c in all_clients:
+        if c["address"] in target_addrs and c.get("floating"):
+            float_win(c["address"], "unset")
+    if os.path.isfile(float_save):
+        os.remove(float_save)
+
+# 2. Aplicare mod nou fără a închide nicio fereastră
+if next_mode in ("dwindle", "master", "scrolling"):
+    hypr_eval(f'hl.config({{ general = {{ layout = "{next_mode}" }} }})')
+elif next_mode == "floating":
+    hypr_eval('hl.config({ general = { layout = "dwindle" } })')
+    mons = {m.get("id"): m for m in hypr_json("monitors")}
+    clients_now = [c for c in hypr_json("clients") if c.get("mapped") and ((c.get("workspace") or {}).get("id") or 0) >= 1]
+    turned_float = []
+    ws_counts = {}
+    for c in clients_now:
+        addr = c["address"]
+        c_ws = (c.get("workspace") or {}).get("id") or 1
+        idx = ws_counts.get(c_ws, 0)
+        ws_counts[c_ws] = idx + 1
+        m = mons.get(c.get("monitor"), next(iter(mons.values()), {}))
+        scale = float(m.get("scale") or 1.0)
+        mon_w = int((m.get("width") or 1920) / scale)
+        mon_h = int((m.get("height") or 1080) / scale)
+        target_w = min(int(mon_w * 0.72), 1850)
+        target_h = min(int(mon_h * 0.72), 1150)
+
+        if c.get("fullscreen", 0) != 0:
+            toggle_maximized(addr)
+        if not c.get("floating"):
+            float_win(addr, "set")
+            turned_float.append(addr)
+            sz = c.get("size") or [mon_w, mon_h]
+            cw = sz[0] if isinstance(sz, list) and len(sz) >= 2 else mon_w
+            ch = sz[1] if isinstance(sz, list) and len(sz) >= 2 else mon_h
+            if cw >= int(mon_w * 0.78) or ch >= int(mon_h * 0.78):
+                hypr_eval(f'hl.dispatch(hl.dsp.window.resize({{ window = "address:{addr}", x = {target_w}, y = {target_h}, exact = true }}))')
+            hypr_eval(f'hl.dispatch(hl.dsp.window.center({{ window = "address:{addr}" }}))')
+            if idx > 0:
+                off = ((idx % 5) - 2) * 32
+                if off != 0:
+                    hypr_eval(f'hl.dispatch(hl.dsp.window.move({{ window = "address:{addr}", x = {off}, y = {off}, relative = true }}))')
+    with open(float_save, "w") as f:
+        json.dump(turned_float, f)
+
+if active_addr:
+    focus_win(active_addr)
+PY
+
+printf '%s\n' "${next}" > "${STATE_FILE}"
+if [[ "${next}" == "floating" ]]; then
+    nohup setsid -f /home/andrei15/.local/bin/ryoku-floating-watcher >/dev/null 2>&1 </dev/null &
+fi
+
+case "${next}" in
+    dwindle)   label="Mod Ferestre: Dwindle (Divizare Binară)" ;;
+    master)    label="Mod Ferestre: Master (Principal + Stivă)" ;;
+    scrolling) label="Mod Ferestre: Scrolling (Bandă Defilabilă)" ;;
+    floating)  label="Mod Ferestre: Floating (Ferestre Plutitoare)" ;;
+    *)         label="Mod Ferestre: ${next}" ;;
+esac
+
+command -v omarchy-osd >/dev/null 2>&1 && omarchy-osd -i "󰕮" -m "${label}" >/dev/null 2>&1 || true
+notify-send -u low -t 2200 -r 9876 "Hyprland • Mod Ferestre" "${label}" >/dev/null 2>&1 || true

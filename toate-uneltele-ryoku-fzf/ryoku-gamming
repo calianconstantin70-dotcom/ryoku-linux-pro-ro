@@ -1,0 +1,331 @@
+#!/usr/bin/env bash
+# ryoku-gamming (alias: ryoku-gaming) — administrator complet pentru gaming AMD Radeon pe Ryoku Linux.
+set -euo pipefail
+
+DIR="$HOME/ryoku gamming"
+HYPR_USER="$HOME/.config/hypr/user.lua"
+GPU_DEV="/sys/class/drm/card1/device"
+
+GAMING_PKGS=(
+  cachyos-gaming-meta
+  linux-firmware-amdgpu
+  vulkan-radeon
+  lib32-vulkan-radeon
+  vulkan-icd-loader
+  lib32-vulkan-icd-loader
+  vulkan-mesa-implicit-layers
+  lib32-vulkan-mesa-implicit-layers
+  vulkan-tools
+  mesa
+  lib32-mesa
+  libva-mesa-driver
+  lib32-libva-mesa-driver
+  libvdpau
+  vdpauinfo
+  gamemode
+  lib32-gamemode
+  gstreamer
+  gst-plugins-base
+  gst-plugins-good
+  gst-plugins-bad
+  gst-plugins-ugly
+  gst-libav
+  ffmpeg
+  vlc
+  openal
+  wine-staging
+  giflib
+  protonup-qt
+  steam
+  lutris
+  heroic-games-launcher
+)
+AUR_PKGS=(proton-ge-custom-bin)
+
+usage() {
+  cat <<'EOF'
+folosire: ryoku-gaming [comandă]
+
+  check | -c              verifică driverele AMD, Vulkan/OpenGL, pachetele, serviciile și Hyprland
+  install | -i            instalează/actualizează driverele AMD, codecurile, serviciile, CPU/GPU și Hyprland
+  perf [high|auto|status] setează sau afișează profilul CPU/GPU de performanță
+  off | opreste | stop    oprește modul gaming și revine la desktop fluid (fără tearing/vsync off)
+  sustained | anti-drop   protecție Anti-FPS Drop pentru sesiuni lungi (racire, servicii, RAM cache, GPU 3D_FULL_SCREEN)
+  tb-boost                Thunderbolt & SSD 4TB Gaming Boost (power/control=on, udev, scheduler, fstrim)
+  hypr                    configurează allow_tearing=true și direct_scanout=0 (fără ecran negru fullscreen)
+  tune [apply|restore]    acordare de sistem pentru gaming (sysctl + cpuidle)
+  fan [--status]          controlul ventilatoarelor
+  fps on|off|status       contorul FPS DXVK (doar procese noi)
+  aliases                 editează aliasurile
+  folder                  deschide un shell în folderul de gaming
+EOF
+}
+
+fps() {
+  case "${1:-status}" in
+    on)
+      systemctl --user set-environment DXVK_HUD=fps
+      echo "contor FPS: pornit (se aplică proceselor pornite de acum înainte)"
+      ;;
+    off)
+      systemctl --user set-environment DXVK_HUD=
+      echo "contor FPS: oprit"
+      ;;
+    status)
+      local v
+      v="$(systemctl --user show-environment | sed -n 's/^DXVK_HUD=//p')"
+      [ -n "$v" ] && echo "contor FPS: pornit (DXVK_HUD=$v)" || echo "contor FPS: oprit"
+      ;;
+    *) echo "folosire: ryoku-gaming fps on|off|status" >&2; exit 2 ;;
+  esac
+}
+
+perf_cmd() {
+  local mode="${1:-high}"
+  case "$mode" in
+    high|auto)
+      if [ "$mode" = "high" ]; then
+        [ -x /usr/lib/gamemode/cpugovctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/cpugovctl set performance || true
+        [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set high || true
+        if [ -w "$GPU_DEV/power_dpm_force_performance_level" ]; then
+          echo high > "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || true
+        fi
+        if [ -w "$GPU_DEV/pp_power_profile_mode" ]; then
+          echo 1 > "$GPU_DEV/pp_power_profile_mode" 2>/dev/null || true
+        fi
+        systemctl --user set-environment RADV_PERFTEST=aco MESA_VK_WSI_PRESENT_MODE=immediate vblank_mode=0 AMD_VULKAN_ICD=RADV 2>/dev/null || true
+      else
+        [ -x /usr/lib/gamemode/cpugovctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/cpugovctl set schedutil || true
+        [ -x /usr/lib/gamemode/gpuclockctl ] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set auto || true
+        if [ -w "$GPU_DEV/power_dpm_force_performance_level" ]; then
+          echo auto > "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || true
+        fi
+        systemctl --user unset-environment RADV_PERFTEST MESA_VK_WSI_PRESENT_MODE vblank_mode DXVK_HUD DXVK_ASYNC DXVK_STATE_CACHE DXVK_CONFIG ENABLE_GAMEMODE GAMEMODE 2>/dev/null || true
+        systemctl --user set-environment AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco 2>/dev/null || true
+      fi
+      ;;
+    status) ;;
+    *)
+      echo "folosire: ryoku-gaming perf [high|auto|status]" >&2
+      exit 2
+      ;;
+  esac
+  echo "CPU governor: $(head -n 1 /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo '?')"
+  echo "GPU power_dpm_force_performance_level: $(cat "$GPU_DEV/power_dpm_force_performance_level" 2>/dev/null || echo '?')"
+  if [ -r "$GPU_DEV/pp_power_profile_mode" ]; then
+    grep '\*' "$GPU_DEV/pp_power_profile_mode" || true
+  fi
+}
+
+tb_boost_cmd() {
+  echo "=== Thunderbolt & SSD 4TB Gaming Boost ==="
+  local rule="/etc/udev/rules.d/99-ryoku-thunderbolt-nvme-gaming.rules"
+  local ts
+  ts="$(date +%Y%m%d-%H%M%S)"
+  sudo bash -s "$rule" "$ts" <<'ROOTEOF'
+set -euo pipefail
+rule="$1"
+ts="$2"
+[ -f "$rule" ] && cp -a "$rule" "${rule}.bak-${ts}" || true
+cat > "$rule" <<'RULEEOF'
+# Ryoku Gaming Mode: blochează Thunderbolt, PCIe bridge-urile JHL6540/JHL7540/ASM2464PD, NVMe și USB pe power/control=on (zero sleep)
+ACTION=="add|change", SUBSYSTEM=="thunderbolt", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="nvme", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{class}=="0x060400", ATTR{device}=="0x1578|0x15ea|0x15eb|0x15ec|0x15d3|0x15da", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x1b21|0x174c", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x010802|0x0c0330|0x0c0340", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{power/control}="on", ATTR{power/autosuspend}="-1"
+ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/rotational}=="0", \
+  ATTR{queue/scheduler}="none", ATTR{queue/rq_affinity}="1", ATTR{queue/read_ahead_kb}="256", ATTR{queue/wbt_lat_usec}="0"
+RULEEOF
+udevadm control --reload-rules
+udevadm trigger --subsystem-match=thunderbolt --subsystem-match=nvme --subsystem-match=pci --subsystem-match=usb --subsystem-match=block || true
+for f in /sys/bus/thunderbolt/devices/*/power/control /sys/class/nvme/*/device/power/control /sys/block/nvme*/device/power/control /sys/bus/usb/devices/*/power/control; do
+  [ -w "$f" ] && echo on > "$f" 2>/dev/null || true
+done
+for p in /sys/bus/pci/devices/*; do
+  [ -d "$p" ] || continue
+  c="$(cat "$p/class" 2>/dev/null || true)"
+  v="$(cat "$p/vendor" 2>/dev/null || true)"
+  if [ "$v" = "0x1b21" ] || [ "$v" = "0x174c" ] || [ "$c" = "0x010802" ] || [ "$c" = "0x0c0330" ] || [ "$c" = "0x0c0340" ] || [ "$v" = "0x8086" -a "$c" = "0x060400" ]; then
+    [ -w "$p/power/control" ] && echo on > "$p/power/control" 2>/dev/null || true
+    [ -w "$p/d3cold_allowed" ] && echo 0 > "$p/d3cold_allowed" 2>/dev/null || true
+  fi
+done
+if [ -d /sys/block/nvme1n1/queue ]; then
+  [ -w /sys/block/nvme1n1/queue/scheduler ] && echo none > /sys/block/nvme1n1/queue/scheduler 2>/dev/null || true
+  [ -w /sys/block/nvme1n1/queue/rq_affinity ] && echo 1 > /sys/block/nvme1n1/queue/rq_affinity 2>/dev/null || true
+  [ -w /sys/block/nvme1n1/queue/read_ahead_kb ] && echo 256 > /sys/block/nvme1n1/queue/read_ahead_kb 2>/dev/null || true
+  [ -w /sys/block/nvme1n1/queue/wbt_lat_usec ] && echo 0 > /sys/block/nvme1n1/queue/wbt_lat_usec 2>/dev/null || true
+fi
+systemctl enable --now fstrim.timer >/dev/null 2>&1 || true
+ROOTEOF
+  echo "nvme1n1 power/control=$(cat /sys/block/nvme1n1/device/power/control 2>/dev/null || echo '?') runtime_status=$(cat /sys/block/nvme1n1/device/power/runtime_status 2>/dev/null || echo '?')"
+  echo "nvme1n1 scheduler=$(cat /sys/block/nvme1n1/queue/scheduler 2>/dev/null || echo '?')"
+  for tb in /sys/bus/thunderbolt/devices/*; do
+    [ -e "$tb/power/control" ] && echo "$(basename "$tb"): control=$(cat "$tb/power/control") runtime=$(cat "$tb/power/runtime_status" 2>/dev/null || echo '?')"
+  done
+  echo "fstrim.timer=$(systemctl is-enabled fstrim.timer 2>/dev/null || echo '?')"
+}
+
+hypr_cmd() {
+  if [ -f "$HYPR_USER" ]; then
+    python3 - "$HYPR_USER" <<'PY'
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+has_tearing = "allow_tearing" in txt
+has_scanout = "direct_scanout" in txt
+if not (has_tearing and has_scanout):
+    block = (
+        "\n-- ryoku-gaming: latență minimă fără ecran negru fullscreen\n"
+        "hl.config({\n"
+        "    general = { allow_tearing = true },\n"
+        "    render = { direct_scanout = 0 },\n"
+        "})\n"
+    )
+    p.write_text(txt.rstrip() + "\n" + block, encoding="utf-8")
+    print("Adăugat allow_tearing și direct_scanout=0 în", p)
+else:
+    print("Hyprland user.lua conține deja allow_tearing și direct_scanout.")
+PY
+  fi
+  if command -v hyprctl >/dev/null 2>&1; then
+    hyprctl keyword general:allow_tearing true >/dev/null 2>&1 || true
+    hyprctl keyword render:direct_scanout 0 >/dev/null 2>&1 || true
+    echo "Hyprland live: allow_tearing=$(hyprctl getoption general:allow_tearing 2>/dev/null | tr '\n' ' ')"
+    echo "Hyprland live: direct_scanout=$(hyprctl getoption render:direct_scanout 2>/dev/null | tr '\n' ' ')"
+  fi
+}
+
+check_cmd() {
+  if [ -f "$DIR/install.sh" ]; then
+    exec bash "$DIR/install.sh" --check
+  fi
+  echo "=== Kernel & GPU Driver ==="
+  lspci -k | grep -EA3 'VGA|3D' || true
+  echo "=== Vulkan RADV ==="
+  vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName|driverInfo" || echo "vulkaninfo indisponibil"
+  echo "=== OpenGL Mesa ==="
+  glxinfo 2>/dev/null | grep -E "OpenGL vendor|OpenGL renderer|OpenGL version" || echo "glxinfo indisponibil"
+  echo "=== Pachete gaming & codecuri ==="
+  local p
+  for p in "${GAMING_PKGS[@]}" "${AUR_PKGS[@]}"; do
+    if pacman -Q "$p" >/dev/null 2>&1; then
+      printf '  [OK]   %s\n' "$(pacman -Q "$p")"
+    else
+      printf '  [MISS] %s\n' "$p"
+    fi
+  done
+  echo "  [INFO] libva-mesa-driver este furnizat de: $(pacman -Qi mesa 2>/dev/null | awk -F': ' '/^(Provides|Furnizează)/{print $2}')"
+  echo "=== Variabile RADV / V-Sync Off (AMD Radeon Pro) ==="
+  grep -E '^(RADV_PERFTEST|MESA_VK_WSI_PRESENT_MODE|vblank_mode|AMD_VULKAN_ICD)=' "$HOME/.config/environment.d/"*.conf 2>/dev/null || true
+  echo "=== Servicii & Performanță ==="
+  for s in ananicy-cpp thermald scx; do
+    printf '  %-18s enabled=%s active=%s\n' "$s" "$(systemctl is-enabled "$s" 2>/dev/null || true)" "$(systemctl is-active "$s" 2>/dev/null || true)"
+  done
+  for s in gamemoded ryoku-auto-gamemode; do
+    printf '  %-18s enabled=%s active=%s\n' "$s(user)" "$(systemctl --user is-enabled "$s" 2>/dev/null || true)" "$(systemctl --user is-active "$s" 2>/dev/null || true)"
+  done
+  perf_cmd status
+  if command -v hyprctl >/dev/null 2>&1; then
+    echo "=== Hyprland ==="
+    hyprctl getoption general:allow_tearing 2>/dev/null | sed 's/^/  allow_tearing: /' || true
+    hyprctl getoption render:direct_scanout 2>/dev/null | sed 's/^/  direct_scanout: /' || true
+  fi
+}
+
+install_cmd() {
+  if [ -f "$DIR/install.sh" ]; then
+    exec bash "$DIR/install.sh" "$@"
+  fi
+  echo "=== Instalare & actualizare drivere AMD, Vulkan, Mesa și codecuri ==="
+  sudo pacman -Syu --needed "${GAMING_PKGS[@]}"
+  local p
+  for p in "${AUR_PKGS[@]}"; do
+    if ! pacman -Q "$p" >/dev/null 2>&1; then
+      if command -v paru >/dev/null 2>&1; then
+        paru -S --needed --noconfirm "$p" || true
+      elif command -v yay >/dev/null 2>&1; then
+        yay -S --needed --noconfirm "$p" || true
+      fi
+    fi
+  done
+  sudo systemctl enable --now ananicy-cpp.service thermald.service scx.service
+  systemctl --user enable --now gamemoded.service ryoku-auto-gamemode.service 2>/dev/null || true
+  perf_cmd high
+  hypr_cmd
+  check_cmd
+}
+
+sustained_cmd() {
+  echo "=== Ryoku • Protecție Anti-FPS Drop / Sustained Gaming (iMac19,1) ==="
+  sync
+  if sudo -n true 2>/dev/null; then
+    sudo sysctl -w vm.drop_caches=1 >/dev/null 2>&1 || true
+    echo "[OK] Memorie cache nefolosită eliberată."
+  elif [ -t 0 ]; then
+    echo "-> Eliberez cache-ul RAM nefolosit înainte de joc (dacă se cere parola sudo)..."
+    sudo sh -c 'sync && echo 1 > /proc/sys/vm/drop_caches' 2>/dev/null || true
+  fi
+
+  for s in thermald irqbalance ananicy-cpp imac-fanctl70; do
+    if systemctl is-active --quiet "$s"; then
+      echo "[OK] Serviciu sistem activ: $s"
+    else
+      echo "[WARN] Pornesc $s..."
+      sudo systemctl enable --now "$s" || true
+    fi
+  done
+
+  systemctl --user enable --now gamemoded.service ryoku-auto-gamemode.service >/dev/null 2>&1 || true
+  echo "[OK] Servicii user active: gamemoded=$(systemctl --user is-active gamemoded.service 2>/dev/null || true), ryoku-auto-gamemode=$(systemctl --user is-active ryoku-auto-gamemode.service 2>/dev/null || true)"
+
+  perf_cmd high
+  [ -x "$HOME/.local/bin/ryoku-gamming-tune" ] && "$HOME/.local/bin/ryoku-gamming-tune" apply >/dev/null 2>&1 || true
+
+  echo "=== Temperaturi & Ventilator acum ==="
+  sensors 2>/dev/null | grep -E "Package id 0:|edge:|Main :" || true
+  free -h | sed -n '1,2p'
+}
+
+off_cmd() {
+  echo "=== Ryoku • Mod Oprire Gaming (Revenire Desktop Fluid) ==="
+  perf_cmd auto
+  systemctl --user unset-environment RADV_PERFTEST MESA_VK_WSI_PRESENT_MODE vblank_mode DXVK_HUD DXVK_ASYNC DXVK_STATE_CACHE DXVK_CONFIG ENABLE_GAMEMODE GAMEMODE 2>/dev/null || true
+  systemctl --user set-environment AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco 2>/dev/null || true
+  mkdir -p "$HOME/.local/state/ryoku-keyboard"
+  echo 0 > "$HOME/.local/state/ryoku-keyboard/super_locked"
+  if command -v hyprctl >/dev/null 2>&1; then
+    hyprctl dispatch submap reset >/dev/null 2>&1 || true
+    hyprctl keyword general:allow_tearing false >/dev/null 2>&1 || true
+    hyprctl keyword render:direct_scanout 0 >/dev/null 2>&1 || true
+    hyprctl keyword cursor:no_hardware_cursors 0 >/dev/null 2>&1 || true
+    hyprctl notify -1 3000 "rgb(88c0d0)" "Mod Oprire Gaming activat: desktop fluid, fără tearing și tasta SUPER deblocată." >/dev/null 2>&1 || true
+  fi
+  echo "[OK] Modul Gaming a fost oprit complet."
+}
+
+case "${1:-}" in
+  fps) fps "${2:-status}" ;;
+  off|opreste|stop) off_cmd ;;
+  check|-c) check_cmd ;;
+  install|-i) shift || true; install_cmd "$@" ;;
+  perf) perf_cmd "${2:-high}" ;;
+  sustained|anti-drop) sustained_cmd ;;
+  tb-boost|thunderbolt) tb_boost_cmd ;;
+  hypr) hypr_cmd ;;
+  tune) exec "$HOME/.local/bin/ryoku-gamming-tune" "${2:-apply}" ;;
+  fan) exec "$HOME/.local/bin/ventilatoare-imac19-1-ryoku.sh" "${2:---status}" ;;
+  aliases) exec "${EDITOR:-nano}" "$DIR/config/aliases.sh" ;;
+  folder|"")
+    [ -d "$DIR" ] || { echo "folderul $DIR nu există" >&2; exit 1; }
+    cd "$DIR" && exec "${SHELL:-/bin/bash}"
+    ;;
+  -h|--help) usage ;;
+  *)
+    [ -e "$1" ] && exec "$HOME/.local/bin/vsnvim" "$1" || { printf 'cale inexistentă: %s\n' "$1" >&2; exit 2; }
+    ;;
+esac

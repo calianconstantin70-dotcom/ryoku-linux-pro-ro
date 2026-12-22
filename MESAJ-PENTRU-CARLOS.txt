@@ -1,0 +1,14 @@
+Hi @neur0map!
+
+I've been building on Ryoku Linux 2 (iMac 19,1 / Radeon Pro 580X) and put together a complete, clean **100% Romanian (i18n) translation pack** plus modular Quickshell widgets/subshell (`Noctalia Nomarchy Pro`, `Unelte Pro`) and utilities — compatible with both **Ryoku Linux 2** and **Omarchy 4.6.1** — organized here so you can easily review or cherry-pick anything upstream into Ryoku Linux:
+
+https://github.com/calianconstantin70-dotcom/ryoku-linux-pro-ro
+
+Highlights ready for upstream under `traduceri-romana-i18n/` & `bare-widgeturi-si-ryoku-hub/`:
+- Complete Romanian localization dictionary (`ro.json`) + consistent terminology (`Programe`, `Găsește`)
+- Atomic single-restart pacman i18n persistence hook
+- `Noctalia Nomarchy Pro` subshell (adapted natively to Lithic / Material / Adwaita / Fluent with Dark/Light support, `Spawn`, unique `ownerId`, and `qmlcachegen` verified)
+
+Thank you for building such an awesome desktop!
+Best regards,
+Andrei (@calianconstantin70-dotcom)

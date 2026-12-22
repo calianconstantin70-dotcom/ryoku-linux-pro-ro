@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec python3 /home/andrei15/Proiectul-Meu-AI/cli/ryokucode_cli.py "$@"

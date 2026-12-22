@@ -1,0 +1,31 @@
+================================================================================
+  COMENZI CLI & SCURTĂTURI RYOKU LINUX (LIMBA ROMÂNĂ • ANDREI & AGY)
+================================================================================
+
+1. CLI UNIFICAT RYOKU (`ryoku` în terminal)
+   - ryoku tema <nume>             : Schimbă tema sistemului (cu protecție RO)
+   - ryoku bara <stil>             : Schimbă bara de sus (nomarchy, noctalia-nomarchy,
+                                     noctalia, cyber-litic, dynamic-island, hyperion)
+   - ryoku gaming [maxim|silentios|off] : Profil LACT + vkBasalt + ventilator 4200 RPM
+   - ryoku repara                  : Verificare și backup fără ștergerea traducerilor
+   - ryoku status                  : Temperaturi CPU/GPU/RPM, RAM, SSD 4 TB, servicii
+   - ryoku update                  : Update atomic cu 1 singură încărcare shell
+   - ryoku help                    : Ajutor complet în limba română
+
+2. AGENȚI AI & DEPANARE
+   - ryoku-ai-agents   (SUPER + CTRL + ALT + A) : 20+ agenți AI + Ollama local & VRAM
+   - ryoku-crash-doctor (SUPER + CTRL + ALT + X): Raport erori către Agy / Agent AI
+   - ryoku-sync-github (SUPER + CTRL + ALT + G) : Sincronizare munca noastră pe GitHub
+   - ~/.ryoku/RYOKU-SKILL.md                    : Instrucțiuni & protecție pentru agenți
+
+3. GAMING, HARDWARE & TRANSFER
+   - ryoku-gamming off (SUPER + SHIFT + ALT + G): Mod Oprire Gaming (desktop fluid)
+   - ryoku-game-launch -- <joc>                 : Lansare Vulkan cu vkBasalt (tasta Home)
+   - localsend                                  : Deschide LocalSend eliberând portul 53317
+   - F5 -> £   |   F6 -> €
+
+4. SCRIPTURI PENTRU TERMINAL (SUPERUSER / EXTERN)
+   - sudo "/home/andrei15/Documente/Ryoku Pro/scripts/repara-lag-si-update-root.sh"
+   - sudo "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh"
+   - sudo "/home/andrei15/Documente/Ryoku Pro/scripts/ryoku-scrie-usb.sh"
+================================================================================

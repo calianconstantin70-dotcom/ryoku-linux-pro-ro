@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Studio Foi de Calcul & Excel" "${BASH_SOURCE[0]}" "$@"
+
+DOCS_DIR="${HOME}/Documents"
+[[ -d "${HOME}/Documente" ]] && ALT_DOCS="${HOME}/Documente" || ALT_DOCS=""
+mkdir -p "${DOCS_DIR}"
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+check_and_install_deps() {
+    clear
+    local needed=(libreoffice-fresh python python-pandas python-openpyxl fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+preview_spreadsheet() {
+    local file="$1"
+    python3 -c '
+import csv, os, sys
+p = sys.argv[1]
+if not p or not os.path.isfile(p):
+    sys.exit(0)
+print(f"📄 {os.path.basename(p)} ({os.path.getsize(p)} B)")
+print("────────────────────────────────────────────────")
+low = p.lower()
+if low.endswith(".csv"):
+    with open(p, encoding="utf-8", errors="ignore") as f:
+        for i, row in enumerate(csv.reader(f)):
+            if i >= 12: break
+            print(" │ ".join(str(c)[:16] for c in row[:6]))
+elif low.endswith(".xlsx"):
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
+        ws = wb.active
+        for i, row in enumerate(ws.iter_rows(values_only=True)):
+            if i >= 12: break
+            print(" │ ".join(str(c if c is not None else "")[:16] for c in row[:6]))
+    except Exception as e:
+        print("Instalează python-openpyxl pentru previzualizare rapidă .xlsx:", e)
+' "$file"
+}
+
+render_preview() {
+    echo "📗 RYOKU EXEL • LIBREOFFICE CALC & PDF"
+    echo "────────────────────────────────────────────────────────"
+    command -v libreoffice >/dev/null 2>&1 && echo "   ✅ LibreOffice Calc  : instalat" || echo "   ⚠️  LibreOffice : lipsește"
+    python3 -c 'import pandas, openpyxl' 2>/dev/null && echo "   ✅ Pandas & OpenPyXL : instalate" || echo "   ⚠️  python-pandas / python-openpyxl : apasă Instalează Pachete"
+    echo ""
+    echo "📂 Tabele recente din ~/Documents/:"
+    local cnt=0 f sz
+    while IFS= read -r f; do
+        [[ -z "${f}" ]] && continue
+        sz="$(du -h "${f}" 2>/dev/null | awk '{print $1}')"
+        echo "   • $(basename "${f}") (${sz})"
+        if [[ ${cnt} -eq 0 ]]; then
+            preview_spreadsheet "${f}" | sed 's/^/     /'
+        fi
+        ((cnt++)) || true
+        [[ ${cnt} -ge 8 ]] && break
+    done < <(find "${DOCS_DIR}" ${ALT_DOCS:+"${ALT_DOCS}"} -maxdepth 2 -type f \( -iname '*.xlsx' -o -iname '*.ods' -o -iname '*.csv' -o -iname '*.xls' \) -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
+    if [[ ${cnt} -eq 0 ]]; then echo "   (Niciun tabel găsit încă în ~/Documents/)"; fi
+}
+
+if [[ "${1:-}" == "--preview" ]]; then
+    render_preview
+    exit 0
+fi
+
+if [[ "${1:-}" == "--deps" ]]; then
+    check_and_install_deps
+    exit 0
+fi
+
+open_sheet_file() {
+    local file="$1"
+    if [[ "${file,,}" == *.pdf ]]; then
+        nohup setsid -f xdg-open "${file}" >/dev/null 2>&1 </dev/null &
+    elif command -v libreoffice >/dev/null 2>&1; then
+        nohup setsid -f libreoffice --calc "${file}" >/dev/null 2>&1 </dev/null &
+    else
+        nohup setsid -f xdg-open "${file}" >/dev/null 2>&1 </dev/null &
+    fi
+}
+
+build_template_sheet() {
+    local tpl="$1" out_path="$2" fmt="$3"
+    local tmp_csv="/tmp/ryoku-exel-${UID}.csv"
+
+    case "${tpl}" in
+        blank)
+            printf 'Coloană A,Coloană B,Coloană C\n,,\n' > "${tmp_csv}"
+            ;;
+        buget)
+            cat > "${tmp_csv}" <<'EOF'
+Categorie,Descriere,Venituri (RON),Cheltuieli (RON),Sold
+Venit,Salariu / Încasări,8500,0,=C2-D2
+Cheltuială,Utilități & Facturi,0,1200,=C3-D3
+Cheltuială,Alimente & Casă,0,2100,=C4-D4
+Cheltuială,Transport / Combustibil,0,650,=C5-D5
+TOTAL,,=SUM(C2:C5),=SUM(D2:D5),=C6-D6
+EOF
+            ;;
+        vanzari)
+            cat > "${tmp_csv}" <<'EOF'
+Produs / Serviciu,Stoc Inițial,Vândut,Stoc Rămas,Preț Unitar,Valoare Vândută
+Produs 1,50,18,=B2-C2,120,=C2*E2
+Produs 2,30,12,=B3-C3,250,=C3*E3
+Produs 3,100,45,=B4-C4,40,=C4*E4
+TOTAL,=SUM(B2:B4),=SUM(C2:C4),=SUM(D2:D4),-,=SUM(F2:F4)
+EOF
+            ;;
+        deviz)
+            cat > "${tmp_csv}" <<'EOF'
+Nr,Denumire Material / Manoperă,U.M.,Cantitate,Preț Unitar,Total
+1,Tablă / Învelitoare acoperiș,mp,120,65,=D2*E2
+2,Șipcă & Folie anticondens,mp,120,22,=D3*E3
+3,Manoperă montaj complet,mp,120,80,=D4*E4
+TOTAL GENERAL,,,,,=SUM(F2:F4)
+EOF
+            ;;
+    esac
+
+    if [[ "${fmt}" == "csv" ]]; then
+        mv -f "${tmp_csv}" "${out_path}"
+    elif [[ "${fmt}" == "xlsx" ]] && python3 -c 'import openpyxl' 2>/dev/null; then
+        python3 -c '
+import csv, sys, openpyxl
+from openpyxl.styles import Font, PatternFill
+wb = openpyxl.Workbook()
+ws = wb.active
+ws.title = "Date"
+with open(sys.argv[1], encoding="utf-8") as f:
+    for r_idx, row in enumerate(csv.reader(f), 1):
+        for c_idx, val in enumerate(row, 1):
+            if val.startswith("="):
+                v = val
+            else:
+                try: v = float(val) if "." in val else int(val)
+                except ValueError: v = val
+            cell = ws.cell(row=r_idx, column=c_idx, value=v)
+            if r_idx == 1:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="1E3A8A")
+for col in ws.columns:
+    ws.column_dimensions[col[0].column_letter].width = 20
+wb.save(sys.argv[2])
+' "${tmp_csv}" "${out_path}"
+        rm -f "${tmp_csv}"
+    elif command -v libreoffice >/dev/null 2>&1; then
+        libreoffice -env:UserInstallation="file:///tmp/ryoku-lo-${UID}" --headless --convert-to "${fmt}" --outdir "$(dirname "${out_path}")" "${tmp_csv}" >/dev/null 2>&1
+        local gen="$(dirname "${out_path}")/$(basename "${tmp_csv%.*}").${fmt}"
+        [[ -f "${gen}" ]] && mv -f "${gen}" "${out_path}"
+        rm -f "${tmp_csv}"
+    else
+        mv -f "${tmp_csv}" "${out_path%.*}.csv"
+    fi
+}
+
+menu_new_sheet() {
+    local tpl_choice fmt_choice name tpl="blank"
+    tpl_choice=$(
+        printf '%s\n' \
+            "📊 Foaie de Calcul Nouă (Goală)" \
+            "💰 Buget Venituri & Cheltuieli (cu formule automate)" \
+            "📦 Tabel Vânzări & Stocuri (cu formule)" \
+            "🧱 Deviz Lucrări / Materiale (cu calcul Total)" \
+            "⬅️  Înapoi" | fzf --layout=reverse --border=rounded --border-label=" 📗 Alege Șablonul Tabelului " --color="${FZF_COLORS}"
+    ) || return 0
+    [[ "${tpl_choice}" == *"Înapoi"* ]] && return 0
+
+    case "${tpl_choice}" in
+        *"Buget"*) tpl="buget" ;;
+        *"Vânzări"*) tpl="vanzari" ;;
+        *"Deviz"*) tpl="deviz" ;;
+    esac
+
+    fmt_choice=$(printf '%s\n' "ods (LibreOffice Calc — Recomandat)" "pdf (Export Direct PDF)" "xlsx (Compatibil Excel / LibreOffice)" "csv (Text CSV universal)" | fzf --layout=reverse --border=rounded --border-label=" Format Tabel " --color="${FZF_COLORS}") || return 0
+    local ext="${fmt_choice%% *}"
+
+    clear
+    read -r -p "Nume tabel (fără extensie, ex. Buget_Decembrie): " name || true
+    name="${name:-Tabel_${tpl}_$(date +%Y%m%d_%H%M%S)}"
+    name="${name//\//_}"
+
+    local out="${DOCS_DIR}/${name}.${ext}"
+    build_template_sheet "${tpl}" "${out}" "${ext}"
+    echo "✅ Tabel creat: ${out}"
+    open_sheet_file "${out}"
+    sleep 1
+}
+
+menu_analyze_or_convert() {
+    local pick action
+    pick=$(find "${DOCS_DIR}" ${ALT_DOCS:+"${ALT_DOCS}"} "${HOME}/Downloads" -maxdepth 2 -type f \( -iname '*.xlsx' -o -iname '*.ods' -o -iname '*.csv' \) 2>/dev/null | fzf \
+        --layout=reverse --border=rounded --border-label=" 📊 Alege Tabelul (Analiză / Conversie) " --color="${FZF_COLORS}") || return 0
+
+    action=$(
+        printf '%s\n' \
+            "🧮 Calculează Sume, Medii, Min & Max pe Coloane" \
+            "📄 Convertește în CSV" \
+            "📕 Convertește în PDF" \
+            "📗 Deschide în LibreOffice Calc" | fzf --layout=reverse --border=rounded --border-label=" Acțiune pentru $(basename "${pick}") " --color="${FZF_COLORS}"
+    ) || return 0
+
+    clear
+    case "${action}" in
+        *"Calculează"*)
+            python3 -c '
+import csv, statistics, sys
+p = sys.argv[1]
+rows = []
+if p.lower().endswith(".csv"):
+    with open(p, encoding="utf-8", errors="ignore") as f:
+        rows = list(csv.reader(f))
+else:
+    import openpyxl
+    wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
+    rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
+if not rows:
+    print("Tabel gol."); sys.exit(0)
+headers = rows[0]
+for col_i, h in enumerate(headers):
+    vals = []
+    for r in rows[1:]:
+        if col_i < len(r) and r[col_i] is not None:
+            try: vals.append(float(str(r[col_i]).replace(",", ".")))
+            except Exception: pass
+    if vals:
+        print(f"📊 Coloana [{h}]: Total={sum(vals):.2f} │ Media={statistics.mean(vals):.2f} │ Min={min(vals):.2f} │ Max={max(vals):.2f} (n={len(vals)})")
+' "${pick}" || echo "Instalează python-openpyxl pentru fișiere .xlsx!"
+            ryoku_pkg_pause
+            ;;
+        *"CSV"*)
+            libreoffice -env:UserInstallation="file:///tmp/ryoku-lo-${UID}" --headless --convert-to csv --outdir "$(dirname "${pick}")" "${pick}"
+            echo "✅ Exportat: ${pick%.*}.csv"
+            ryoku_pkg_pause
+            ;;
+        *"PDF"*)
+            libreoffice -env:UserInstallation="file:///tmp/ryoku-lo-${UID}" --headless --convert-to pdf --outdir "$(dirname "${pick}")" "${pick}"
+            echo "✅ Exportat: ${pick%.*}.pdf"
+            ryoku_pkg_pause
+            ;;
+        *"Deschide"*)
+            open_sheet_file "${pick}"
+            ;;
+    esac
+}
+
+menu_recent_sheets() {
+    local pick
+    pick=$(find "${DOCS_DIR}" ${ALT_DOCS:+"${ALT_DOCS}"} -maxdepth 2 -type f \( -iname '*.xlsx' -o -iname '*.ods' -o -iname '*.csv' -o -iname '*.xls' \) -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2- | fzf \
+        --layout=reverse --border=rounded --border-label=" 📂 Tabele Recente (ENTER = Deschide) " --color="${FZF_COLORS}") || return 0
+    [[ -f "${pick}" ]] && open_sheet_file "${pick}"
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "📗 Creare Tabel Nou (.xlsx / .ods / .csv — Gol, Buget, Vânzări, Deviz)" \
+            "🧮 Analiză Automată (Sume/Medii) & Conversie (.xlsx → .csv / .pdf)" \
+            "📂 Deschide Tabel Recent din ~/Documents/" \
+            "🚀 Deschide LibreOffice Calc Direct" \
+            "📦 Verifică / Instalează Pachete (LibreOffice Calc, pandas, openpyxl)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📗 Ryoku Exel • LibreOffice Calc & PDF " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: execută │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="bash '${BASH_SOURCE[0]}' --preview" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Creare Tabel"*) menu_new_sheet ;;
+        *"Analiză Automată"*) menu_analyze_or_convert ;;
+        *"Deschide Tabel Recent"*) menu_recent_sheets ;;
+        *"Deschide LibreOffice"*) nohup setsid -f libreoffice --calc >/dev/null 2>&1 </dev/null & ;;
+        *"Instalează Pachete"*) check_and_install_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

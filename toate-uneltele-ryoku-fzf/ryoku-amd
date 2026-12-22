@@ -1,0 +1,755 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+ryoku_ensure_single_tty "Ryoku • AMD Adrenalin Control" "${BASH_SOURCE[0]}" "$@"
+
+ENV_AMD_CONF="${HOME}/.config/environment.d/92-ryoku-amd.conf"
+VKBASALT_CONF="${HOME}/.config/vkBasalt/vkBasalt.conf"
+SHADER_VIVID="${HOME}/.config/hypr/shaders/ryoku-vivid-gaming.glsl"
+SHADER_WARM="${HOME}/.config/hypr/shaders/ryoku-warm-night.glsl"
+STATIC_INFO_CACHE="/tmp/ryoku-amd-static-${UID}.cache"
+
+REPO_PKGS=(lact radeontop lm_sensors vulkan-tools mesa-utils wlr-randr gammastep vkbasalt wl-clipboard fzf)
+AUR_PKGS=(hyprshade)
+
+detect_amd_card() {
+    local d
+    for d in /sys/class/drm/card*/device; do
+        [[ -r "${d}/vendor" ]] || continue
+        if [[ "$(cat "${d}/vendor" 2>/dev/null || true)" == "0x1002" ]]; then
+            printf '%s' "${d}"
+            return 0
+        fi
+    done
+    printf '%s' "/sys/class/drm/card1/device"
+}
+
+GPU_DEV="$(detect_amd_card)"
+GPU_HWMON="$(echo "${GPU_DEV}"/hwmon/hwmon* 2>/dev/null | awk '{print $1}')"
+
+detect_smc_hwmon() {
+    local f
+    for f in /sys/class/hwmon/hwmon*/name; do
+        [[ -r "${f}" ]] || continue
+        if grep -qx "applesmc" "${f}" 2>/dev/null; then
+            dirname "${f}"
+            return 0
+        fi
+    done
+    printf '%s' ""
+}
+
+SMC_HWMON="$(detect_smc_hwmon)"
+
+get_hypr_sig() {
+    local sig="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+    local rdir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    if [[ -z "${sig}" ]] && [[ -d "${rdir}/hypr" ]]; then
+        sig="$(ls -1t "${rdir}/hypr" 2>/dev/null | head -n 1 || true)"
+    fi
+    printf '%s' "${sig}"
+}
+
+hypr_cmd() {
+    local sig
+    sig="$(get_hypr_sig)"
+    [[ -n "${sig}" ]] && command -v hyprctl >/dev/null 2>&1 || return 1
+    HYPRLAND_INSTANCE_SIGNATURE="${sig}" hyprctl "$@"
+}
+
+hypr_eval() {
+    local code="$1"
+    hypr_cmd eval "${code}" >/dev/null 2>&1
+}
+
+ensure_env_file() {
+    mkdir -p "$(dirname "${ENV_AMD_CONF}")"
+    if [[ ! -f "${ENV_AMD_CONF}" ]]; then
+        cat > "${ENV_AMD_CONF}" <<'EOF'
+# Ryoku AMD Radeon Pro 580X — variabile globale Adrenalin
+AMD_VULKAN_ICD=RADV
+RADV_PERFTEST=aco,nggc
+MESA_VK_WSI_PRESENT_MODE=immediate
+EOF
+    fi
+}
+
+set_env_kv() {
+    local key="$1" val="$2"
+    ensure_env_file
+    python3 - "${ENV_AMD_CONF}" "${key}" "${val}" <<'PY'
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+key, val = sys.argv[2], sys.argv[3]
+lines = [l for l in p.read_text(encoding="utf-8").splitlines() if not l.startswith(f"{key}=")]
+if val != "__DELETE__":
+    lines.append(f"{key}={val}")
+p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+    if command -v systemctl >/dev/null 2>&1; then
+        if [[ "${val}" == "__DELETE__" ]]; then
+            systemctl --user unset-environment "${key}" >/dev/null 2>&1 || true
+        else
+            systemctl --user set-environment "${key}=${val}" >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
+get_env_kv() {
+    local key="$1"
+    if [[ -f "${ENV_AMD_CONF}" ]]; then
+        sed -n "s/^${key}=//p" "${ENV_AMD_CONF}" | tail -n 1
+    fi
+}
+
+write_gpu_sysfs() {
+    local file="$1" val="$2"
+    local path="${GPU_DEV}/${file}"
+    [[ -e "${path}" ]] || { echo "Lipsă ${path}"; return 1; }
+    if [[ -w "${path}" ]]; then
+        printf '%s\n' "${val}" > "${path}"
+    elif printf '%s\n' "${val}" | sudo tee "${path}" >/dev/null; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+static_driver_info() {
+    if [[ -f "${STATIC_INFO_CACHE}" ]] && [[ -s "${STATIC_INFO_CACHE}" ]]; then
+        cat "${STATIC_INFO_CACHE}"
+        return 0
+    fi
+    local vk gl
+    vk="$(vulkaninfo --summary 2>/dev/null | awk -F'= ' '/driverInfo/{print $2; exit}' || true)"
+    gl="$(glxinfo -B 2>/dev/null | awk -F': ' '/OpenGL version/{print $2; exit}' || true)"
+    {
+        printf 'VK=%s\n' "${vk:-radv / Mesa}"
+        printf 'GL=%s\n' "${gl:-OpenGL 4.6 Mesa}"
+    } > "${STATIC_INFO_CACHE}" 2>/dev/null || true
+    cat "${STATIC_INFO_CACHE}" 2>/dev/null || true
+}
+
+preview_telemetry() {
+    local line="${1:-}"
+    local temp_c="?" watts="?" cap_w="?" busy="?" sclk="?" mclk="?" vram_u="?" vram_t="?"
+    local dpm_lvl="?" pp_prof="?" fan_rpm="?" fan_pct="?" mon_mode="?" mon_fmt="?" vrr_val="?"
+
+    if [[ -n "${GPU_HWMON}" && -r "${GPU_HWMON}/temp1_input" ]]; then
+        temp_c="$(awk '{printf "%.1f°C", $1/1000}' "${GPU_HWMON}/temp1_input" 2>/dev/null || echo '?')"
+    fi
+    if [[ -n "${GPU_HWMON}" && -r "${GPU_HWMON}/power1_input" ]]; then
+        watts="$(awk '{printf "%.1f W", $1/1000000}' "${GPU_HWMON}/power1_input" 2>/dev/null || echo '?')"
+    fi
+    if [[ -n "${GPU_HWMON}" && -r "${GPU_HWMON}/power1_cap" ]]; then
+        cap_w="$(awk '{printf "%.0f W", $1/1000000}' "${GPU_HWMON}/power1_cap" 2>/dev/null || echo '?')"
+    fi
+    [[ -r "${GPU_DEV}/gpu_busy_percent" ]] && busy="$(cat "${GPU_DEV}/gpu_busy_percent" 2>/dev/null || echo '?')%"
+    [[ -r "${GPU_DEV}/pp_dpm_sclk" ]] && sclk="$(awk '/\*/{print $2; exit}' "${GPU_DEV}/pp_dpm_sclk" 2>/dev/null || echo '?')"
+    [[ -r "${GPU_DEV}/pp_dpm_mclk" ]] && mclk="$(awk '/\*/{print $2; exit}' "${GPU_DEV}/pp_dpm_mclk" 2>/dev/null || echo '?')"
+    if [[ -r "${GPU_DEV}/mem_info_vram_used" && -r "${GPU_DEV}/mem_info_vram_total" ]]; then
+        vram_u="$(awk '{printf "%.0f", $1/1048576}' "${GPU_DEV}/mem_info_vram_used" 2>/dev/null || echo '?')"
+        vram_t="$(awk '{printf "%.0f", $1/1048576}' "${GPU_DEV}/mem_info_vram_total" 2>/dev/null || echo '?')"
+    fi
+    [[ -r "${GPU_DEV}/power_dpm_force_performance_level" ]] && dpm_lvl="$(cat "${GPU_DEV}/power_dpm_force_performance_level" 2>/dev/null || echo '?')"
+    [[ -r "${GPU_DEV}/pp_power_profile_mode" ]] && pp_prof="$(awk '/\*/{gsub(/:/,"",$2); print $2; exit}' "${GPU_DEV}/pp_power_profile_mode" 2>/dev/null || echo '?')"
+
+    if [[ -n "${SMC_HWMON}" && -r "${SMC_HWMON}/fan1_input" ]]; then
+        fan_rpm="$(cat "${SMC_HWMON}/fan1_input" 2>/dev/null || echo '?')"
+        fan_pct="$(awk -v r="${fan_rpm}" 'BEGIN{if (r+0>0) printf "%.0f%%", (r/3616)*100; else print "?"}')"
+    fi
+
+    local mon_txt
+    mon_txt="$(hypr_cmd monitors 2>/dev/null | head -n 30 || true)"
+    if [[ -n "${mon_txt}" ]]; then
+        mon_mode="$(awk '/^[[:space:]]*[0-9]+x[0-9]+@/{print $1; exit}' <<< "${mon_txt}")"
+        mon_fmt="$(awk -F': ' '/currentFormat:/{print $2; exit}' <<< "${mon_txt}")"
+    fi
+    vrr_val="$(hypr_cmd getoption misc:vrr 2>/dev/null | awk '/^int:/{print $2; exit}' || echo '0')"
+
+    local vk_info
+    vk_info="$(static_driver_info | sed -n 's/^VK=//p')"
+    local vkbasalt_st="OFF"
+    [[ "$(get_env_kv ENABLE_VKBASALT)" == "1" ]] && vkbasalt_st="ON (CAS 75%)"
+    local pp_mask="implicit"
+    grep -q "amdgpu.ppfeaturemask=0xffffffff" /proc/cmdline 2>/dev/null && pp_mask="0xffffffff (activ)"
+
+    printf '󰢮 GPU     : AMD Radeon Pro 580X (Polaris 10 / amdgpu)\n'
+    printf '🌡️  Temp    : %-8s │ ⚡ Consum: %s / %s\n' "${temp_c}" "${watts}" "${cap_w}"
+    printf '🌀 Vent.   : %s RPM (%s din capacitate fizică)\n' "${fan_rpm}" "${fan_pct}"
+    printf '⚙️  Frecvențe: Core %s │ VRAM %s │ Load %s\n' "${sclk}" "${mclk}" "${busy}"
+    printf '💾 VRAM    : %s / %s MB\n' "${vram_u}" "${vram_t}"
+    printf '🎛️  Profil  : %s (%s) │ ppfeaturemask: %s\n' "${dpm_lvl}" "${pp_prof}" "${pp_mask}"
+    printf '🖥️  Display : %s │ Format: %s │ VRR: %s\n' "${mon_mode:-3840x2160@60}" "${mon_fmt:-XRGB8888}" "${vrr_val}"
+    printf '🧩 Driver  : %s │ CAS/FSR: %s\n' "${vk_info:-Mesa RADV}" "${vkbasalt_st}"
+    printf '────────────────────────────────────────────────────\n'
+
+    case "${line}" in
+        *"1) Profiluri Globale"*)
+            printf '🎮 AMD Adrenalin Gaming — Profiluri Performanță\n'
+            printf '• Performance / Gaming Maxim (high + 3D_FULL_SCREEN)\n'
+            printf '• Balanced / Zilnic (auto, silențios și rece)\n'
+            printf '• Power Save / Eco (low, consum minim)\n'
+            ;;
+        *"2) Control Ventilatoare"*)
+            printf '🌀 Control Ventilatoare & Răcire (iMac19,1)\n'
+            printf '• Auto (control automat / serviciu imac-fanctl70)\n'
+            printf '• Gaming Turbo (80%%), Full Speed (100%%) sau Manual %%\n'
+            printf '• Ventilatorul comun răcește atât GPU cât și CPU\n'
+            ;;
+        *"3) Opțiuni Grafice"*)
+            printf '✨ Opțiuni Grafice & Latență Minimă\n'
+            printf '• AMD Image Sharpening (vkBasalt CAS 75%%)\n'
+            printf '• Radeon Anti-Lag (immediate + Hyprland allow_tearing)\n'
+            printf '• V-Sync, Texture Filtering Quality, Reset Shader Cache\n'
+            ;;
+        *"4) Opțiuni Afișaj"*)
+            printf '🖥️  AMD Adrenalin Display (eDP-1 Retina)\n'
+            printf '• FreeSync / VRR (0 / 1 / 2)\n'
+            printf '• Scaling Mode & Rezoluții VSR (până la 5K 5120x2880)\n'
+            printf '• Color Depth (8 bpc / 10 bpc), Vivid Gaming / Night\n'
+            ;;
+        *"5) Monitorizare Live"*)
+            printf '📊 Monitorizare & Steam Launch Options\n'
+            printf '• Monitorizare live (radeontop / senzori 1s)\n'
+            printf '• Detalii complete Vulkan / OpenGL / Display\n'
+            printf '• Copiază în clipboard comanda optimă pentru Steam\n'
+            ;;
+        *"6) Pregătire"*)
+            printf '🔧 Pachete & Kernel amdgpu.ppfeaturemask=0xffffffff\n'
+            printf '• Verifică și instalează: lact, radeontop, wlr-randr,\n  gammastep, hyprshade\n'
+            printf '• Activează overdrive complet în bootloader Limine\n'
+            ;;
+    esac
+}
+
+menu_profiles() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+    local ch
+    ch="$(
+        printf '%s\n' \
+            "🚀 Performance / Gaming Maxim (high + 3D_FULL_SCREEN + RADVaco)" \
+            "⚖️  Balanced / Zilnic (auto — rece și silențios)" \
+            "🌿 Power Save / Eco (low — consum minim)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🎮 Ryoku AMD • Profiluri Globale " --border-label-pos=3 \
+            --prompt="Alege profilul ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview '1) Profiluri Globale'" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    case "${ch}" in
+        *"Performance"*)
+            clear
+            echo "Aplic profilul Performance / Gaming Maxim..."
+            if [[ -x /usr/lib/gamemode/gpuclockctl ]] && pkexec --disable-internal-agent /usr/lib/gamemode/gpuclockctl 1 set high 2>/dev/null; then
+                echo "[OK] gpuclockctl -> high"
+            else
+                write_gpu_sysfs "power_dpm_force_performance_level" "high" || true
+            fi
+            write_gpu_sysfs "power_dpm_force_performance_level" "manual" 2>/dev/null || true
+            write_gpu_sysfs "pp_power_profile_mode" "1" 2>/dev/null || true
+            write_gpu_sysfs "power_dpm_force_performance_level" "high" 2>/dev/null || true
+            set_env_kv "AMD_VULKAN_ICD" "RADV"
+            set_env_kv "RADV_PERFTEST" "aco,nggc"
+            set_env_kv "vblank_mode" "0"
+            set_env_kv "MESA_VK_WSI_PRESENT_MODE" "immediate"
+            echo "Profil Gaming Maxim aplicat!"
+            ryoku_pkg_pause
+            ;;
+        *"Balanced"*)
+            clear
+            echo "Aplic profilul Balanced / Zilnic (auto)..."
+            write_gpu_sysfs "power_dpm_force_performance_level" "auto" || true
+            set_env_kv "vblank_mode" "__DELETE__"
+            echo "Profil Balanced (auto) aplicat!"
+            ryoku_pkg_pause
+            ;;
+        *"Power Save"*)
+            clear
+            echo "Aplic profilul Power Save / Eco (low)..."
+            write_gpu_sysfs "power_dpm_force_performance_level" "low" || true
+            echo "Profil Power Save (low) aplicat!"
+            ryoku_pkg_pause
+            ;;
+    esac
+}
+
+set_fan_pct() {
+    local pct="$1"
+    local target_rpm
+    target_rpm="$(awk -v p="${pct}" 'BEGIN{printf "%d", (p/100)*4200}')"
+    clear
+    echo "Setez ținta ventilatorului la ${pct}% (~${target_rpm} RPM țintă)..."
+    echo "Notă: pe iMac19,1 ventilatorul comun răcește atât GPU cât și CPU."
+    if [[ -n "${SMC_HWMON}" ]]; then
+        sudo systemctl stop imac-fanctl70 2>/dev/null || true
+        echo 1 | sudo tee "${SMC_HWMON}/pwm1_enable" >/dev/null
+        echo "${target_rpm}" | sudo tee "${SMC_HWMON}/fan1_target" >/dev/null
+        sleep 1
+        echo "Viteza măsurată acum: $(cat "${SMC_HWMON}/fan1_input" 2>/dev/null || echo '?') RPM (țintă ${target_rpm} RPM)."
+    else
+        echo "Nu am găsit hwmon applesmc."
+    fi
+}
+
+menu_fans() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+    local ch
+    ch="$(
+        printf '%s\n' \
+            "🔄 Auto (repornește imac-fanctl70 / control automat)" \
+            "🔥 Gaming Turbo (80% țintă — ~3360 RPM)" \
+            "💨 Full Speed (100% — țintă maximă 4200 RPM)" \
+            "🎚️  Turație Manuală (%) — cu revenire la Auto la ieșire" \
+            "🌡️  Afișează toți senzorii (sensors)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🌀 Ryoku AMD • Control Ventilatoare " --border-label-pos=3 \
+            --prompt="Alege modul de răcire ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview '2) Control Ventilatoare'" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    case "${ch}" in
+        *"Auto"*)
+            clear
+            if systemctl list-unit-files imac-fanctl70.service >/dev/null 2>&1; then
+                sudo systemctl restart imac-fanctl70
+                systemctl status imac-fanctl70 --no-pager | head -n 10 || true
+            elif [[ -n "${SMC_HWMON}" ]]; then
+                echo 0 | sudo tee "${SMC_HWMON}/pwm1_enable" >/dev/null || true
+            fi
+            ryoku_pkg_pause
+            ;;
+        *"Gaming Turbo"*)
+            set_fan_pct 80
+            ryoku_pkg_pause
+            ;;
+        *"Full Speed"*)
+            set_fan_pct 100
+            ryoku_pkg_pause
+            ;;
+        *"Turație Manuală"*)
+            clear
+            echo "⚠️  ATENȚIE: Turațiile manuale foarte mici la temperaturi mari pot duce la supraîncălzire!"
+            read -r -p "Introdu procentul dorit (40–100): " pct
+            pct="${pct//[^0-9]/}"
+            if [[ -z "${pct}" || "${pct}" -lt 40 || "${pct}" -gt 100 ]]; then
+                echo "Valoare invalidă (alege între 40 și 100)."
+                ryoku_pkg_pause
+                return 0
+            fi
+            trap 'sudo systemctl restart imac-fanctl70 >/dev/null 2>&1 || true' EXIT
+            set_fan_pct "${pct}"
+            echo ""
+            read -r -p "Apasă ENTER când vrei să revină automat la profilul normal..." _
+            sudo systemctl restart imac-fanctl70 >/dev/null 2>&1 || true
+            trap - EXIT
+            echo "Ventilatorul a revenit la controlul automat imac-fanctl70."
+            ryoku_pkg_pause
+            ;;
+        *"senzorii"*)
+            clear
+            sensors | head -n 45
+            ryoku_pkg_pause
+            ;;
+    esac
+}
+
+menu_graphics() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+    while true; do
+        local ch
+        ch="$(
+            printf '%s\n' \
+                "✨ Image Sharpening / AMD CAS (vkBasalt 75%): PORNEȘTE" \
+                "✨ Image Sharpening / AMD CAS (vkBasalt): OPREȘTE" \
+                "⚡ Radeon Anti-Lag & Tearing (immediate + allow_tearing=true): PORNEȘTE" \
+                "⚡ Radeon Anti-Lag & Tearing: OPREȘTE" \
+                "🖼️  Wait for Vertical Refresh (V-Sync): Always Off (FPS deblocate)" \
+                "🖼️  Wait for Vertical Refresh (V-Sync): Application Controlled" \
+                "🖼️  Wait for Vertical Refresh (V-Sync): Always On" \
+                "🎨 Texture Filtering Quality: Performance (FPS maxime)" \
+                "🎨 Texture Filtering Quality: Standard" \
+                "🎨 Texture Filtering Quality: Quality (Anizotrop 16x)" \
+                "🧹 Reset Shader Cache (curăță cache-ul Vulkan / Mesa)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" ✨ Ryoku AMD • Opțiuni Grafice & Gaming " --border-label-pos=3 \
+                --prompt="Setare grafică ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+                --preview="\"${SELF_SCRIPT}\" --preview '3) Opțiuni Grafice'" \
+                --preview-window="right:55%:wrap:border-rounded"
+        )" || break
+
+        [[ "${ch}" == *"Înapoi"* ]] && break
+        clear
+        case "${ch}" in
+            *"vkBasalt 75%): PORNEȘTE"*)
+                mkdir -p "$(dirname "${VKBASALT_CONF}")"
+                cat > "${VKBASALT_CONF}" <<'EOF'
+effects = cas:tonemap
+casSharpness = 0.65
+tonemapExposure = 0.06
+tonemapGamma = 1.05
+tonemapSaturation = 0.22
+tonemapShadows = 0.04
+toggleKey = Home
+enableOnLaunch = True
+EOF
+                set_env_kv "ENABLE_VKBASALT" "1"
+                echo "[OK] vkBasalt CAS 0.65 + HDR Tonemap activat pentru jocurile noi!"
+                ;;
+            *"vkBasalt): OPREȘTE"*)
+                set_env_kv "ENABLE_VKBASALT" "__DELETE__"
+                echo "[OK] vkBasalt dezactivat."
+                ;;
+            *"Anti-Lag"*"PORNEȘTE"*)
+                set_env_kv "MESA_VK_WSI_PRESENT_MODE" "immediate"
+                hypr_eval "hl.config({ general = { allow_tearing = true }, render = { direct_scanout = 1 } })" || true
+                echo "[OK] Anti-Lag (MESA_VK_WSI_PRESENT_MODE=immediate + allow_tearing=true) activat!"
+                ;;
+            *"Anti-Lag"*"OPREȘTE"*)
+                set_env_kv "MESA_VK_WSI_PRESENT_MODE" "__DELETE__"
+                hypr_eval "hl.config({ general = { allow_tearing = false } })" || true
+                echo "[OK] Anti-Lag / tearing oprit."
+                ;;
+            *"V-Sync): Always Off"*)
+                set_env_kv "vblank_mode" "0"
+                set_env_kv "MESA_VK_WSI_PRESENT_MODE" "immediate"
+                echo "[OK] V-Sync Always Off activat (vblank_mode=0 + immediate)."
+                ;;
+            *"V-Sync): Application Controlled"*)
+                set_env_kv "vblank_mode" "__DELETE__"
+                set_env_kv "MESA_VK_WSI_PRESENT_MODE" "__DELETE__"
+                echo "[OK] V-Sync setat pe Application Controlled."
+                ;;
+            *"V-Sync): Always On"*)
+                set_env_kv "vblank_mode" "1"
+                set_env_kv "MESA_VK_WSI_PRESENT_MODE" "fifo"
+                echo "[OK] V-Sync Always On activat (fifo)."
+                ;;
+            *"Texture Filtering Quality: Performance"*)
+                set_env_kv "RADV_TEX_ANISO" "1"
+                set_env_kv "mesa_glthread" "true"
+                echo "[OK] Texture Filtering Quality: Performance (1x)."
+                ;;
+            *"Texture Filtering Quality: Standard"*)
+                set_env_kv "RADV_TEX_ANISO" "__DELETE__"
+                echo "[OK] Texture Filtering Quality: Standard (implicit joc)."
+                ;;
+            *"Texture Filtering Quality: Quality"*)
+                set_env_kv "RADV_TEX_ANISO" "16"
+                echo "[OK] Texture Filtering Quality: Quality (16x Anisotropic)."
+                ;;
+            *"Reset Shader Cache"*)
+                rm -rf "${HOME}"/.cache/mesa_shader_cache* "${HOME}"/.cache/radv_builtin_shaders* "${HOME}"/.cache/AMD* 2>/dev/null || true
+                echo "[OK] Cache-ul de shadere Vulkan/Mesa a fost curățat complet!"
+                ;;
+        esac
+        ryoku_pkg_pause
+    done
+}
+
+menu_display() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+    while true; do
+        local ch
+        ch="$(
+            printf '%s\n' \
+                "🔁 FreeSync / VRR: Off (0)" \
+                "🔁 FreeSync / VRR: Always On (1)" \
+                "🔁 FreeSync / VRR: Fullscreen Only (2)" \
+                "📐 Rezoluție eDP-1: 3840x2160@60 (4K Nativ Retina, scala 1.25)" \
+                "📐 Rezoluție eDP-1: 3200x1800@59.98 (scala 1.0)" \
+                "📐 Rezoluție eDP-1: 2560x1440@59.95 (QHD Gaming, scala 1.0)" \
+                "📐 Rezoluție eDP-1: 1920x1080@60.00 (FHD Gaming, scala 1.0)" \
+                "🔎 Scaling XWayland: Integer / Pixel-Perfect (nearest_neighbor ON)" \
+                "🔎 Scaling XWayland: Smooth Aspect Ratio (nearest_neighbor OFF)" \
+                "🌈 Color Depth: 10 bpc (Wide Color iMac19,1)" \
+                "🌈 Color Depth: 8 bpc (Standard sRGB)" \
+                "🎨 Culoare Ecran: Vivid Gaming (vibrance & contrast)" \
+                "🌙 Culoare Ecran: Warm / Night (lumină caldă)" \
+                "🧼 Culoare Ecran: Reset Default (Natural sRGB)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 🖥️  Ryoku AMD • Afișaj & Culoare " --border-label-pos=3 \
+                --prompt="Opțiune afișaj ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+                --preview="\"${SELF_SCRIPT}\" --preview '4) Opțiuni Afișaj'" \
+                --preview-window="right:55%:wrap:border-rounded"
+        )" || break
+
+        [[ "${ch}" == *"Înapoi"* ]] && break
+        clear
+        case "${ch}" in
+            *"VRR: Off"*)
+                hypr_eval "hl.config({ misc = { vrr = 0 } })" && echo "[OK] VRR = 0 (Off)"
+                ;;
+            *"VRR: Always On"*)
+                hypr_eval "hl.config({ misc = { vrr = 1 } })" && echo "[OK] VRR = 1 (Always On — notă: panoul eDP-1 raportează vrrCapable)"
+                ;;
+            *"VRR: Fullscreen Only"*)
+                hypr_eval "hl.config({ misc = { vrr = 2 } })" && echo "[OK] VRR = 2 (Fullscreen Only)"
+                ;;
+            *"3840x2160"*)
+                hypr_eval "hl.monitor({ output = \"eDP-1\", mode = \"3840x2160@60.00\", position = \"0x0\", scale = 1.25, cm = \"srgb\", bitdepth = 8, sdrbrightness = 1, supports_hdr = -1 })" && echo "[OK] Rezoluție setată: 3840x2160@60Hz (scala 1.25)"
+                ;;
+            *"3200x1800"*)
+                hypr_eval "hl.monitor({ output = \"eDP-1\", mode = \"3200x1800@59.98\", position = \"0x0\", scale = 1, cm = \"srgb\", bitdepth = 8, sdrbrightness = 1, supports_hdr = -1 })" && echo "[OK] Rezoluție setată: 3200x1800@59.98Hz (scala 1.0)"
+                ;;
+            *"2560x1440"*)
+                hypr_eval "hl.monitor({ output = \"eDP-1\", mode = \"2560x1440@59.95\", position = \"0x0\", scale = 1, cm = \"srgb\", bitdepth = 8, sdrbrightness = 1, supports_hdr = -1 })" && echo "[OK] Rezoluție setată: 2560x1440@59.95Hz (scala 1.0)"
+                ;;
+            *"1920x1080"*)
+                hypr_eval "hl.monitor({ output = \"eDP-1\", mode = \"1920x1080@60.00\", position = \"0x0\", scale = 1, cm = \"srgb\", bitdepth = 8, sdrbrightness = 1, supports_hdr = -1 })" && echo "[OK] Rezoluție setată: 1920x1080@60Hz (scala 1.0)"
+                ;;
+            *"nearest_neighbor ON"*)
+                hypr_eval "hl.config({ xwayland = { use_nearest_neighbor = true } })" && echo "[OK] Pixel-perfect Integer Scaling (nearest_neighbor = true)"
+                ;;
+            *"nearest_neighbor OFF"*)
+                hypr_eval "hl.config({ xwayland = { use_nearest_neighbor = false } })" && echo "[OK] Smooth Bilinear Scaling (nearest_neighbor = false)"
+                ;;
+            *"10 bpc"*)
+                hypr_eval "hl.monitor({ output = \"eDP-1\", mode = \"3840x2160@60.00\", position = \"0x0\", scale = 1.25, cm = \"srgb\", bitdepth = 10, sdrbrightness = 1, supports_hdr = -1 })" && echo "[OK] Color Depth: 10 bpc activat pe eDP-1!"
+                ;;
+            *"8 bpc"*)
+                hypr_eval "hl.monitor({ output = \"eDP-1\", mode = \"3840x2160@60.00\", position = \"0x0\", scale = 1.25, cm = \"srgb\", bitdepth = 8, sdrbrightness = 1, supports_hdr = -1 })" && echo "[OK] Color Depth: 8 bpc activat pe eDP-1!"
+                ;;
+            *"Vivid Gaming"*)
+                hypr_eval "hl.config({ decoration = { screen_shader = \"${SHADER_VIVID}\" } })" && echo "[OK] Profil culoare Vivid Gaming aplicat!"
+                ;;
+            *"Warm / Night"*)
+                hypr_eval "hl.config({ decoration = { screen_shader = \"${SHADER_WARM}\" } })" && echo "[OK] Profil culoare Warm / Night aplicat!"
+                ;;
+            *"Reset Default"*)
+                hypr_eval "hl.config({ decoration = { screen_shader = \"\" } })" && echo "[OK] Shader resetat la Natural sRGB!"
+                ;;
+        esac
+        ryoku_pkg_pause
+    done
+}
+
+menu_monitor() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+    local ch
+    ch="$(
+        printf '%s\n' \
+            "📈 Monitorizare Live GPU (radeontop sau senzori la 1s)" \
+            "🔍 Specificații Complete Hardware (GPU, Vulkan, OpenGL, Display)" \
+            "📋 Copiază Steam Launch Options (Performance + RADV)" \
+            "📋 Copiază Steam Launch Options (Performance + CAS Sharpening 75%)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📊 Ryoku AMD • Monitorizare & Steam " --border-label-pos=3 \
+            --prompt="Alege opțiunea ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview '5) Monitorizare Live'" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    case "${ch}" in
+        *"Monitorizare Live"*)
+            if command -v radeontop >/dev/null 2>&1; then
+                radeontop -c || true
+            else
+                watch -n 1 "${SELF_SCRIPT} --preview '5) Monitorizare Live'" || true
+            fi
+            ;;
+        *"Specificații Complete"*)
+            clear
+            echo "=== PCI & Kernel ==="
+            lspci -k | grep -EA3 'VGA|3D' || true
+            echo ""
+            echo "=== Vulkan (RADV) ==="
+            vulkaninfo --summary 2>/dev/null | grep -E "apiVersion|deviceName|driverName|driverInfo" || true
+            echo ""
+            echo "=== OpenGL (Mesa) ==="
+            glxinfo -B 2>/dev/null | grep -E "OpenGL vendor|OpenGL renderer|OpenGL version" || true
+            echo ""
+            echo "=== Display Hyprland ==="
+            hypr_cmd monitors 2>/dev/null | head -n 30 || true
+            ryoku_pkg_pause
+            ;;
+        *"RADV)"*)
+            local opts="AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco,nggc MESA_VK_WSI_PRESENT_MODE=immediate gamemoderun %command%"
+            printf '%s' "${opts}" | wl-copy 2>/dev/null || true
+            clear
+            echo "Copiat în clipboard (wl-copy):"
+            echo "  ${opts}"
+            ryoku_pkg_pause
+            ;;
+        *"CAS Sharpening"*)
+            local opts="AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco ENABLE_VKBASALT=1 gamemoderun %command%"
+            printf '%s' "${opts}" | wl-copy 2>/dev/null || true
+            clear
+            echo "Copiat în clipboard (wl-copy):"
+            echo "  ${opts}"
+            ryoku_pkg_pause
+            ;;
+    esac
+}
+
+install_deps() {
+    local miss_repo=() miss_aur=() p
+    for p in "${REPO_PKGS[@]}"; do
+        pacman -Q "${p}" >/dev/null 2>&1 || miss_repo+=("${p}")
+    done
+    for p in "${AUR_PKGS[@]}"; do
+        pacman -Q "${p}" >/dev/null 2>&1 || miss_aur+=("${p}")
+    done
+    clear
+    if [[ ${#miss_repo[@]} -eq 0 && ${#miss_aur[@]} -eq 0 ]]; then
+        echo "Toate uneltele AMD sunt deja instalate!"
+        ryoku_pkg_pause
+        return 0
+    fi
+    if [[ ${#miss_repo[@]} -gt 0 ]]; then
+        echo "Se instalează din depozitele oficiale:"
+        printf '  • %s\n' "${miss_repo[@]}"
+        sudo pacman -S --needed "${miss_repo[@]}" || true
+    fi
+    if [[ ${#miss_aur[@]} -gt 0 ]]; then
+        echo "Se instalează din AUR:"
+        printf '  • %s\n' "${miss_aur[@]}"
+        if command -v paru >/dev/null 2>&1; then
+            paru -S --needed "${miss_aur[@]}" || true
+        elif command -v yay >/dev/null 2>&1; then
+            yay -S --needed "${miss_aur[@]}" || true
+        fi
+    fi
+    ryoku_pkg_pause
+}
+
+enable_ppfeaturemask() {
+    clear
+    if grep -q "amdgpu.ppfeaturemask=0xffffffff" /proc/cmdline 2>/dev/null; then
+        echo "[OK] amdgpu.ppfeaturemask=0xffffffff este DEJA activ în kernel!"
+        ryoku_pkg_pause
+        return 0
+    fi
+    echo "Acest pas activează controlul complet AMD Polaris PowerPlay / Overdrive"
+    echo "(amdgpu.ppfeaturemask=0xffffffff) în bootloader-ul Limine, cu backup."
+    echo ""
+    if [[ ! -f /etc/default/limine ]]; then
+        echo "Nu am găsit /etc/default/limine."
+        ryoku_pkg_pause
+        return 1
+    fi
+    local ts
+    ts="$(date +%Y%m%d-%H%M%S)"
+    sudo cp -p /etc/default/limine "/etc/default/limine.bak-${ts}"
+    sudo cp -p /boot/limine.conf "/boot/limine.conf.bak-${ts}" 2>/dev/null || true
+    echo "[OK] Copii de siguranță create (.bak-${ts})."
+    if ! grep -q "amdgpu.ppfeaturemask=0xffffffff" /etc/default/limine; then
+        printf '\nKERNEL_CMDLINE[default]+=" amdgpu.ppfeaturemask=0xffffffff"\n' | sudo tee -a /etc/default/limine >/dev/null
+    fi
+    sudo limine-update
+    echo ""
+    echo "[OK] Limine actualizat! Repornește sistemul (reboot) ca să intre în vigoare."
+    ryoku_pkg_pause
+}
+
+menu_setup() {
+    local FZF_COLORS
+    FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+    local ch
+    ch="$(
+        printf '%s\n' \
+            "📦 Instalează unelte lipsă AMD (lact, radeontop, wlr-randr, gammastep, hyprshade)" \
+            "⚡ Activează amdgpu.ppfeaturemask=0xffffffff în Limine (cu backup)" \
+            "🖥️  Deschide LACT (AMD GPU GUI + Profil Gaming Maxim)" \
+            "🚀 Forțează Profil Performanță GPU (high + 3D_FULL_SCREEN)" \
+            "⚖️  Revino la Profil Echilibrat GPU (auto)" \
+            "⬅️  Înapoi" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 🔧 Ryoku AMD • Pregătire & Bootloader " --border-label-pos=3 \
+            --prompt="Acțiune ❯ " --pointer="▶" --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview '6) Pregătire'" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || return 0
+
+    case "${ch}" in
+        *"Instalează"*) install_deps ;;
+        *"ppfeaturemask"*) enable_ppfeaturemask ;;
+        *"LACT"*)
+            if command -v lact >/dev/null 2>&1; then
+                nohup setsid -f lact gui >/dev/null 2>&1 </dev/null &
+            else
+                install_deps
+            fi
+            ;;
+        *"Performanță GPU"*)
+            "${HOME}/.local/bin/ryoku-gamming" perf high || true
+            read -r -n 1 -s -p "Apasă orice tastă..." || true
+            ;;
+        *"Echilibrat GPU"*)
+            "${HOME}/.local/bin/ryoku-gamming" perf auto || true
+            read -r -n 1 -s -p "Apasă orice tastă..." || true
+            ;;
+    esac
+}
+
+SELF_SCRIPT="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")"
+
+case "${1:-}" in
+    --preview)
+        shift
+        preview_telemetry "${1:-}"
+        exit 0
+        ;;
+    --deps)
+        install_deps
+        exit 0
+        ;;
+    --ppfeaturemask)
+        enable_ppfeaturemask
+        exit 0
+        ;;
+esac
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+while true; do
+    choice="$(
+        printf '%s\n' \
+            "🎮 1) Profiluri Globale de Gaming (Performance / Balanced / Eco)" \
+            "🌀 2) Control Ventilatoare & Răcire (Auto / Turbo 80% / Full / Manual)" \
+            "✨ 3) Opțiuni Grafice & Gaming (CAS 75%, Anti-Lag, V-Sync, Cache)" \
+            "🖥️  4) Opțiuni Afișaj & Culoare (VRR, Rezoluție, 10bpc, Vivid/Night)" \
+            "📊 5) Monitorizare Live, Hardware Specs & Steam Launch Options" \
+            "🔧 6) Pregătire Unelte AMD & amdgpu.ppfeaturemask (Limine)" \
+            "🚪 Ieși" | fzf \
+            --ansi \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 󰢮 Ryoku • AMD Radeon Pro 580X Adrenalin Control " \
+            --border-label-pos=3 \
+            --prompt="Alege secțiunea ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="ENTER: deschide │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="\"${SELF_SCRIPT}\" --preview {}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    )" || exit 0
+
+    case "${choice}" in
+        *"1) Profiluri Globale"*) menu_profiles ;;
+        *"2) Control Ventilatoare"*) menu_fans ;;
+        *"3) Opțiuni Grafice"*) menu_graphics ;;
+        *"4) Opțiuni Afișaj"*) menu_display ;;
+        *"5) Monitorizare Live"*) menu_monitor ;;
+        *"6) Pregătire"*) menu_setup ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

@@ -1,0 +1,647 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+ryoku_ensure_single_tty "Ryoku • Camere Supraveghere DDMs" "${BASH_SOURCE[0]}" "$@"
+
+CORE="${HOME}/.local/lib/ryoku-camere-core.py"
+MPV_LUA="${HOME}/.local/lib/ryoku_mpv_cam.lua"
+DMSS_PB="${HOME}/.local/lib/ryoku_dmss_playback.py"
+CONF="${HOME}/.config/ryoku-camere/camere.json"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+AUDIO_BOOST_AF="lavfi=[volume=3.2,acompressor=threshold=-20dB:ratio=4:attack=5:release=100]"
+
+check_deps() {
+    clear
+    local needed=(mpv ffmpeg nmap curl python3 wl-clipboard fzf)
+    local missing=() p
+    for p in "${needed[@]}"; do
+        pacman -Qi "${p}" >/dev/null 2>&1 || missing+=("${p}")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        echo "✅ Toate pachetele necesare pentru camerele DDM's sunt instalate."
+    else
+        echo "📦 Pachete lipsă detectate: ${missing[*]}"
+        sudo pacman -S --needed "${missing[@]}" || true
+    fi
+    ryoku_pkg_pause
+}
+
+scan_and_add() {
+    set +e
+    clear
+    echo "🔎 SCANARE AUTOMATĂ DVR & CAMERE DDM's PE REȚEAUA LOCALĂ"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "⏳ Scanez automat rețeaua, ONVIF și canalele DVR fără să tastezi nimic..."
+    local res_json
+    res_json="$(python3 "${CORE}" auto-scan)"
+    if [[ -z "${res_json}" ]]; then
+        res_json="{}"
+    fi
+
+    local summary_status
+    summary_status="$(printf '%s' "${res_json}" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    d = {}
+added = d.get("added", [])
+auth_req = d.get("auth_required", [])
+cam_hosts = d.get("cam_hosts", [])
+total = d.get("total_saved", 0)
+print(f"STATUS\t{len(added)}\t{len(auth_req)}\t{len(cam_hosts)}\t{total}")
+for c in added:
+    print(f"ADDED\t{c[\"name\"]}\t{c[\"ip\"]}\t{c[\"main_path\"]}")
+for a in auth_req:
+    ports = ",".join(str(p) for p in a.get("ports", []))
+    print(f"AUTH\t{a[\"ip\"]}\t{ports}")
+' 2>/dev/null || printf 'STATUS\t0\t0\t0\t0\n')"
+
+    local n_added=0 n_auth=0 n_hosts=0 n_total=0
+    local auth_ips=()
+    while IFS=$'\t' read -r kind f1 f2 f3 f4; do
+        case "${kind}" in
+            STATUS)
+                n_added="${f1:-0}"; n_auth="${f2:-0}"; n_hosts="${f3:-0}"; n_total="${f4:-0}"
+                ;;
+            ADDED)
+                echo "  ✅ Salvat automat: ${f1} (${f2} -> ${f3})"
+                ;;
+            AUTH)
+                auth_ips+=("${f1} (porturi: ${f2})")
+                ;;
+        esac
+    done <<< "${summary_status}"
+
+    echo ""
+    if [[ "${n_added}" -gt 0 ]]; then
+        echo "🎉 Gata! Am găsit și salvat automat ${n_added} canale/camere DDM's (total salvate: ${n_total})."
+    elif [[ "${n_hosts}" -gt 0 && "${n_auth}" -eq 0 && "${n_total}" -gt 0 ]]; then
+        echo "✅ Camerele DDM's detectate în rețea sunt deja salvate (total: ${n_total})."
+    fi
+
+    if [[ "${n_auth}" -gt 0 ]]; then
+        echo "🔐 Am detectat DVR / cameră DDM's care cere parolă personalizată:"
+        printf '   • %s\n' "${auth_ips[@]}"
+        echo ""
+        echo "💡 Introdu parola DVR-ului o singură dată (sau ENTER fără nimic pentru a sări):"
+        local first_ip="${auth_ips[0]%% *}"
+        local cam_user cam_pass
+        read -r -p "Utilizator DVR/cameră [admin]: " cam_user
+        cam_user="${cam_user:-admin}"
+        read -rs -p "Parolă DVR/cameră (ENTER pentru a sări): " cam_pass
+        echo ""
+        if [[ -n "${cam_pass}" ]]; then
+            echo "⏳ Caut automat toate canalele pe ${first_ip}..."
+            local auth_res
+            auth_res="$(python3 "${CORE}" auto-scan "${cam_user}" "${cam_pass}")"
+            printf '%s' "${auth_res}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+added = d.get("added", [])
+if added:
+    print(f"✅ Am găsit și salvat {len(added)} canale/camere noi:")
+    for c in added:
+        print(f"  • {c[\"name\"]} ({c[\"ip\"]} -> {c[\"main_path\"]})")
+else:
+    print("⚠️ Nu s-au putut deschide streamurile RTSP cu acești parametri. Verifică parola sau activează RTSP/ONVIF din meniul DVR.")
+' 2>/dev/null || true
+        fi
+    elif [[ "${n_hosts}" -eq 0 ]]; then
+        echo "⚠️ Nu am detectat automat niciun DVR sau cameră DDM's cu porturi RTSP/ONVIF/34567/37777 active."
+        local lines
+        lines="$(printf '%s' "${res_json}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for item in d.get("devices", []):
+    ports = ",".join(str(p) for p in item.get("ports", [])) or "activ LAN"
+    print(f"{item[\"ip\"]:<16} [porturi: {ports}]")
+' 2>/dev/null || true)"
+        if [[ -n "${lines}" ]]; then
+            local sel picked_ip=""
+            sel=$(
+                printf '%s\n%s\n' "${lines}" "⬅️  Înapoi în meniu" | fzf \
+                    --layout=reverse --border=rounded \
+                    --border-label=" 📡 Dispozitive LAN găsite (opțional) " \
+                    --header="ENTER: încearcă auto-detectare pe acest IP │ ESC: înapoi" \
+                    --color="${FZF_COLORS}"
+            ) || true
+            if [[ -n "${sel}" && "${sel}" != *"Înapoi"* ]]; then
+                picked_ip="$(echo "${sel}" | awk '{print $1}')"
+                if [[ -n "${picked_ip}" ]]; then
+                    echo "⏳ Încerc detectare automată pe ${picked_ip}..."
+                    python3 "${CORE}" discover-ip "${picked_ip}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for c in d.get("added", []):
+    print(f"  ✅ Salvat: {c[\"name\"]} ({c[\"ip\"]} -> {c[\"main_path\"]})")
+if not d.get("added"):
+    print("⚠️ Nu a răspuns ca DVR/cameră DDM'\''s.")
+' 2>/dev/null || true
+                fi
+            fi
+        fi
+    fi
+
+    ryoku_pkg_pause
+    set -e
+}
+
+pick_camera_idx() {
+    local sel
+    sel=$(
+        python3 "${CORE}" list | grep -v "^⚠️" | fzf \
+            --ansi --layout=reverse --border=rounded \
+            --border-label=" 📹 Alege Camera DDM's (🎤 = Audio ON) " \
+            --header="ENTER: selectează │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="python3 '${CORE}' preview {}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || return 1
+    echo "${sel}" | awk '{print $1}'
+}
+
+launch_live_mpv() {
+    local idx="$1"
+    local q="${2:-main}"
+    local url_main url_sub target_url q_label
+    url_main="$(python3 "${CORE}" url "${idx}" main)"
+    url_sub="$(python3 "${CORE}" url "${idx}" sub)"
+    local urls_file="/tmp/ryoku-cam-urls-${idx}.txt"
+    printf '%s\n%s\n' "${url_main}" "${url_sub}" > "${urls_file}"
+    local sock="/tmp/ryoku-cam-mpv-${idx}.sock"
+    rm -f "${sock}" 2>/dev/null || true
+
+    if [[ "${q}" == "sub" ]]; then
+        target_url="${url_sub}"
+        q_label="SD Rapid"
+        mpv --profile=low-latency --no-cache --rtsp-transport=tcp \
+            --hwdec=auto-safe --scale=spline36 --sharpen=0.30 --video-aspect-override=16:9 \
+            --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
+            --input-ipc-server="${sock}" \
+            --script="${MPV_LUA}" \
+            --script-opts="ryoku_cam-urls_file=${urls_file},ryoku_cam-ryoku_q=${q}" \
+            --title="Ryoku Cameră DDM's #${idx} [${q_label}] (H: HD⇄SD | C: Claritate+ | B: Boost Audio | M: Mute | 9/0: Vol)" \
+            "${target_url}" >/dev/null 2>&1 &
+    else
+        target_url="${url_main}"
+        q_label="Full HD Cristal"
+        mpv --vo=gpu --hwdec=auto-safe \
+            --scale=ewa_lanczossharp --cscale=spline36 --dscale=mitchell --sharpen=0.55 \
+            --video-aspect-override=16:9 --vd-lavc-threads=4 \
+            --demuxer-lavf-o=rtsp_transport=tcp --demuxer-lavf-probesize=65536 --demuxer-lavf-analyzeduration=0.6 \
+            --cache=no --demuxer-readahead-secs=0.25 --untimed \
+            --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
+            --input-ipc-server="${sock}" \
+            --script="${MPV_LUA}" \
+            --script-opts="ryoku_cam-urls_file=${urls_file},ryoku_cam-ryoku_q=${q}" \
+            --title="Ryoku Cameră DDM's #${idx} [${q_label}] (H: HD⇄SD | C: Claritate+ | B: Boost Audio | M: Mute | 9/0: Vol)" \
+            "${target_url}" >/dev/null 2>&1 &
+    fi
+}
+
+unlimited_recording_menu() {
+    local idx="$1"
+    local target_secs="${2:-0}"
+    local st_json is_active elapsed size_mb fpath max_str
+    st_json="$(python3 "${CORE}" unlim-status "${idx}")"
+    read -r is_active elapsed size_mb max_str fpath < <(printf '%s' "${st_json}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("1" if d.get("active") else "0", d.get("elapsed_str","00:00:00"), d.get("size_mb",0), d.get("max_str","-"), d.get("file",""))
+' 2>/dev/null || echo "0 00:00:00 0 - ")
+
+    if [[ "${is_active}" == "1" ]]; then
+        clear
+        echo "🔴 ÎNREGISTRARE ÎN CURS (Camera #${idx})"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "📁 Fișier: ${fpath}"
+        [[ "${max_str}" != "-" ]] && echo "⏱️  Durată țintă configurată: ${max_str}"
+        echo "💡 Apasă ENTER sau Q pentru a OPRI înregistrarea acum, sau B/ESC pentru a o lăsa să continue în fundal."
+        echo ""
+        while true; do
+            st_json="$(python3 "${CORE}" unlim-status "${idx}")"
+            read -r is_active elapsed size_mb max_str < <(printf '%s' "${st_json}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("1" if d.get("active") else "0", d.get("elapsed_str","00:00:00"), d.get("size_mb",0), d.get("max_str","-"))
+' 2>/dev/null || echo "0 00:00:00 0 -")
+            if [[ "${is_active}" != "1" ]]; then
+                echo ""
+                echo "✅ Înregistrarea temporizată s-a încheiat și a fost salvată!"
+                ryoku_pkg_pause
+                return 0
+            fi
+            local t_disp="${elapsed}"
+            [[ "${max_str}" != "-" ]] && t_disp="${elapsed} / ${max_str}"
+            printf '\r⏱️  Timp scurs: %s  │  💾 Salvat: %.1f MB   [ENTER/Q = Stop | B = Lasă în fundal] ' "${t_disp}" "${size_mb}"
+            local key=""
+            if IFS= read -rsn1 -t 1 key; then
+                case "${key}" in
+                    b|B|$'\e')
+                        echo ""
+                        echo "ℹ️ Înregistrarea continuă în fundal!"
+                        sleep 1
+                        return 0
+                        ;;
+                    ""|q|Q|s|S)
+                        echo ""
+                        echo "⏹️  Opresc înregistrarea curat..."
+                        python3 "${CORE}" unlim-stop "${idx}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(f"✅ Salvat: {d.get(\"file\",\"\")} ({d.get(\"size_mb\",0)} MB)")
+'
+                        ryoku_pkg_pause
+                        return 0
+                        ;;
+                esac
+            fi
+        done
+    else
+        clear
+        if [[ "${target_secs}" -gt 0 ]]; then
+            echo "⏱️  Pornesc înregistrarea HD cu sunet AAC (durată limită: ${target_secs}s, în fundal)..."
+        else
+            echo "♾️  Pornesc înregistrarea nelimitată (Main Stream HD + Audio AAC, zero încărcare CPU)..."
+        fi
+        python3 "${CORE}" unlim-start "${idx}" "${target_secs}" >/dev/null
+        unlimited_recording_menu "${idx}"
+    fi
+}
+
+timed_recording_menu() {
+    local idx="$1"
+    local pick secs=0 custom_val unit
+    pick="$(printf '%s\n' \
+        "60    │ ⏱️  1 Minut" \
+        "300   │ ⏱️  5 Minute" \
+        "900   │ ⏱️  15 Minute" \
+        "1800  │ ⏱️  30 Minute" \
+        "3600  │ 🕐 1 Oră" \
+        "10800 │ 🕒 3 Ore" \
+        "21600 │ 🕕 6 Ore" \
+        "43200 │ 🕛 12 Ore" \
+        "86400 │ 📆 24 Ore (Complet)" \
+        "custom│ 🎛️  Durată Personalizată (minute sau ore, max 24h)" \
+        "Înapoi" | fzf \
+        --layout=reverse --border=rounded \
+        --border-label=" ⏱️ Durată Înregistrare (până la 24 Ore) " \
+        --header="Se salvează în ~/Videos/Camere-DDMs/Nelimitat/ (HD + Audio AAC, protecție MP4 fragmentat)" \
+        --color="${FZF_COLORS}" || true)"
+    [[ -z "${pick}" || "${pick}" == "Înapoi" ]] && return 0
+
+    local code="${pick%%│*}"
+    code="${code// /}"
+    if [[ "${code}" == "custom" ]]; then
+        clear
+        echo "🎛️  DURATĂ PERSONALIZATĂ ÎNREGISTRARE (MAXIM 24 ORE = 1440 MINUTE)"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        read -r -p "Introdu durata (ex: 45m, 2h, 8h, 24h sau minute simple ex: 120): " custom_val || true
+        custom_val="${custom_val// /}"
+        if [[ "${custom_val}" =~ ^([0-9]+)[hH]$ ]]; then
+            secs=$(( ${BASH_REMATCH[1]} * 3600 ))
+        elif [[ "${custom_val}" =~ ^([0-9]+)[mM]?$ ]]; then
+            secs=$(( ${BASH_REMATCH[1]} * 60 ))
+        else
+            echo "⚠️ Format invalid. Folosește ex: 30m, 2h, 24h."
+            ryoku_pkg_pause
+            return 0
+        fi
+        (( secs < 10 )) && secs=60
+        (( secs > 86400 )) && secs=86400
+    else
+        secs="${code}"
+    fi
+    unlimited_recording_menu "${idx}" "${secs}"
+}
+
+launch_dmss_playback() {
+    local idx="${1:-1}"
+    nohup python3 "${DMSS_PB}" "${idx}" >/dev/null 2>&1 &
+}
+
+playback_dvr_channel() {
+    local idx="$1"
+    clear
+    local today
+    today="$(date +%Y-%m-%d)"
+    echo "🎞️  REDARE ÎNREGISTRĂRI DIRECT DE PE HDD DVR/NVR (Camera #${idx})"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    read -r -p "Data căutării [${today}]: " qdate
+    qdate="${qdate:-${today}}"
+    echo "⏳ Caut înregistrările pe HDD-ul DVR-ului pentru ${qdate}..."
+    local dvr_list
+    dvr_list="$(python3 "${CORE}" dvr-search "${idx}" "${qdate}" || true)"
+    if [[ -z "${dvr_list}" ]]; then
+        echo "⚠️ Nu am găsit segmente înregistrate pe DVR pentru ${qdate} (sau DVR-ul nu suportă HTTP mediaFileFind)."
+        ryoku_pkg_pause
+        return 0
+    fi
+    local sel url
+    sel=$(
+        printf '%s\n' "${dvr_list}" | fzf \
+            --delimiter=$'\t' --with-nth=1 \
+            --layout=reverse --border=rounded \
+            --border-label=" 📼 Înregistrări HDD DVR • ${qdate} " \
+            --header="ENTER: redă în mpv (←/→ derulare • [/] viteză) │ ESC: înapoi" \
+            --color="${FZF_COLORS}"
+    ) || return 0
+    url="$(printf '%s' "${sel}" | awk -F'\t' '{print $2}')"
+    if [[ -n "${url}" ]]; then
+        mpv --rtsp-transport=tcp --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
+            --osd-level=3 --title="Ryoku Playback DVR #${idx} (${qdate})" "${url}" >/dev/null 2>&1 &
+    fi
+}
+
+playback_menu() {
+    while true; do
+        local pb_choice
+        pb_choice=$(
+            printf '%s\n' \
+                "🗄️  Redare HDD DVR/NVR (Stil DMSS • Listă Camere Sus & Timeline 24h)" \
+                "📼 Redare HDD DVR/NVR (Listă Rapidă în Terminal fzf)" \
+                "💽 Înregistrări Locale pe SSD 4 TB (~/Videos/Camere-DDMs)" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 🎞️  Redare Înregistrări (Playback SSD & DVR/NVR) " \
+                --header="ENTER: alege sursa │ ESC: înapoi" \
+                --color="${FZF_COLORS}"
+        ) || return 0
+
+        case "${pb_choice}" in
+            *"Stil DMSS"*)
+                local cid
+                cid="$(pick_camera_idx || true)"
+                [[ -n "${cid}" ]] && launch_dmss_playback "${cid}"
+                ;;
+            *"Listă Rapidă"*)
+                local cid
+                cid="$(pick_camera_idx || true)"
+                [[ -n "${cid}" ]] && playback_dvr_channel "${cid}"
+                ;;
+            *"Locale pe SSD"*)
+                local files sel fp
+                files="$(python3 "${CORE}" local-list || true)"
+                if [[ -z "${files}" ]]; then
+                    clear
+                    echo "ℹ️ Nu există încă înregistrări video salvate în ~/Videos/Camere-DDMs/."
+                    ryoku_pkg_pause
+                    continue
+                fi
+                sel=$(
+                    printf '%s\n' "${files}" | fzf \
+                        --delimiter=$'\t' --with-nth=1 \
+                        --layout=reverse --border=rounded \
+                        --border-label=" 💽 Înregistrări Locale SSD 4 TB " \
+                        --header="ENTER: redă în mpv (←/→ derulare • [/] viteză) │ ESC: înapoi" \
+                        --color="${FZF_COLORS}"
+                ) || continue
+                fp="$(printf '%s' "${sel}" | awk -F'\t' '{print $2}')"
+                [[ -n "${fp}" ]] && mpv --osd-level=3 --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" --title="Ryoku Playback Local" "${fp}" >/dev/null 2>&1 &
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+ptz_controller() {
+    local idx="$1"
+    clear
+    echo "🎮 CONTROL PTZ & FUNCȚII INTELIGENTE ONVIF (Camera #${idx})"
+    echo "════════════════════════════════════════════════════════════"
+    echo "  W / Săgeată Sus    : Sus          S / Săgeată Jos     : Jos"
+    echo "  A / Săgeată Stânga : Stânga       D / Săgeată Dreapta : Dreapta"
+    echo "  + / -              : Zoom In/Out  1 / 2 / 3 / 4       : Preset (Poartă/Curte/Intrare/Parcare)"
+    echo "  F1..F4             : Salvează Preset 1..4"
+    echo "  L / O              : Proiector LED ON / OFF"
+    echo "  B                  : Sirenă / Alarmă"
+    echo "  P                  : Captură Foto instantanee"
+    echo "  Q / ESC            : Înapoi"
+    echo "════════════════════════════════════════════════════════════"
+    while true; do
+        local k=""
+        IFS= read -rsn1 k || break
+        if [[ "${k}" == $'\e' ]]; then
+            local k2=""
+            IFS= read -rsn2 -t 0.05 k2 || true
+            case "${k2}" in
+                "[A") k="UP" ;;
+                "[B") k="DOWN" ;;
+                "[D") k="LEFT" ;;
+                "[C") k="RIGHT" ;;
+                "") break ;;
+            esac
+        fi
+        case "${k}" in
+            q|Q) break ;;
+            w|W|UP)    python3 "${CORE}" ptz "${idx}" up ;;
+            s|S|DOWN)  python3 "${CORE}" ptz "${idx}" down ;;
+            a|A|LEFT)  python3 "${CORE}" ptz "${idx}" left ;;
+            d|D|RIGHT) python3 "${CORE}" ptz "${idx}" right ;;
+            +|"=")     python3 "${CORE}" ptz "${idx}" zoom_in ;;
+            -|"_")     python3 "${CORE}" ptz "${idx}" zoom_out ;;
+            1|2|3|4)   python3 "${CORE}" ptz "${idx}" "preset_${k}" ;;
+            l|L)       python3 "${CORE}" ptz "${idx}" led_on ;;
+            o|O)       python3 "${CORE}" ptz "${idx}" led_off ;;
+            b|B)       python3 "${CORE}" ptz "${idx}" siren ;;
+            p|P)       python3 "${CORE}" snapshot "${idx}" ;;
+        esac
+    done
+}
+
+camera_actions() {
+    local idx="$1"
+    while true; do
+        local st_json is_rec rec_label
+        st_json="$(python3 "${CORE}" unlim-status "${idx}")"
+        read -r is_rec el_str mb_val < <(printf '%s' "${st_json}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("1" if d.get("active") else "0", d.get("elapsed_str","00:00:00"), d.get("size_mb",0))
+' 2>/dev/null || echo "0 00:00:00 0")
+        if [[ "${is_rec}" == "1" ]]; then
+            rec_label="⏹️  Oprește / Monitorizează Înregistrarea Nelimitată (Activă: ${el_str} • ${mb_val} MB)"
+        else
+            rec_label="♾️  Înregistrare Nelimitată (Start / Stop manual, cu sunet)"
+        fi
+
+        local act
+        act=$(
+            printf '%s\n' \
+                "📺 Vizionare Live Ecran Mare (HD Cristal • Audio ON • H: HD⇄SD, C: Claritate+, M: Mute, 9/0: Vol)" \
+                "⚡ Vizionare Live Rapidă (SD Sub Stream • Fluid)" \
+                "🔄 Comută Live în Fereastra Deschisă → Calitate HD (Main)" \
+                "⚡ Comută Live în Fereastra Deschisă → Calitate SD (Sub)" \
+                "🔇 Sunet Live: Mute / Unmute (M)" \
+                "🔊 Sunet Live: Audio Boost Microfon (+10dB / 230%)" \
+                "🔊 Sunet Live: Volum +15% (0)" \
+                "🔉 Sunet Live: Volum -15% (9)" \
+                "🪟 Picture-in-Picture (Colț Ecran • Mereu Deasupra)" \
+                "${rec_label}" \
+                "⏱️  Înregistrare Temporizată (1 min → 24 Ore)" \
+                "🎞️  Redare Înregistrări HDD DVR (DMSS Timeline 24h)" \
+                "📼 Redare Înregistrări HDD DVR (Listă Terminal)" \
+                "🎮 Control PTZ, Presetări, Proiector LED & Sirenă" \
+                "📸 Captură Foto Instantanee (~/Pictures/Camere-DDMs)" \
+                "🚨 Monitorizare Alertă Mișcare (Motion Detect + Notificări)" \
+                "📋 Copiază Link RTSP în Clipboard" \
+                "🗑️  Șterge această cameră" \
+                "⬅️  Înapoi" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 📹 Acțiuni Cameră DDM's #${idx} " \
+                --header="În live mpv: [H] HD⇄SD | [C] Claritate+ | [M] Mute | [9/0] Volum" \
+                --color="${FZF_COLORS}" \
+                --preview="python3 '${CORE}' preview '${idx}'" \
+                --preview-window="right:55%:wrap:border-rounded"
+        ) || return 0
+
+        local url_main
+        url_main="$(python3 "${CORE}" url "${idx}" main)"
+
+        case "${act}" in
+            *"Ecran Mare"*) launch_live_mpv "${idx}" "main" ;;
+            *"Rapidă (SD"*) launch_live_mpv "${idx}" "sub" ;;
+            *"Calitate HD"*) python3 "${CORE}" mpv-ipc "${idx}" hd >/dev/null 2>&1 || true ;;
+            *"Calitate SD"*) python3 "${CORE}" mpv-ipc "${idx}" sd >/dev/null 2>&1 || true ;;
+            *"Mute / Unmute"*) python3 "${CORE}" mpv-ipc "${idx}" mute >/dev/null 2>&1 || true ;;
+            *"Audio Boost"*) python3 "${CORE}" mpv-ipc "${idx}" vol_boost >/dev/null 2>&1 || true ;;
+            *"Volum +15%"*) python3 "${CORE}" mpv-ipc "${idx}" vol_up >/dev/null 2>&1 || true ;;
+            *"Volum -15%"*) python3 "${CORE}" mpv-ipc "${idx}" vol_down >/dev/null 2>&1 || true ;;
+            *"Picture-in-Picture"*)
+                local url_sub
+                url_sub="$(python3 "${CORE}" url "${idx}" sub)"
+                mpv --vo=gpu --hwdec=auto-safe --scale=spline36 --sharpen=0.35 --video-aspect-override=16:9 --rtsp-transport=tcp --cache=no --no-audio --autofit=520x295 --title="Ryoku-Camere-PiP" "${url_sub}" >/dev/null 2>&1 &
+                ;;
+            *"Înregistrare Nelimitată"*|*"Oprește / Monitorizează"*) unlimited_recording_menu "${idx}" ;;
+            *"Înregistrare Temporizată"*) timed_recording_menu "${idx}" ;;
+            *"DMSS Timeline"*) launch_dmss_playback "${idx}" ;;
+            *"Listă Terminal"*) playback_dvr_channel "${idx}" ;;
+            *"Control PTZ"*) ptz_controller "${idx}" ;;
+            *"Captură Foto"*)
+                clear
+                python3 "${CORE}" snapshot "${idx}"
+                ryoku_pkg_pause
+                ;;
+            *"Mișcare"*)
+                clear
+                python3 "${CORE}" motion "${idx}"
+                ryoku_pkg_pause
+                ;;
+            *"Copiază Link"*)
+                printf '%s' "${url_main}" | wl-copy
+                ;;
+            *"Șterge"*)
+                python3 - "${CONF}" "${idx}" <<'PY'
+import json, sys
+p, i = sys.argv[1], int(sys.argv[2]) - 1
+d = json.load(open(p))
+if 0 <= i < len(d):
+    d.pop(i)
+    json.dump(d, open(p, "w"), indent=2)
+PY
+                return 0
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
+selective_grid_menu() {
+    local sel_lines idxs
+    sel_lines=$(
+        python3 "${CORE}" list | grep -v "^⚠️" | fzf --multi \
+            --ansi --layout=reverse --border=rounded \
+            --border-label=" 🎛️ Selectează Camerele pentru Multi-Grid (TAB) " \
+            --header="TAB: bifează camerele dorite │ ENTER: deschide grila" \
+            --color="${FZF_COLORS}" || true
+    )
+    if [[ -n "${sel_lines}" ]]; then
+        idxs="$(printf '%s\n' "${sel_lines}" | awk '{print $1}' | paste -sd, -)"
+        if [[ -n "${idxs}" ]]; then
+            clear
+            python3 "${CORE}" grid "${idxs}"
+            ryoku_pkg_pause
+        fi
+    fi
+}
+
+has_saved_cams() {
+    python3 - "${CONF}" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+if not os.path.exists(p):
+    sys.exit(1)
+try:
+    d = json.load(open(p, encoding="utf-8"))
+    sys.exit(0 if isinstance(d, list) and len(d) > 0 else 1)
+except Exception:
+    sys.exit(1)
+PY
+}
+
+if ! has_saved_cams; then
+    scan_and_add
+fi
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "📹 Selectează Cameră DDM's (Live HD/SD • Audio • Înregistrare Nelimitată • PTZ)" \
+            "🎞️  Redare Înregistrări (Playback SSD 4 TB & HDD DVR/NVR)" \
+            "💾 Monitor Stocare DVR/NVR & SSD 4 TB" \
+            "🧩 Mod Multi-Cameră Grid (TOATE camerele online: 2x2 / 3x3 / 4x3 / 4x4)" \
+            "🎛️  Mod Multi-Cameră Grid Selectiv (Alegi cu TAB ce camere vezi)" \
+            "🔎 Scanare Automată Rețea (Găsește singur DVR & camere DDM's)" \
+            "🎤 Detectează Microfoane Camere (Refresh Audio ON)" \
+            "📂 Deschide Capturi & Înregistrări DDM's" \
+            "📦 Verifică / Instalează Dependențe (mpv, ffmpeg, nmap...)" \
+            "🚪 Ieși" | fzf \
+            --layout=reverse --border=rounded \
+            --border-label=" 📹 Ryoku Camere • DVR/NVR DDM's Pro (RTSP / ONVIF) " \
+            --border-label-pos=3 --prompt="Alege opțiunea ❯ " --pointer="▶" \
+            --header="ENTER: selectează │ Tastă H live: HD⇄SD │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="python3 '${CORE}' preview ''" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Selectează Cameră"*)
+            idx="$(pick_camera_idx || true)"
+            [[ -n "${idx}" ]] && camera_actions "${idx}"
+            ;;
+        *"Redare Înregistrări"*) playback_menu ;;
+        *"Monitor Stocare"*)
+            clear
+            echo "💾 MONITOR STOCARE DVR/NVR & SSD LOCAL 4 TB"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            python3 "${CORE}" dvr-storage
+            ryoku_pkg_pause
+            ;;
+        *"Grid Selectiv"*)
+            selective_grid_menu
+            ;;
+        *"Multi-Cameră Grid"*)
+            clear
+            python3 "${CORE}" grid
+            ryoku_pkg_pause
+            ;;
+        *"Scanare Automată"*) scan_and_add ;;
+        *"Detectează Microfoane"*)
+            clear
+            echo "🎤 Detectez microfoanele active pe toate camerele salvate..."
+            python3 "${CORE}" audio-scan
+            ryoku_pkg_pause
+            ;;
+        *"Deschide Capturi"*)
+            nohup setsid -f /usr/local/bin/flea --gui "${HOME}/Videos/Camere-DDMs" >/dev/null 2>&1 </dev/null &
+            ;;
+        *"Dependențe"*) check_deps ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done
