@@ -104,14 +104,9 @@ fi
 HOOKEOF
 chmod 0755 /usr/local/bin/ryoku-romana-pacman-hook
 
-echo "=== 4. Instalare pachet ryoni (dacă lipsește) și curățare ryoku-rashin ==="
+echo "=== 4. Curățare ryoku-rashin (fără instalare ryoni) ==="
 if pacman -Q ryoku-rashin >/dev/null 2>&1; then
   pacman -Rns --noconfirm ryoku-rashin || true
-fi
-if ! pacman -Q ryoni >/dev/null 2>&1; then
-  pacman -S --needed --noconfirm ryoni
-else
-  echo "[OK] ryoni este deja instalat: $(pacman -Q ryoni)"
 fi
 
 echo "=== 5. Ventilatoare iMac 19,1 țintă 4000-4200 RPM ==="
@@ -128,8 +123,8 @@ fi
 ln -sf /home/andrei15/.local/bin/ryoku /usr/local/bin/ryoku
 chmod +x /home/andrei15/.local/bin/ryoku /home/andrei15/.local/bin/localsend /home/andrei15/.local/bin/ryoku-type-euro /home/andrei15/.local/bin/omapdf 2>/dev/null || true
 
-if [[ -x /home/andrei15/Programe-Sursa/OmaPDF/build/omapdf ]]; then
-  install -Dm755 /home/andrei15/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
+if [[ -x /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf ]]; then
+  install -Dm755 /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
 fi
 pacman -S --needed --noconfirm tesseract-data-ron >/dev/null 2>&1 || true
 

@@ -355,18 +355,16 @@
         {
           "id": "ryoku.user.omavector",
           "category": "Ryoku Unelte Pro",
-          "label": "OmaVector • Grafică Vectorială (100% Română)",
-          "desc": "Deschide OmaVector în Română (SUPER + CONTROL + ALT + O)",
-          "hint": "Deschide direct studioul de grafică vectorială OmaVector (profil stabil RX 580X)",
+          "label": "OmaVector • Grafică Vectorială",
+          "desc": "Deschide OmaVector în Română (SUPER + O)",
+          "hint": "Deschide direct studioul de grafică vectorială OmaVector",
           "keys": [
             "Super",
-            "Ctrl",
-            "Alt",
             "O"
           ],
-          "default": "SUPER + CONTROL + ALT + O",
-          "chord": "SUPER + CONTROL + ALT + O",
-          "combo": "SUPER + CONTROL + ALT + O",
+          "default": "SUPER + O",
+          "chord": "SUPER + O",
+          "combo": "SUPER + O",
           "kind": "user",
           "rebindable": false,
           "locked": false
@@ -890,72 +888,20 @@
           "locked": true
         },
         {
-          "id": "ryoku.user.f6",
-          "category": "Ryoku Unelte Pro",
-          "label": "Tastează simbolul Euro (€)",
-          "desc": "Simbolul € (Euro) la o apăsare de tastă (F6)",
-          "hint": "Inserează instant € prin wtype",
-          "keys": [
-            "F6"
-          ],
-          "default": "F6",
-          "chord": "F6",
-          "combo": "F6",
-          "kind": "user",
-          "rebindable": false,
-          "locked": true
-        },
-        {
           "id": "ryoku.user.omaimage",
           "category": "Ryoku Unelte Pro",
           "label": "OmaImage (100% Română + AI)",
-          "desc": "Editor foto nativ cu straturi, FLUX.2, SAM 3 / YOLOX RO, LaMa, Nomos8k (SUPER + O)",
-          "hint": "Deschide OmaImage compilat local cu interfață 100% și prompturi AI în limba română",
+          "desc": "Editor foto nativ cu straturi, FLUX.2, SAM 3, LaMa, Nomos8k și prompturi în română (SUPER + CONTROL + ALT + O)",
+          "hint": "Deschide OmaImage compilat local cu interfață completă și prompturi AI în limba română",
           "keys": [
             "Super",
+            "Ctrl",
+            "Alt",
             "O"
           ],
-          "default": "SUPER + O",
-          "chord": "SUPER + O",
-          "combo": "SUPER + O",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.omaraw",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaRAW • Catalog & Developare Foto RAW (100% Română)",
-          "desc": "Deschide OmaRAW în Română fără lag (SUPER + CONTROL + ALT + R)",
-          "hint": "Catalog, editare RAW non-distructivă, măști și export rapid",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "R"
-          ],
-          "default": "SUPER + CONTROL + ALT + R",
-          "chord": "SUPER + CONTROL + ALT + R",
-          "combo": "SUPER + CONTROL + ALT + R",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.omabroadcast",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaBroadcast • Streaming & Înregistrare Video (100% Română)",
-          "desc": "Deschide OmaBroadcast în Română fără lag (SUPER + CONTROL + ALT + B)",
-          "hint": "Înregistrare ecran/ferestre, mixaj audio PipeWire și streaming VA-API",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "B"
-          ],
-          "default": "SUPER + CONTROL + ALT + B",
-          "chord": "SUPER + CONTROL + ALT + B",
-          "combo": "SUPER + CONTROL + ALT + B",
+          "default": "SUPER + CONTROL + ALT + O",
+          "chord": "SUPER + CONTROL + ALT + O",
+          "combo": "SUPER + CONTROL + ALT + O",
           "kind": "user",
           "rebindable": false,
           "locked": false
@@ -980,20 +926,39 @@
           "locked": false
         },
         {
-          "id": "ryoku.user.unelte",
+          "id": "ryoku.user.rashin",
           "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Unelte FZF (Centru Rapid)",
-          "desc": "Meniu interactiv FZF în română pentru uneltele Ryoku, calculator matematic rapid și schimbare bare (SUPER + CONTROL + ALT + U)",
-          "hint": "Deschide centrul FZF ryoku-unelte",
+          "label": "Rashin Oficial (Consolă AI Ryoku)",
+          "desc": "Consola oficială Ryoku Rashin v1.1.0 în română (opencode, Oh My Pi, Vault & Diagnostic sistem, fără ALT + SPACE)",
+          "hint": "Deschide fereastra oficială Rashin (SUPER + CONTROL + ALT + R)",
           "keys": [
             "Super",
             "Ctrl",
             "Alt",
-            "U"
+            "R"
           ],
-          "default": "SUPER + CONTROL + ALT + U",
-          "chord": "SUPER + CONTROL + ALT + U",
-          "combo": "SUPER + CONTROL + ALT + U",
+          "default": "SUPER + CONTROL + ALT + R",
+          "chord": "SUPER + CONTROL + ALT + R",
+          "combo": "SUPER + CONTROL + ALT + R",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.sh",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Shell (ryoku-sh C++20)",
+          "desc": "Shell interactiv nativ C++20 cu calcul matematic inline în timp real și autocompletare (SUPER + CONTROL + ALT + S)",
+          "hint": "Deschide terminalul ryoku-sh",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "S"
+          ],
+          "default": "SUPER + CONTROL + ALT + S",
+          "chord": "SUPER + CONTROL + ALT + S",
+          "combo": "SUPER + CONTROL + ALT + S",
           "kind": "user",
           "rebindable": false,
           "locked": false
@@ -1037,168 +1002,17 @@
           "locked": false
         },
         {
-          "id": "ryoku.user.aiEnhance",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku AI Enhance",
-          "desc": "Mărire AI 4x imagini (OmaImage), curățare audio (ffmpeg) și optimizare text în română (SUPER + CONTROL + ALT + E)",
-          "hint": "Deschide Ryoku AI Enhance",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "E"
-          ],
-          "default": "SUPER + CONTROL + ALT + E",
-          "chord": "SUPER + CONTROL + ALT + E",
-          "combo": "SUPER + CONTROL + ALT + E",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.primAjutor",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Prim Ajutor & 112",
-          "desc": "Protocoale offline de prim ajutor, 112, stomatologie de urgență și metronom live RCP (SUPER + CONTROL + ALT + H)",
-          "hint": "Deschide ghidul Ryoku Prim Ajutor",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "H"
-          ],
-          "default": "SUPER + CONTROL + ALT + H",
-          "chord": "SUPER + CONTROL + ALT + H",
-          "combo": "SUPER + CONTROL + ALT + H",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.repara",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Repară (DIY / Electric / Sanitar)",
-          "desc": "Asistent DIY reparații casnice, instalații electrice & sanitare cu reguli de siguranță (SUPER + CONTROL + ALT + D)",
-          "hint": "Deschide asistentul Ryoku Repară",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "D"
-          ],
-          "default": "SUPER + CONTROL + ALT + D",
-          "chord": "SUPER + CONTROL + ALT + D",
-          "combo": "SUPER + CONTROL + ALT + D",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.transcrie",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Transcrie (Whisper RO)",
-          "desc": "Transcriere audio/video/microfon în limba română cu whisper-cli + ffmpeg (SUPER + CONTROL + ALT + N)",
-          "hint": "Deschide Ryoku Transcrie",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "N"
-          ],
-          "default": "SUPER + CONTROL + ALT + N",
-          "chord": "SUPER + CONTROL + ALT + N",
-          "combo": "SUPER + CONTROL + ALT + N",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.tvCast",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku TV Cast (Sony DLNA)",
-          "desc": "Descoperire automată DLNA/UPnP și proiectare wireless media pe TV Sony (SUPER + CONTROL + ALT + Y)",
-          "hint": "Deschide Ryoku TV Cast",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "Y"
-          ],
-          "default": "SUPER + CONTROL + ALT + Y",
-          "chord": "SUPER + CONTROL + ALT + Y",
-          "combo": "SUPER + CONTROL + ALT + Y",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.gaming_off",
-          "category": "Ryoku Unelte Pro",
-          "label": "Mod Oprire Gaming (Desktop Fluid)",
-          "desc": "Dezactivează modul gaming, eliberează tasta SUPER și restaurează randarea fluidă fără ecran negru (SUPER + SHIFT + ALT + G)",
-          "hint": "Mod Oprire Gaming (Oprește V-Sync off/tearing și revine la desktop fluid)",
-          "keys": [
-            "Super",
-            "Shift",
-            "Alt",
-            "G"
-          ],
-          "default": "SUPER + SHIFT + ALT + G",
-          "chord": "SUPER + SHIFT + ALT + G",
-          "combo": "SUPER + SHIFT + ALT + G",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.ai_agents",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku AI Agents • Hub 20+ Agenți & Ollama",
-          "desc": "Deschide lansatorul unificat fzf pentru Agy, RyokuCode, Ryoni, Amp, Claude, Ollama Local & VRAM (SUPER + CONTROL + ALT + A)",
-          "hint": "20+ agenți AI și modele locale nelimitate",
-          "keys": ["Super", "Ctrl", "Alt", "A"],
-          "default": "SUPER + CONTROL + ALT + A",
-          "chord": "SUPER + CONTROL + ALT + A",
-          "combo": "SUPER + CONTROL + ALT + A",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.crash_doctor",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Crash Doctor • Depanare AI Erori",
-          "desc": "Colectează ultimele erori de sistem și pregătește repararea chirurgicală fără ștergerea traducerilor (SUPER + CONTROL + ALT + X)",
-          "hint": "Crash-to-Agent cu protecție traduceri RO",
-          "keys": ["Super", "Ctrl", "Alt", "X"],
-          "default": "SUPER + CONTROL + ALT + X",
-          "chord": "SUPER + CONTROL + ALT + X",
-          "combo": "SUPER + CONTROL + ALT + X",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.sync_github",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Sync GitHub • Publică Munca Andrei + Agy",
-          "desc": "Sincronizează uneltele, traducerile RO, barele și configurările pe GitHub (SUPER + CONTROL + ALT + G)",
-          "hint": "Pregătește și publică depozitul ryoku-linux-pro-ro",
-          "keys": ["Super", "Ctrl", "Alt", "G"],
-          "default": "SUPER + CONTROL + ALT + G",
-          "chord": "SUPER + CONTROL + ALT + G",
-          "combo": "SUPER + CONTROL + ALT + G",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
           "id": "ryoku.user.omapdf",
           "category": "Ryoku Unelte Pro",
-          "label": "OmaPDF • Studio PDF Profesional & AI (RO / EN)",
-          "desc": "Deschide OmaPDF — editor, organizator, OCR & AI Studio nativ C++20/Qt6 (SUPER + CONTROL + ALT + P)",
-          "hint": "OmaPDF Studio PDF & AI",
-          "keys": ["Super", "Ctrl", "Alt", "P"],
+          "label": "OmaPDF • Studio PDF & AI (RO / EN)",
+          "desc": "Editor, organizator, OCR & AI Studio nativ C++20/Qt6 (metoda DHH/OmaTools, SUPER + CONTROL + ALT + P)",
+          "hint": "Deschide OmaPDF Studio PDF & AI",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "P"
+          ],
           "default": "SUPER + CONTROL + ALT + P",
           "chord": "SUPER + CONTROL + ALT + P",
           "combo": "SUPER + CONTROL + ALT + P",

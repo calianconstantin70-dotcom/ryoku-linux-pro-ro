@@ -4,10 +4,10 @@ set -euo pipefail
 export DXVK_CONFIG_FILE="${DXVK_CONFIG_FILE:-$HOME/.config/dxvk.conf}"
 export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-12G}"
 export MESA_SHADER_CACHE_DISABLE=false
-export MESA_VK_WSI_PRESENT_MODE=immediate
 export AMD_VULKAN_ICD=RADV
-export mesa_glthread=true
-export vblank_mode=0
+export RADV_PERFTEST=aco
+export mesa_glthread=false
+export QT_OPENGL=desktop
 export PROTON_USE_NTSYNC=1
 export PROTON_NO_WM_DECORATION=1
 export PROTON_ENABLE_NVAPI=0

@@ -38,7 +38,6 @@ CHOICES=(
   "🖥️  Ollama • Listă modele & VRAM liber Radeon Pro 580X"
   "🏛️  LM Studio (lmstudio)"
   "⚙️  Llama.cpp Server Local (llama-server / omarchy-local-ai)"
-  "🩹 Ryoku Crash Doctor — Repară ultima eroare cu Agent AI"
   "📖 Citește RYOKU-SKILL.md (Reguli & Structură OS)"
 )
 
@@ -73,6 +72,5 @@ case "${sel}" in
     ;;
   *"LM Studio"*) exec setsid lm-studio >/dev/null 2>&1 & ;;
   *"Llama.cpp"*) exec "${SHELL:-/bin/bash}" -ic 'omarchy models list || llama-server --help' ;;
-  *"Crash Doctor"*) exec /home/andrei15/.local/bin/ryoku-crash-doctor --fix ;;
   *"RYOKU-SKILL.md"*) exec "${PAGER:-less}" "${HOME}/.ryoku/RYOKU-SKILL.md" ;;
 esac

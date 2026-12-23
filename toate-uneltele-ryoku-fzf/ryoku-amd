@@ -12,8 +12,8 @@ SHADER_VIVID="${HOME}/.config/hypr/shaders/ryoku-vivid-gaming.glsl"
 SHADER_WARM="${HOME}/.config/hypr/shaders/ryoku-warm-night.glsl"
 STATIC_INFO_CACHE="/tmp/ryoku-amd-static-${UID}.cache"
 
-REPO_PKGS=(lact radeontop lm_sensors vulkan-tools mesa-utils wlr-randr gammastep vkbasalt wl-clipboard fzf)
-AUR_PKGS=(hyprshade)
+REPO_PKGS=(lact radeontop lm_sensors vulkan-tools mesa-utils wlr-randr gammastep wl-clipboard fzf)
+AUR_PKGS=(vkbasalt lib32-vkbasalt hyprshade)
 
 detect_amd_card() {
     local d
@@ -397,17 +397,13 @@ menu_graphics() {
             *"vkBasalt 75%): PORNEȘTE"*)
                 mkdir -p "$(dirname "${VKBASALT_CONF}")"
                 cat > "${VKBASALT_CONF}" <<'EOF'
-effects = cas:tonemap
-casSharpness = 0.65
-tonemapExposure = 0.06
-tonemapGamma = 1.05
-tonemapSaturation = 0.22
-tonemapShadows = 0.04
+effects = cas
+casSharpness = 0.75
 toggleKey = Home
 enableOnLaunch = True
 EOF
                 set_env_kv "ENABLE_VKBASALT" "1"
-                echo "[OK] vkBasalt CAS 0.65 + HDR Tonemap activat pentru jocurile noi!"
+                echo "[OK] vkBasalt CAS 75% activat pentru jocurile noi!"
                 ;;
             *"vkBasalt): OPREȘTE"*)
                 set_env_kv "ENABLE_VKBASALT" "__DELETE__"
@@ -581,7 +577,7 @@ menu_monitor() {
             ryoku_pkg_pause
             ;;
         *"RADV)"*)
-            local opts="AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco,nggc MESA_VK_WSI_PRESENT_MODE=immediate gamemoderun %command%"
+            local opts="AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco gamemoderun %command%"
             printf '%s' "${opts}" | wl-copy 2>/dev/null || true
             clear
             echo "Copiat în clipboard (wl-copy):"
@@ -627,6 +623,9 @@ install_deps() {
             yay -S --needed "${miss_aur[@]}" || true
         fi
     fi
+    if command -v lact >/dev/null 2>&1; then
+        sudo systemctl enable --now lactd >/dev/null 2>&1 || true
+    fi
     ryoku_pkg_pause
 }
 
@@ -656,6 +655,9 @@ enable_ppfeaturemask() {
     sudo limine-update
     echo ""
     echo "[OK] Limine actualizat! Repornește sistemul (reboot) ca să intre în vigoare."
+    if command -v lact >/dev/null 2>&1; then
+        sudo systemctl enable --now lactd >/dev/null 2>&1 || true
+    fi
     ryoku_pkg_pause
 }
 

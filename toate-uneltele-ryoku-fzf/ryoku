@@ -1,140 +1,15 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# CLI unificat Ryoku Linux (wrapper sigur peste /usr/bin/ryoku + comenzi previzibile pentru utilizator și agenți AI)
-
 REAL_RYOKU="/usr/bin/ryoku"
-cmd="${1:-help}"
-
-show_help() {
-  cat <<'EOF'
-Comenzi unificate Ryoku CLI (în limba română):
-
-  ryoku tema <nume>                  Schimbă tema sistemului (păstrează traducerile RO)
-  ryoku bara <stil>                  Schimbă bara / subshell-ul (nomarchy, noctalia-nomarchy,
-                                     noctalia-ro, cyber-litic-ro, dynamic-liquid-ro, hyperion-command-ro)
-  ryoku gaming [maxim|silentios|off] Comută profilul Gaming Maxim (GPU + vkBasalt + 4200 RPM),
-                                     Silențios sau Oprește modul gaming (desktop fluid)
-  ryoku repara                       Diagnosticare și reparare sistem FĂRĂ a șterge traducerile
-                                     în română și configurările făcute cu Agy (cu backup automat)
-  ryoku status                       Stare hardware live (AppleSMC CPU/GPU/RPM, RAM, SSD 4 TB, servicii)
-  ryoku update                       Actualizează sistemul și reaplică atomic traducerile (1x reload)
-  ryoku help                         Afișează acest ajutor
-
-Unelte AI & GitHub:
-  ryoku-ai-agents                    Lansator fzf pentru 20+ agenți AI și modele Ollama locale
-  ryoku-crash-doctor [--fix]         Raportează și pregătește erorile pentru reparare chirurgicală
-  ryoku-sync-github                  Sincronizează automat toată munca (Andrei + Agy) pe GitHub
-EOF
-}
-
-case "${cmd}" in
-  help|-h|--help)
-    show_help
-    exit 0
-    ;;
-  tema|theme)
-    shift || true
-    tema="${1:-}"
-    if [[ -z "${tema}" ]]; then
-      ls -1 "${HOME}/.config/ryoku/themes" "${HOME}/.config/omarchy/themes" 2>/dev/null || true
-      exit 0
-    fi
-    if [[ -x "${REAL_RYOKU}" ]]; then
-      "${REAL_RYOKU}" theme "${tema}" || "${REAL_RYOKU}" "${cmd}" "${tema}" || true
-    fi
-    [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]] && "${HOME}/.local/bin/ryoku-aplica-romana" --quiet --no-restart || true
-    exit 0
-    ;;
-  bara|bar|subshell)
-    shift || true
-    stil="${1:-}"
-    case "${stil}" in
-      nomarchy|"") stil="nomarchy" ;;
-      noctalia-nomarchy|pro) stil="noctalia-nomarchy" ;;
-      noctalia) stil="noctalia-ro" ;;
-      cyber|litic|cyber-litic) stil="cyber-litic-ro" ;;
-      dynamic|island|dynamic-island) stil="dynamic-liquid-ro" ;;
-      hyperion) stil="hyperion-command-ro" ;;
-    esac
-    if command -v ryoku-hub >/dev/null 2>&1; then
-      ryoku-hub subshell use "${stil}" 2>/dev/null || "${REAL_RYOKU}" subshell "${stil}" 2>/dev/null || true
-    fi
-    [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]] && "${HOME}/.local/bin/ryoku-aplica-romana" --quiet || true
-    exit 0
-    ;;
-  gaming)
-    shift || true
-    mod="${1:-maxim}"
-    case "${mod}" in
-      maxim|high|on)
-        [[ -x "${HOME}/.local/bin/ryoku-gamming" ]] && "${HOME}/.local/bin/ryoku-gamming" perf high || true
-        [[ -x "${HOME}/.local/bin/ventilatoare-imac19-1-ryoku.sh" ]] && sudo bash "${HOME}/.local/bin/ventilatoare-imac19-1-ryoku.sh" --4200 || true
-        systemctl --user set-environment ENABLE_VKBASALT=1 AMD_VULKAN_ICD=RADV RADV_PERFTEST=aco 2>/dev/null || true
-        echo "[OK] Profil Gaming Maxim activat (GPU High + vkBasalt + Ventilator 4200 RPM țintă)."
-        ;;
-      silentios|quiet|auto)
-        [[ -x "${HOME}/.local/bin/ryoku-gamming" ]] && "${HOME}/.local/bin/ryoku-gamming" off || true
-        [[ -x "${HOME}/.local/bin/ventilatoare-imac19-1-ryoku.sh" ]] && sudo bash "${HOME}/.local/bin/ventilatoare-imac19-1-ryoku.sh" --normal || true
-        echo "[OK] Profil Silențios / Normal activat."
-        ;;
-      off|opreste|stop)
-        [[ -x "${HOME}/.local/bin/ryoku-gamming" ]] && "${HOME}/.local/bin/ryoku-gamming" off || true
-        ;;
-      *)
-        echo "Folosire: ryoku gaming [maxim|silentios|opreste]" >&2
-        exit 2
-        ;;
-    esac
-    exit 0
-    ;;
-  repara|repair)
-    BAK="${HOME}/.ryoku-backup/repara-$(date +%Y%m%d-%H%M%S)"
-    mkdir -p "${BAK}"
-    cp -a "${HOME}/.config/hypr/user.lua" "${BAK}/" 2>/dev/null || true
-    cp -a "${HOME}/.config/ryoku/i18n/ro.json" "${BAK}/" 2>/dev/null || true
-    echo "=== 1. Backup profil & traduceri salvat în: ${BAK} ==="
-    echo "=== 2. Reaplicare și sincronizare protecție în română (fără resetare) ==="
-    "${HOME}/.local/bin/ryoku-aplica-romana" --no-restart || true
-    "${HOME}/.local/bin/ryoku-aplica-romana" --sync || true
-    echo "=== 3. Verificare jurnal crash și colectare raport chirurgical ==="
-    [[ -x "${HOME}/.local/bin/ryoku-crash-doctor" ]] && "${HOME}/.local/bin/ryoku-crash-doctor" --check >/dev/null || true
-    echo "✅ Sistemul a fost verificat și protejat! Raportul detaliat este în /tmp/ryoku-crash-latest.md."
-    exit 0
-    ;;
-  status)
-    echo "=== Ryoku Status (iMac 19,1 • Hardware & Servicii) ==="
-    sensors 2>/dev/null | grep -E "Package id 0|Core|edge|Composite|fan1" || true
-    echo "--- Memorie RAM ---"
-    free -h | sed -n '1,3p'
-    echo "--- Discuri ---"
-    df -h / /home /mnt/* 2>/dev/null | awk 'NR==1 || /^\//'
-    echo "--- GPU VRAM Radeon Pro 580X ---"
-    "${HOME}/.local/bin/ryoku-ai-agents" --vram 2>/dev/null || true
-    echo "--- Servicii active ---"
-    for s in imac-fanctl70 thermald ananicy-cpp scx; do
-      printf '  %-18s %s\n' "${s}" "$(systemctl is-active "${s}" 2>/dev/null || echo 'necunoscut')"
-    done
-    printf '  %-18s %s\n' "ryoku-shell(user)" "$(systemctl --user is-active ryoku-shell.service 2>/dev/null || echo 'necunoscut')"
-    exit 0
-    ;;
-esac
-
 [[ -x "${REAL_RYOKU}" ]] || exit 127
+
+cmd="${1:-}"
 "${REAL_RYOKU}" "$@"
 rc=$?
 
 if [[ "${cmd}" == "update" || "${cmd}" == "up" ]]; then
-  STAMP="/tmp/ryoku-romana-hook.stamp"
-  SKIP_POST=0
-  if [[ -f "${STAMP}" ]]; then
-    now_ts=$(date +%s)
-    st_ts=$(cat "${STAMP}" 2>/dev/null || echo 0)
-    if (( now_ts - st_ts <= 45 )); then
-      SKIP_POST=1
-    fi
-  fi
-  if [[ "${SKIP_POST}" == "0" ]] && [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]]; then
+  if [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]]; then
     "${HOME}/.local/bin/ryoku-aplica-romana" --quiet || true
   fi
   if command -v hyprctl >/dev/null 2>&1; then

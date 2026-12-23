@@ -1,15 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== 1. Instalare pachete vkbasalt, lib32-vkbasalt și goverlay ==="
+echo "=== 1. Verificare & instalare pachete vkbasalt, lib32-vkbasalt și goverlay ==="
 if [[ ${EUID} -ne 0 ]]; then
-  sudo pacman -S --needed --noconfirm vkbasalt lib32-vkbasalt goverlay
+  sudo pacman -S --needed --noconfirm goverlay || true
+  if ! pacman -Q vkbasalt >/dev/null 2>&1 || ! pacman -Q lib32-vkbasalt >/dev/null 2>&1; then
+    if command -v yay >/dev/null 2>&1; then
+      yay -S --needed --noconfirm vkbasalt lib32-vkbasalt || true
+    elif command -v paru >/dev/null 2>&1; then
+      paru -S --needed --noconfirm vkbasalt lib32-vkbasalt || true
+    fi
+  fi
 else
-  pacman -S --needed --noconfirm vkbasalt lib32-vkbasalt goverlay
+  pacman -S --needed --noconfirm goverlay || true
+  if ! pacman -Q vkbasalt >/dev/null 2>&1 || ! pacman -Q lib32-vkbasalt >/dev/null 2>&1; then
+    U_TARGET="${SUDO_USER:-andrei15}"
+    if id "${U_TARGET}" >/dev/null 2>&1 && command -v yay >/dev/null 2>&1; then
+      runuser -u "${U_TARGET}" -- yay -S --needed --noconfirm vkbasalt lib32-vkbasalt || true
+    fi
+  fi
 fi
 
 USER_HOME="${SUDO_USER:+/home/${SUDO_USER}}"
 USER_HOME="${USER_HOME:-${HOME}}"
+mkdir -p "${USER_HOME}/.config/vkBasalt"
+if [[ ! -f "${USER_HOME}/.config/vkBasalt/vkBasalt.conf" ]]; then
+  cat > "${USER_HOME}/.config/vkBasalt/vkBasalt.conf" <<'VKCONF'
+effects = cas:tonemap
+casSharpness = 0.65
+toggleKey = Home
+enableOnLaunch = True
+VKCONF
+  if [[ ${EUID} -eq 0 && -n "${SUDO_USER:-}" ]]; then
+    chown -R "${SUDO_USER}:${SUDO_USER}" "${USER_HOME}/.config/vkBasalt"
+  fi
+fi
 
 echo "=== 2. Căutare & Curățare ReShade din Modern Warships (Steam) ==="
 SEARCH_ROOTS=(

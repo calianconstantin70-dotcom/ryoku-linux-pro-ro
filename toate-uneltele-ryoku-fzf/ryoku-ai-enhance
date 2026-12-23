@@ -45,7 +45,7 @@ if [[ -n "$AUDIO_IN" && -f "$AUDIO_IN" ]]; then
 fi
 
 if [[ -z "$IMG_IN" ]] && command -v fzf >/dev/null 2>&1; then
-  IMG_IN=$(find "${HOME}/Imagini" "${HOME}/Descărcări" -maxdepth 3 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | fzf --prompt="Alege imagine pentru AI Enhance > " || true)
+  IMG_IN=$(find "${HOME}/Poze" "${HOME}/Descărcări" -maxdepth 3 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | fzf --prompt="Alege imagine pentru AI Enhance > " || true)
 fi
 
 [[ -n "$IMG_IN" && -f "$IMG_IN" ]] || { usage; exit 1; }

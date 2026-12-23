@@ -34,7 +34,7 @@ Acest fișier este ghidul tehnic central și regula de protecție pentru **toți
   - `/etc/imac-fanctl70.conf` & `~/.local/bin/ventilatoare-imac19-1-ryoku.sh`
 - **Suita OmaTools & Proiecte:**
   - `~/.local/bin/omaimage`, `omavector`, `omaedit`, `omaraw`, `omabroadcast`, `ryomanager`, `localsend`
-  - `/home/andrei15/Programe-Sursa/OmaImage/`, `/home/andrei15/Proiectul-Meu-AI/`, `/home/andrei15/Documente/Ryoku Pro/`
+  - `/home/andrei15/Proiecte/Programe-Sursa/OmaImage/`, `/home/andrei15/Proiecte/Proiectul-Meu-AI/`, `/home/andrei15/Documente/Ryoku Pro/`
 
 ---
 

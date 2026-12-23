@@ -3,13 +3,13 @@
 set -euo pipefail
 
 OMA_BIN="${HOME}/.local/bin/omaimage"
-OUT_DIR="${HOME}/Imagini/OmaImage-AI"
+OUT_DIR="${HOME}/Poze/OmaImage-AI"
 mkdir -p "${OUT_DIR}"
 
 pick_file() {
     local title="$1"
     if command -v fzf >/dev/null 2>&1; then
-        find "${HOME}/Imagini" "${HOME}/Descărcări" "${HOME}/Documente" "${HOME}/Desktop" \
+        find "${HOME}/Poze" "${HOME}/Descărcări" "${HOME}/Documente" "${HOME}/Birou" \
             -maxdepth 3 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.psd' -o -iname '*.psb' -o -iname '*.dng' -o -iname '*.tif' -o -iname '*.tiff' \) 2>/dev/null \
             | fzf --prompt="${title} > " --height=75% --layout=reverse --border --header="Alege o imagine (ESC pentru cale manuală)" || true
     fi

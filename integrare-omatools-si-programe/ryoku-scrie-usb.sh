@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Curăță complet un stick USB (inclusiv partiții Bazzite Btrfs/ostree și antete GPT backup) și scrie omacat.iso în siguranță.
-ISO="${1:-/home/andrei15/omacat/omacat/omacat.iso}"
+ISO="${1:-/home/andrei15/Proiecte/omacat/omacat/omacat.iso}"
 DEV="${2:-}"
 
 if [[ ! -f "${ISO}" ]]; then

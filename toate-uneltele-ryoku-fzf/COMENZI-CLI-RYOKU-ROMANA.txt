@@ -1,32 +1,76 @@
 ================================================================================
-  COMENZI CLI & SCURTĂTURI RYOKU LINUX (LIMBA ROMÂNĂ • ANDREI & AGY)
+  COMENZI CLI RYOKU & OMATOOLS — GHID COMPLET ÎN LIMBA ROMÂNĂ
 ================================================================================
 
-1. CLI UNIFICAT RYOKU (`ryoku` în terminal)
-   - ryoku tema <nume>             : Schimbă tema sistemului (cu protecție RO)
-   - ryoku bara <stil>             : Schimbă bara de sus (nomarchy, noctalia-nomarchy,
-                                     noctalia, cyber-litic, dynamic-island, hyperion)
-   - ryoku gaming [maxim|silentios|off] : Profil LACT + vkBasalt + ventilator 4200 RPM
-   - ryoku repara                  : Verificare și backup fără ștergerea traducerilor
-   - ryoku status                  : Temperaturi CPU/GPU/RPM, RAM, SSD 4 TB, servicii
-   - ryoku update                  : Update atomic cu 1 singură încărcare shell
-   - ryoku help                    : Ajutor complet în limba română
+1. AGENT AI PROPRIU (RYOKUCODE — CLI, DESKTOP, WEB)
+--------------------------------------------------------------------------------
+  ryokucode                         Pornește Agentul AI în terminal (Tab schimbă modelul)
+  ryokucode-desktop                 Pornește aplicația grafică Qt6 IDE + Diff (SUPER + CONTROL + ALT + K)
+  ryokucode -m ollama/qwen2.5-coder:7b   Mod local 100% gratuit și nelimitat 24/7
 
-2. AGENȚI AI & DEPANARE
-   - ryoku-ai-agents   (SUPER + CTRL + ALT + A) : 20+ agenți AI + Ollama local & VRAM
-   - ryoku-crash-doctor (SUPER + CTRL + ALT + X): Raport erori către Agy / Agent AI
-   - ryoku-sync-github (SUPER + CTRL + ALT + G) : Sincronizare munca noastră pe GitHub
-   - ~/.ryoku/RYOKU-SKILL.md                    : Instrucțiuni & protecție pentru agenți
+2. MODULE AI, ASISTENȚĂ & UTILITARE ROMÂNEȘTI
+--------------------------------------------------------------------------------
+  ryoku-ai-fa "cerință"             Generează & confirmă comenzi Linux din română
+  omarchy-ai-do "cerință"           Alias pentru ryoku-ai-fa
+  ryoku-transcrie <fișier|--mic 15> Transcrie audio/video/microfon RO (SUPER + CONTROL + ALT + N)
+  ryoku-ai-enhance <img|--audio|--text>  Mărire AI 4x imagini / audio / text (SUPER + CONTROL + ALT + E)
+  ryoku-repara [--foto img] "text"  Asistent DIY, instalații electrice și sanitare (SUPER + CONTROL + ALT + D)
+  ryoku-prim-ajutor [--rcp-ritm]    Ghid vizual Prim Ajutor, 112 și stomatologie RO (SUPER + CONTROL + ALT + H)
+  ryoku-rezumat <fișier/text>       Rezumat structurat în română (AI local)
+  ryoku-referat "subiect"           Referat structurat în română (AI local)
+  ryoku-script-builder              Împachetează comenzi brute într-un script .sh curat
 
-3. GAMING, HARDWARE & TRANSFER
-   - ryoku-gamming off (SUPER + SHIFT + ALT + G): Mod Oprire Gaming (desktop fluid)
-   - ryoku-game-launch -- <joc>                 : Lansare Vulkan cu vkBasalt (tasta Home)
-   - localsend                                  : Deschide LocalSend eliberând portul 53317
-   - omapdf (SUPER + CTRL + ALT + P)            : OmaPDF Studio PDF Profesional & AI (RO/EN)
-   - F5 -> £   |   F6 -> €
+3. NOTIȚE, SHELL C++20, MANAGER FIȘIERE TUI & 4 BARE NATIVE QUICKSHELL
+--------------------------------------------------------------------------------
+  ryoku-notite                      Notițe în română cu calcul matematic inline (=)
+  ryoku-quicknote                   Deschide rapid notița rapidă
+  ryoku-unelte                      Centru rapid FZF unelte + calculator + bare (SUPER + CONTROL + ALT + U)
+  ryoku-files [director]            Manager fișiere TUI C++20 3 coloane + chafa (SUPER + CONTROL + ALT + F)
+  ryoku-bar --list                  Listează cele 4 bare native noi + stilurile active
+  ryoku-bar noctalia-ro             Aplică Stil Noctalia (Minimal Glass & Capsulă)
+  ryoku-bar cyber-litic-ro          Aplică Stil Cyber/Litic Pro (Terminal & Telemetrie iMac/RX580)
+  ryoku-bar dynamic-liquid-ro       Aplică Ryoku Dynamic Island & Liquid Glass (Quickshell GPU)
+  ryoku-bar hyperion-command-ro     Aplică Ryoku Hyperion Command Bar Pro 5K (Gaming FPS Maxim + SSD)
+  ryoku-bar nomarchy                Revine la bara Nomarchy
+  ryoku-subshell                    Deschide selectorul de SubShell-uri în Ryoku Setări
+  ryoku-launcher                    Deschide selectorul de Launchere în Ryoku Setări
+  omarchy-menu                      Deschide Meniul Omarchy
 
-4. SCRIPTURI PENTRU TERMINAL (SUPERUSER / EXTERN)
-   - sudo "/home/andrei15/Documente/Ryoku Pro/scripts/repara-lag-si-update-root.sh"
-   - sudo "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh"
-   - sudo "/home/andrei15/Documente/Ryoku Pro/scripts/ryoku-scrie-usb.sh"
+4. HARDWARE, GAMING, GPU (LACT / AMD 580X), DISCURI APFS/HFS+ & PACHETE
+--------------------------------------------------------------------------------
+  ryoku-amd                         Control GPU AMD (LACT, profil FPS maxim, ventilatoare)
+  ryoku-imac-care                   Control răcire iMac AppleSMC (ventilatoare/temperaturi)
+  ryoku-gaming [--boost]            Mod Gaming FPS Maxim & lansare rapidă jocuri
+  ryoku-disc-pro                    Manager Discuri & SMART (ext4/Btrfs/exFAT/HFS+/APFS)
+  ryoku-format-apfs <dev> [nume]    Formatare partiție/disc în macOS APFS
+  ryoku-format-hfs <dev> [nume]     Formatare partiție/disc în HFS+ Journaled
+  ryoku-pkg-install                 Instalare pachete din repo cu fzf (română)
+  ryoku-pkg-remove                  Dezinstalare pachete (SUPER + ALT + X)
+  ryoku update                      Actualizare Ryoku cu păstrarea automată a traducerilor
+
+5. DISPOZITIVE, PARTAJARE LAN, TV SONY & COMPATIBILITATE macOS
+--------------------------------------------------------------------------------
+  ryoku-quickshare [--send|--receive]  Partajare rapidă stil AirDrop cu cod QR LAN (SUPER + CONTROL + ALT + Q)
+  ryoku-tv-cast <fișier|--scan>     Proiectare wireless DLNA pe Sony Smart TV (SUPER + CONTROL + ALT + Y)
+  ryoku-camere / ryoku-camere-ai    Camere DDM's live & detecție AI
+  ryoku-telecomanda                 Telecomandă Sony Smart TV
+  ryoku-telefonecran                Oglindire & control Samsung S24 Ultra (scrcpy)
+  ryoku-vreme / ryoku-weather-fx    Vreme Bacău & efecte meteo live pe ecran
+  ryoku-kit                         Catalog complet taste și unelte (SUPER + K)
+  ryoku-macos-install [--status|--install-darling|--shell]  Compatibilitate macOS (Darling, Homebrew, Pages/Keynote/Numbers/Linearity)
+  brew --version                    Homebrew nativ instalat în ~/.local/share/homebrew
+
+6. SUITA OMATOOLS (100% ROMÂNĂ, STABILITATE RX 580X) & TASTE RAPIDE
+--------------------------------------------------------------------------------
+  omaimage                          Editor foto nativ 100% în română (SUPER + O)
+  omavector                         Grafică vectorială 100% în română (SUPER + CONTROL + ALT + O)
+  omaedit                           Editor video nativ 100% în română (SUPER + CTRL + O)
+  omaraw                            Catalog & developare RAW 100% în română (SUPER + CONTROL + ALT + R)
+  omabroadcast                      Streaming & captură video 100% în română (SUPER + CONTROL + ALT + B)
+  ryoku-omaimage                    Studio FZF OmaImage AI (SUPER + CONTROL + ALT + I)
+  F5 / F6                           Inserează rapid £ (F5) sau € (F6)
+  omaimage ai generate --prompt "o sticlă de parfum pe piatră vulcanică" -o gen.png
+  omaimage ai edit -i poza.jpg --prompt "schimbă cerul cu auroră boreală" -o edit.png
+  omaimage ai select -i poza.jpg --text "mașină roșie" -o masca.png
+  omaimage ai extend -i poza.jpg --right 256 --model flux --prompt "continuă plaja" -o lat.png
 ================================================================================

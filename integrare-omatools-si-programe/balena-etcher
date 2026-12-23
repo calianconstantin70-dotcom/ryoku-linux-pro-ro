@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+unset vblank_mode || true
 export ELECTRON_OZONE_PLATFORM_HINT=x11
-exec /opt/balenaEtcher/balena-etcher --ozone-platform=x11 --no-sandbox "$@"
+
+if [[ -x /usr/bin/balena-etcher ]]; then
+  exec /usr/bin/balena-etcher --ozone-platform=x11 --no-sandbox --disable-gpu "$@"
+elif [[ -x /usr/lib/balena-etcher/etcher ]]; then
+  exec /usr/lib/balena-etcher/etcher --ozone-platform=x11 --no-sandbox --disable-gpu "$@"
+else
+  echo "Eroare: balena-etcher nu este instalat în /usr/bin/balena-etcher." >&2
+  exit 1
+fi

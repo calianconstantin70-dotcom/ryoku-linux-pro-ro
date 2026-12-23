@@ -19,7 +19,7 @@ for f in "${HOME}/.local/bin"/ryoku*; do
   [[ -f "$f" ]] && cp -a "$f" "${REPO_DIR}/toate-uneltele-ryoku-fzf/" || true
 done
 cp -a "${HOME}/.ryoku/RYOKU-SKILL.md" "${REPO_DIR}/toate-uneltele-ryoku-fzf/" 2>/dev/null || true
-cp -a "${HOME}/COMENZI-CLI-RYOKU-ROMANA.txt" "${REPO_DIR}/toate-uneltele-ryoku-fzf/" 2>/dev/null || true
+cp -a "/home/andrei15/Documente/Ryoku Pro/COMENZI-CLI-RYOKU-ROMANA.txt" "${REPO_DIR}/toate-uneltele-ryoku-fzf/" 2>/dev/null || true
 
 echo "2. Colectez traducerile complete în limba română (i18n)..."
 cp -a "${HOME}/.config/ryoku/i18n/ro.json" "${REPO_DIR}/traduceri-romana-i18n/" 2>/dev/null || true

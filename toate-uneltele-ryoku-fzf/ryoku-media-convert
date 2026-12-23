@@ -5,6 +5,52 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
 
+GUI_SCRIPT="${HOME}/.local/share/ryoku/media-convert/ryoku_convertor_gui.py"
+
+show_help() {
+    cat <<'HELP'
+Ryoku • ryoku-media-convert (Imagini, .HEIC, Video & Audio)
+
+Utilizare:
+  ryoku-media-convert                       Deschide meniul sau fereastra cu Drag & Drop
+  ryoku-media-convert --gui                 Deschide direct fereastra grafică Drag & Drop
+  ryoku-media-convert fișier1 [fișier2...]  Încarcă direct fișierele (inclusiv .heic/.mp4/.mp3)
+  ryoku-media-convert --cli                 Mod terminal cu FZF + Drag & Drop în terminal
+  ryoku-media-convert --help                Afișează acest ghid de ajutor
+
+Funcții incluse:
+  • Drag & Drop direct în fereastra grafică SAU tragi fișierele din Flea direct peste terminal
+  • Suport complet .HEIC / .HEIF (ImageMagick + fallback libheif heif-convert, plus export în .heic)
+  • Video blindat pentru clipuri 10-bit iPhone/Samsung și clipuri fără sunet (fallback automat libx264 yuv420p)
+  • Diagnostic automat & ajutor dacă un fișier nu poate fi convertit
+HELP
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    show_help
+    exit 0
+fi
+
+FORCE_CLI=0
+FORCE_GUI=0
+PASS_ARGS=()
+for a in "$@"; do
+    case "$a" in
+        --cli|--fzf) FORCE_CLI=1 ;;
+        --gui|--drop) FORCE_GUI=1 ;;
+        *) PASS_ARGS+=("$a") ;;
+    esac
+done
+
+if (( FORCE_CLI == 0 )) && [[ -f "$GUI_SCRIPT" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ]]; }; then
+    if (( FORCE_GUI == 1 )) || [[ ${#PASS_ARGS[@]} -gt 0 ]] || [[ ! -t 0 ]]; then
+        if python3 -c "import PySide6" >/dev/null 2>&1; then
+            exec python3 "$GUI_SCRIPT" "${PASS_ARGS[@]}"
+        fi
+    fi
+fi
+set -- "${PASS_ARGS[@]}"
+
 # 1. Verificare & instalare automată a dependențelor necesare
 ensure_deps() {
     local req_pkgs=(ffmpeg imagemagick libwebp libavif fzf)
@@ -180,34 +226,84 @@ else
                     ffprobe -v error -show_entries format=duration,bit_rate -show_entries stream=codec_type,codec_name,sample_rate,channels,width,height,r_frame_rate -of default=noprint_wrappers=1 "$p" 2>/dev/null || true
                     ;;
                 *)
-                    magick identify -format "Format: %m\nRezoluție: %wx%h px\nSpațiu culoare: %[colorspace]\n" "$p"[0] 2>/dev/null || file -b "$p"
+                    magick identify -format "Format: %m\nRezoluție: %wx%h px\nMegapixeli: %[fx:w*h/1000000] MP\nSpațiu culoare: %[colorspace]\n" "$p"[0] 2>/dev/null || file -b "$p"
                     ;;
             esac
         fi
     '
 
     selections=$(
-        printf '%s\n' "${media_list}" | fzf \
+        {
+            echo -e "📥 Trage și Plasează (Drag & Drop) fotografii/video/audio în fereastră\t__GUI__"
+            echo -e "📋 Trage fișiere din Flea direct aici în terminal\t__TERM_DROP__"
+            echo -e "❓ Ajutor & Ghid Conversie (.HEIC, Video, Audio)\t__HELP__"
+            printf '%s\n' "${media_list}"
+        } | fzf \
             --ansi \
             --multi \
             --delimiter=$'\t' \
             --with-nth=1 \
             --layout=reverse \
             --border=rounded \
-            --border-label=" 🎬 Ryoku • Convertor Media Universal (Imagini & Video) " \
+            --border-label=" 🎬 Ryoku • ryoku-media-convert (Imagini, .HEIC, Video & Audio) " \
             --border-label-pos=3 \
             --prompt="Găsește fișier ❯ " \
             --pointer="▶" \
             --marker="✓" \
-            --header="TAB: selecție multiplă │ ENTER: alege formatul │ ESC: ieșire" \
+            --header="TAB: selecție multiplă │ ENTER: Drag & Drop / alege format │ ESC: ieșire" \
             --color="${FZF_COLORS}" \
             --preview="${file_preview}" \
             --preview-window="right:50%:wrap:border-rounded"
     ) || exit 0
 
-    while IFS=$'\t' read -r _ path; do
-        [[ -n "${path:-}" && -f "$path" ]] && selected_paths+=("$path")
-    done <<< "${selections}"
+    if grep -q $'\t__GUI__$' <<<"${selections}"; then
+        exec python3 "$GUI_SCRIPT"
+    fi
+    if grep -q $'\t__TERM_DROP__$' <<<"${selections}"; then
+        clear
+        echo "═══════════════════════════════════════════════════════════════"
+        echo " 📥 ryoku-media-convert — Trage fișierele (Drag & Drop) aici"
+        echo "═══════════════════════════════════════════════════════════════"
+        echo "Trage cu mouse-ul poze (.heic, .jpg, .png), video sau foldere din Flea"
+        echo "peste această fereastră și apasă ENTER (lasă gol pentru anulare):"
+        echo ""
+        read -r -p "Fișiere > " dropped_raw
+        [[ -n "${dropped_raw// /}" ]] || exit 0
+        mapfile -t parsed_drop < <(python3 -c '
+import shlex, sys, urllib.parse, os
+from pathlib import Path
+raw = sys.argv[1]
+try:
+    toks = shlex.split(raw)
+except Exception:
+    toks = raw.split()
+for t in toks:
+    if t.startswith("file://"):
+        t = urllib.parse.unquote(t[7:])
+    p = Path(os.path.expanduser(t))
+    if p.is_file():
+        print(str(p.resolve()))
+    elif p.is_dir():
+        for c in sorted(p.rglob("*")):
+            if c.is_file():
+                print(str(c.resolve()))
+' "$dropped_raw")
+        for pd in "${parsed_drop[@]}"; do
+            { is_image "$pd" || is_video "$pd" || is_audio "$pd"; } && selected_paths+=("$pd")
+        done
+    fi
+    if grep -q $'\t__HELP__$' <<<"${selections}"; then
+        clear
+        show_help
+        ryoku_pkg_pause
+        exec "$0" --cli
+    fi
+
+    if [[ ${#selected_paths[@]} -eq 0 ]]; then
+        while IFS=$'\t' read -r _ path; do
+            [[ -n "${path:-}" && -f "$path" ]] && selected_paths+=("$path")
+        done <<< "${selections}"
+    fi
 fi
 
 [[ ${#selected_paths[@]} -gt 0 ]] || exit 0
@@ -237,6 +333,7 @@ if [[ $has_img -eq 1 ]]; then
         "✨ WebP — Lossless (calitate 100%, fără pierderi)"
         "⚡ AVIF — Compresie maximă Web (calitate 80%)"
         "🖼️  PNG  — Fără pierderi (cu transparență)"
+        "📱 HEIC — Format Apple / Mobil (libheif)"
         "📸 JPG  — Optimizat Web / Date mobile (calitate 80%)"
         "📷 JPG  — Calitate ridicată (95%)"
         "🔷 ICO  — Iconiță multi-rezoluție (16..256px)"
@@ -387,6 +484,49 @@ case "$chosen_fmt" in
         ;;
 esac
 
+target_mp_pixels=0
+if [[ $has_img -eq 1 ]] && [[ "$chosen_fmt" != *"ICO"* ]] && { [[ "$chosen_fmt" == *"Optimizat Web / Date Mobile"* ]] || [[ "$chosen_fmt" == *"WebP"* ]] || [[ "$chosen_fmt" == *"AVIF"* ]] || [[ "$chosen_fmt" == *"PNG"* ]] || [[ "$chosen_fmt" == *"HEIC"* ]] || [[ "$chosen_fmt" == *"JPG"* ]] || [[ "$chosen_fmt" == *"TIFF"* ]] || [[ "$chosen_fmt" == *"BMP"* ]]; }; then
+    mp_choice=$(
+        printf '%s\n' \
+            "🖼️  Original — Păstrează toți Megapixelii (ex. 200 MP)" \
+            "📱 12 MP — Recomandat (se vede instant pe orice telefon/PC/site)" \
+            "📸 24 MP — Claritate foarte mare (~6000 px)" \
+            "🔭 50 MP — Detalii mari (S24 Ultra 50 MP)" \
+            "🖥️  8 MP — 4K UHD (~3840 px)" \
+            "⚡ 4 MP — Web / WhatsApp foarte rapid (~2560 px)" \
+            "📦 2 MP — Full HD compact (~1920 px)" \
+            "🔢 Alt număr exact de Megapixeli (introdu manual)..." | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 📐 Megapixeli Poze (200 MP → oricâți MP vrei) " \
+            --border-label-pos=3 \
+            --prompt="Megapixeli ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || exit 0
+    mp_val="0"
+    case "$mp_choice" in
+        *"12 MP"*) mp_val="12" ;;
+        *"24 MP"*) mp_val="24" ;;
+        *"50 MP"*) mp_val="50" ;;
+        *"8 MP"*)  mp_val="8" ;;
+        *"4 MP"*)  mp_val="4" ;;
+        *"2 MP"*)  mp_val="2" ;;
+        *"Alt număr"*)
+            read -r -p "Câți Megapixeli să aibă poza (ex. 12, 16, 36, 108): " mp_val
+            mp_val="${mp_val//,/.}"
+            ;;
+    esac
+    target_mp_pixels=$(python3 -c '
+import sys
+try:
+    v = float(sys.argv[1])
+    print(max(100000, int(round(v * 1000000))) if v > 0 else 0)
+except Exception:
+    print(0)
+' "$mp_val")
+fi
+
 unique_out_path() {
     local dir="$1" base="$2" ext="$3"
     local candidate="${dir}/${base}.${ext}"
@@ -398,45 +538,92 @@ unique_out_path() {
     printf '%s' "$candidate"
 }
 
-convert_image() {
+convert_image_raw() {
     local src="$1" out="$2" mode="$3"
+    local -a rs_args=()
+    if (( ${target_mp_pixels:-0} > 0 )); then
+        rs_args=(-resize "${target_mp_pixels}@>")
+    fi
     case "$mode" in
         webp80)
-            if command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
-                run_low_cpu cwebp -quiet -m 6 -q 80 "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient -strip -quality 80 "$out"
+            if (( ${#rs_args[@]} == 0 )) && command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
+                run_low_cpu cwebp -quiet -m 6 -q 80 "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -quality 80 "$out"
             else
-                run_low_cpu magick "$src"[0] -auto-orient -strip -quality 80 "$out"
+                run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -quality 80 "$out"
             fi
             ;;
         webp100)
-            if command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
-                run_low_cpu cwebp -quiet -lossless "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient -define webp:lossless=true "$out"
+            if (( ${#rs_args[@]} == 0 )) && command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
+                run_low_cpu cwebp -quiet -lossless "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -define webp:lossless=true "$out"
             else
-                run_low_cpu magick "$src"[0] -auto-orient -define webp:lossless=true "$out"
+                run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -define webp:lossless=true "$out"
             fi
             ;;
         avif80)
-            run_low_cpu magick "$src"[0] -auto-orient -strip -quality 80 "$out"
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -quality 80 "$out"
             ;;
         png)
-            run_low_cpu magick "$src"[0] -auto-orient "$out"
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" "$out"
+            ;;
+        heic)
+            if command -v heif-enc >/dev/null 2>&1; then
+                if (( ${#rs_args[@]} == 0 )) && [[ "${src,,}" =~ \.(jpg|jpeg|png)$ ]]; then
+                    run_low_cpu heif-enc -q 85 "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient -quality 85 "$out"
+                elif (( ${#rs_args[@]} > 0 )); then
+                    local tmp_rs
+                    tmp_rs="$(mktemp /tmp/ryoku-rs-XXXXXX.png)"
+                    if run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" "$tmp_rs" && run_low_cpu heif-enc -q 85 "$tmp_rs" -o "$out"; then
+                        rm -f "$tmp_rs"
+                    else
+                        rm -f "$tmp_rs"
+                        run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -quality 85 "$out"
+                    fi
+                else
+                    run_low_cpu magick "$src"[0] -auto-orient -quality 85 "$out"
+                fi
+            else
+                run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -quality 85 "$out"
+            fi
             ;;
         jpg80)
-            run_low_cpu magick "$src"[0] -auto-orient -strip -interlace Plane -quality 80 "$out"
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -interlace Plane -quality 80 "$out"
             ;;
         jpg95)
-            run_low_cpu magick "$src"[0] -auto-orient -quality 95 "$out"
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -quality 95 "$out"
             ;;
         ico)
             run_low_cpu magick "$src"[0] -auto-orient -background none -define icon:auto-resize=256,128,64,48,32,16 "$out"
             ;;
         tiff)
-            run_low_cpu magick "$src"[0] -auto-orient -compress lzw "$out"
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -compress lzw "$out"
             ;;
         bmp)
-            run_low_cpu magick "$src"[0] -auto-orient "$out"
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" "$out"
             ;;
     esac
+}
+
+convert_image() {
+    local src="$1" out="$2" mode="$3"
+    if convert_image_raw "$src" "$out" "$mode" 2>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+        return 0
+    fi
+    if [[ "${src,,}" =~ \.(heic|heif)$ ]] && command -v heif-convert >/dev/null 2>&1; then
+        local tmp_png
+        tmp_png="$(mktemp /tmp/ryoku-heic-XXXXXX.png)"
+        if run_low_cpu heif-convert -q 100 "$src" "$tmp_png" >/dev/null 2>&1 && [[ -s "$tmp_png" ]]; then
+            if [[ "$mode" == "png" ]]; then
+                mv -f "$tmp_png" "$out"
+                return 0
+            fi
+            if convert_image_raw "$tmp_png" "$out" "$mode" 2>>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+                rm -f "$tmp_png"
+                return 0
+            fi
+        fi
+        rm -f "$tmp_png"
+    fi
+    return 1
 }
 
 run_ffmpeg() {
@@ -446,17 +633,20 @@ run_ffmpeg() {
 encode_h264_vaapi_or_cpu() {
     local src="$1" out="$2" vf_scale="$3" fps_cap="$4" qp="$5" crf="$6" prof="$7" lvl_vaapi="$8" lvl_cpu="$9" abps="${10}" arate="${11}" faststart="${12}"
     local fps_args=()
-    local rate_args=()
+    local aud_args=(-an)
     local fs_args=()
     [[ -n "$fps_cap" ]] && fps_args=(-fpsmax "$fps_cap")
-    [[ -n "$arate" ]] && rate_args=(-ac 2 -ar "$arate")
+    if ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 "$src" 2>/dev/null | grep -q audio; then
+        aud_args=(-c:a aac -b:a "$abps")
+        [[ -n "$arate" ]] && aud_args+=(-ac 2 -ar "$arate")
+    fi
     [[ "$faststart" == "1" ]] && fs_args=(-movflags +faststart)
 
     if [[ -r /dev/dri/renderD128 ]]; then
         if run_ffmpeg -vaapi_device /dev/dri/renderD128 -i "$src" \
             -vf "${vf_scale},format=nv12,hwupload" \
             "${fps_args[@]}" -c:v h264_vaapi -qp "$qp" -profile:v "$prof" -level "$lvl_vaapi" \
-            -c:a aac -b:a "$abps" "${rate_args[@]}" "${fs_args[@]}" "$out"; then
+            "${aud_args[@]}" "${fs_args[@]}" "$out" 2>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
             return 0
         fi
     fi
@@ -464,7 +654,7 @@ encode_h264_vaapi_or_cpu() {
     run_ffmpeg -i "$src" \
         -vf "${vf_scale},format=yuv420p" \
         "${fps_args[@]}" -c:v libx264 -preset fast -crf "$crf" -profile:v "$prof" -level "$lvl_cpu" \
-        -c:a aac -b:a "$abps" "${rate_args[@]}" "${fs_args[@]}" "$out"
+        "${aud_args[@]}" "${fs_args[@]}" "$out" 2>/tmp/ryoku-conv-last.err
 }
 
 convert_video() {
@@ -557,6 +747,7 @@ for src in "${selected_paths[@]}"; do
         *"WebP — Lossless"*)      kind="image"; ext="webp"; mode="webp100" ;;
         *"AVIF"*)                 kind="image"; ext="avif"; mode="avif80" ;;
         *"PNG"*)                  kind="image"; ext="png";  mode="png" ;;
+        *"HEIC"*)                 kind="image"; ext="heic"; mode="heic" ;;
         *"JPG  — Optimizat Web"*) kind="image"; ext="jpg";  mode="jpg80" ;;
         *"JPG  — Calitate ridicată"*) kind="image"; ext="jpg"; mode="jpg95" ;;
         *"ICO"*)                  kind="image"; ext="ico";  mode="ico" ;;
@@ -611,4 +802,12 @@ done
 
 echo "───────────────────────────────────────────────────────────────"
 echo "Rezultat: $ok_count convertite cu succes, $fail_count eșuate."
+if (( fail_count > 0 )); then
+    echo ""
+    echo "❓ AJUTOR PENTRU CONVERSIILE NEREUȘITE:"
+    [[ -s /tmp/ryoku-conv-last.err ]] && echo "  Ultima eroare tehnică: $(tail -n 1 /tmp/ryoku-conv-last.err)"
+    echo "  • Poze .HEIC: verifică să nu fie descărcate incomplet (motorul încearcă și heif-convert automat)."
+    echo "  • Video -> MP3/Audio: clipul trebuie să aibă pistă audio."
+    echo "  • Pentru fereastra grafică cu diagnostic detaliat și Drag & Drop, rulează: ryoku-media-convert --gui"
+fi
 ryoku_pkg_pause

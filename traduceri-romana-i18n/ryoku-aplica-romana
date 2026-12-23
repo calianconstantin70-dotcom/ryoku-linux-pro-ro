@@ -832,7 +832,8 @@ for p, (rel, marker) in plugin_markers.items():
             if "MirrorGraph" in content or "Adresă IP publică" not in content:
                 need_restore = True
         elif p == "storage-drives":
-            if 'if (node && (clean(node.fstype) === "swap"' in content or marker not in content:
+            cs_py = read_text(os.path.join(dst_p, "cloud-sync.py")) if os.path.isfile(os.path.join(dst_p, "cloud-sync.py")) else ""
+            if 'if (node && (clean(node.fstype) === "swap"' in content or marker not in content or '"--read-only"' in cs_py:
                 need_restore = True
         elif p == "max.amd-gpu":
             det = read_text(os.path.join(dst_p, "GpuDetails.qml")) if os.path.isfile(os.path.join(dst_p, "GpuDetails.qml")) else ""
