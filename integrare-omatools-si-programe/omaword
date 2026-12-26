@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-}"
+if [[ -x "/home/andrei15/Proiecte/Programe-Sursa/OmaWord/build/omaword" ]]; then
+  exec "/home/andrei15/Proiecte/Programe-Sursa/OmaWord/build/omaword" "$@"
+elif [[ -x "/usr/local/bin/omaword" ]]; then
+  exec "/usr/local/bin/omaword" "$@"
+else
+  echo "OmaWord nu a fost găsit." >&2
+  exit 1
+fi

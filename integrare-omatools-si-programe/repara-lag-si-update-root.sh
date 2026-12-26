@@ -36,7 +36,29 @@ vm.max_map_count = 2147483642
 SYSEOF
 sysctl --system >/dev/null 2>&1 || true
 
-echo "=== 3. Upgrade atomic hook pacman (1x pornire shell, direct în română) ==="
+echo "=== 3. Upgrade atomic hook pacman (1x pornire shell, protecție gaming + traduceri RO) ==="
+cat >/etc/pacman.d/hooks/99-ryoku-romana.hook <<'PACHOOKEOF'
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = ryoku*
+Target = omarchy*
+Target = ryostore*
+Target = omaimage
+Target = omapdf*
+Target = quickshell*
+Target = hyprland*
+Target = corectrl*
+Target = vkbasalt*
+Target = steam*
+
+[Action]
+Description = Păstrare traduceri română, setări gaming și pornire unică a shell-ului...
+When = PostTransaction
+Exec = /usr/local/bin/ryoku-romana-pacman-hook
+PACHOOKEOF
+
 if [[ -f /usr/local/bin/ryoku-romana-pacman-hook ]]; then
   cp -a /usr/local/bin/ryoku-romana-pacman-hook "/usr/local/bin/ryoku-romana-pacman-hook.bak-${TS}"
 fi
@@ -49,18 +71,17 @@ USER_TARGET=andrei15
 RUN_DIR="/run/user/${UID_TARGET}"
 STAMP="/tmp/ryoku-romana-hook.stamp"
 
-SHELL_WAS_ACTIVE=0
+# 1. Așteaptă eventualele tranzacții ryoku-qylock / ryoku-bootstrap ca să NU repornească shell-ul de mai multe ori
 if id "${USER_TARGET}" >/dev/null 2>&1 && [[ -S "${RUN_DIR}/bus" ]]; then
-  if runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
-       systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null; then
-    SHELL_WAS_ACTIVE=1
-    runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
-      systemctl --user stop ryoku-shell.service >/dev/null 2>&1 || true
-    sleep 0.4
-  fi
+  for _w in $(seq 1 15); do
+    _b="$(runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" systemctl --user is-active ryoku-bootstrap.service 2>/dev/null || true)"
+    _q="$(runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" systemctl --user is-active ryoku-qylock-cutover-wait.service 2>/dev/null || true)"
+    [[ "${_b}" != "activating" && "${_b}" != "active" && "${_q}" != "activating" && "${_q}" != "active" ]] && break
+    sleep 1
+  done
 fi
 
-# 1. Restaurează /usr/bin/omarchy dacă lipsește
+# 2. Restaurează /usr/bin/omarchy dacă lipsește
 if [[ ! -x /usr/bin/omarchy ]]; then
   cat >/usr/bin/omarchy <<'WRAP'
 #!/usr/bin/env bash
@@ -78,7 +99,7 @@ WRAP
   chmod 0755 /usr/bin/omarchy
 fi
 
-# 2. Restaurează rețetele GPU 8 GB pentru omarchy-local-ai
+# 3. Restaurează rețetele GPU 8 GB pentru omarchy-local-ai
 REC_SRC="/home/andrei15/Documente/Ryoku Pro/configs/omarchy-local-ai-recipes"
 REC_DST="/usr/share/omarchy-local-ai/recipes"
 if [[ -d "${REC_SRC}" && -d "${REC_DST}" ]]; then
@@ -89,17 +110,35 @@ if [[ -d "${REC_SRC}" && -d "${REC_DST}" ]]; then
   done
 fi
 
-# 3. Aplică toate traducerile și personalizările în română cât shell-ul este oprit (zero reload intermediar!)
+# 4. Păstrează sysctl & ram-trim & omapdf nou după update-uri de pachete
+sysctl --system >/dev/null 2>&1 || true
+systemctl enable --now ryoku-ram-trim.timer >/dev/null 2>&1 || true
+if [[ -x /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf ]]; then
+  install -Dm755 /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
+fi
+
+# 5. Aplică imediat toate traducerile RO + setările gaming fără restart intermediar
+date +%s > "${STAMP}" 2>/dev/null || true
 if id "${USER_TARGET}" >/dev/null 2>&1 && [[ -x "/home/${USER_TARGET}/.local/bin/ryoku-aplica-romana" ]]; then
   runuser -u "${USER_TARGET}" -- env HOME="/home/${USER_TARGET}" XDG_RUNTIME_DIR="${RUN_DIR}" \
     "/home/${USER_TARGET}/.local/bin/ryoku-aplica-romana" --quiet --no-restart >/dev/null 2>&1 || true
 fi
 date +%s > "${STAMP}" 2>/dev/null || true
 
-# 4. Repornește ryoku-shell O SINGURĂ DATĂ, complet tradus în română
-if [[ "${SHELL_WAS_ACTIVE}" == "1" ]] && [[ -S "${RUN_DIR}/bus" ]]; then
+# 6. UN SINGUR reload/start curat pentru ryoku-shell (fără kill-uri multiple sau crash)
+if id "${USER_TARGET}" >/dev/null 2>&1 && [[ -S "${RUN_DIR}/bus" ]]; then
   runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
-    systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
+    systemctl --user reset-failed ryoku-shell.service >/dev/null 2>&1 || true
+  if runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+       systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null && pgrep -u "${USER_TARGET}" -x qs >/dev/null 2>&1; then
+    runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+      /usr/bin/ryoku-shell reload >/dev/null 2>&1 || \
+    runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+      systemctl --user restart ryoku-shell.service >/dev/null 2>&1 || true
+  else
+    runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+      systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
+  fi
 fi
 HOOKEOF
 chmod 0755 /usr/local/bin/ryoku-romana-pacman-hook

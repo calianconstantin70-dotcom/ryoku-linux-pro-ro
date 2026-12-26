@@ -1,6 +1,14 @@
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.0.0)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.1.0)
 
 Ediția completă a personalizărilor, traducerilor **100% în limba română** și uneltelor `ryoku-*` realizate împreună de **Andrei și Agy** — compatibilă nativ atât cu **Ryoku Linux 2 (CachyOS + Hyprland + Quickshell)**, cât și cu **Omarchy 4.6.1**.
+
+## Noutăți v3.1.0 — Suita Office Nativă (C++20 + Qt6, OmaTools Dark Studio UI)
+- **OmaGrid** (`SUPER + CTRL + ALT + X`): calcul tabelar nativ (pornire ~92 ms), foi multiple, motor real de formule (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, cross-sheet, detecție cicluri), grafice Bare/Linii/Plăcintă, import/export `.xlsx`, `.ods`, `.csv`, `.pdf` și **AI Local Studio** offline (100% RO/EN).
+- **OmaWord** (`SUPER + CTRL + ALT + W`): procesor de documente nativ (pornire ~108 ms), stiluri H1–H3, tabele editabile, imagini redimensionabile, antet/subsol cu paginare reală, verificare ortografică RO/EN + diacritice, import/export `.docx`, `.odt`, `.md`, `.html`, `.txt`, `.pdf` și **AI Local Studio** offline (corectare, generare documente, traducere RO↔EN, rezumat).
+- **Omawrite-RO**: traducere 100% în limba română (`Găsește` / `Program`, implicit `ro`), 134/134 teste trecute.
+
+![OmaGrid Studio RO](integrare-omatools-si-programe/screenshots/omagrid-ro.png)
+![OmaWord Studio RO](integrare-omatools-si-programe/screenshots/omaword-ro.png)
 
 ## Instalare într-un singur pas (RO)
 ```bash

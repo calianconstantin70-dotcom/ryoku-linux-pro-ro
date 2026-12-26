@@ -11,8 +11,9 @@ Acest fișier este ghidul tehnic central și regula de protecție pentru **toți
    - Uneltele custom `ryoku-*` (`~/.local/bin/ryoku-*`), widget-urile (`ryoku-widget-unelte-pro`), barele (`Nomarchy`, `Noctalia Nomarchy Pro`, `Noctalia`, `Cyber-Litic`, `Dynamic Island`, `Hyperion`);
    - Personalizările din `user.lua`, `user-binds.json`, `ClockOptions.qml`, `WidgetMenu.qml`, `Source.qml`;
    - Traducerile și modulele **OmaImage**, **OmaVector**, **OmaEdit**, **OmaRAW**, **OmaBroadcast**, **RyoManager**, **Flea**.
-3. **CALITATE STUDIO OBLIGATORIE (NICIO APLICAȚIE „DE 2 LEI”):** Este strict interzisă generarea de prototipuri goale, webview-uri lente sau site-uri/aplicații incomplete. Fiecare aplicație desktop trebuie compilată nativ cu UI curat de studio (la nivelul **OmaTools / OmaImage**) și funcții 100% reale și verificate.
-4. **BACKUP OBLIGATORIU & PROTECȚIE BOOT:** Înainte de orice modificare riscantă se face backup în `~/.ryoku-backup/`. **NU modifica** parametrii **Thunderbolt 3 & SSD NVMe 4 TB** din `/boot/limine.conf` decât la cererea explicită a utilizatorului.
+3. **CALITATE STUDIO OBLIGATORIE CA OMAIMAGE (FĂRĂ PROGRAME „DE 2 LEI”):** Este strict interzisă generarea de prototipuri goale, webview-uri lente sau programe incomplete. Fiecare program desktop nou se construiește cu **subagenți specializați + audit independent + QC**, compilat nativ (`C++20 + Qt6`, `ccache + mold`), cu design minimalist **OmaImage Dark Studio** (top-bar `32px`, spații de lucru centrate, pânză goală curată `#0B0E13`, panouri hairline) și funcții 100% reale și verificate.
+4. **AI STUDIO EXCLUSIV LOCAL CA ÎN OMAIMAGE (FĂRĂ OLLAMA & FĂRĂ GEMINI):** Ori de câte ori un program trebuie să aibă AI, se integrează **motoarele GPU locale din OmaImage** prin `/usr/bin/omarchy models` (`z-image-turbo-sdcpp` — **Z-Image Turbo**, `flux2-klein-4b-sdcpp` — **FLUX.2 Klein 4B**, `ace-step-1.5-turbo-acestep` — **ACE-Step 1.5 Turbo**, cu cheia `~/.config/omarchy/agent-local/key`, plus OpenCV / SAM / Whisper RO offline și traducere prompturi RO → EN), **FĂRĂ** Ollama și **FĂRĂ** Gemini / chei cloud.
+5. **BACKUP OBLIGATORIU & PROTECȚIE BOOT:** Înainte de orice modificare riscantă se face backup în `~/.ryoku-backup/`. **NU modifica** parametrii **Thunderbolt 3 & SSD NVMe 4 TB** din `/boot/limine.conf` decât la cererea explicită a utilizatorului.
 
 ---
 
@@ -33,8 +34,8 @@ Acest fișier este ghidul tehnic central și regula de protecție pentru **toți
   - `~/.config/vkBasalt/vkBasalt.conf` (`ENABLE_VKBASALT=1`, `cas 0.65`, `tonemap`, tasta `Home`)
   - `/etc/imac-fanctl70.conf` & `~/.local/bin/ventilatoare-imac19-1-ryoku.sh`
 - **Suita OmaTools & Proiecte:**
-  - `~/.local/bin/omaimage`, `omavector`, `omaedit`, `omaraw`, `omabroadcast`, `ryomanager`, `localsend`
-  - `/home/andrei15/Proiecte/Programe-Sursa/OmaImage/`, `/home/andrei15/Proiecte/Proiectul-Meu-AI/`, `/home/andrei15/Documente/Ryoku Pro/`
+  - `~/.local/bin/omaimage`, `omapdf`, `omaencode`, `omavector`, `omaedit`, `omaraw`, `omabroadcast`, `ryomanager`, `localsend`
+  - `/home/andrei15/Proiecte/Programe-Sursa/OmaImage/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaPDF/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaEncode/`, `/home/andrei15/Proiecte/Proiectul-Meu-AI/`, `/home/andrei15/Documente/Ryoku Pro/`
 
 ---
 

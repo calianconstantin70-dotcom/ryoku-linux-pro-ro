@@ -4,10 +4,26 @@ set -euo pipefail
 unset vblank_mode || true
 export ELECTRON_OZONE_PLATFORM_HINT=x11
 
+# XWayland rulează cu force_zero_scaling=true pe iMac 4K/5K: scalăm interfața Etcher
+# echilibrat ca fereastra să fie puțin mai mare și lizibilă (~1160x696 px pe 4K).
+ETCH_SCALE="1.45"
+if command -v hyprctl >/dev/null 2>&1; then
+  MON_W="$(hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(max((m.get("width",0) for m in d if m.get("focused")), default=d[0].get("width",0) if d else 0))' 2>/dev/null || echo 0)"
+  if [[ "${MON_W}" =~ ^[0-9]+$ ]] && (( MON_W > 0 )); then
+    if (( MON_W >= 3200 )); then
+      ETCH_SCALE="1.45"
+    elif (( MON_W >= 2400 )); then
+      ETCH_SCALE="1.25"
+    else
+      ETCH_SCALE="1.15"
+    fi
+  fi
+fi
+
 if [[ -x /usr/bin/balena-etcher ]]; then
-  exec /usr/bin/balena-etcher --ozone-platform=x11 --no-sandbox --disable-gpu "$@"
+  exec /usr/bin/balena-etcher --ozone-platform=x11 --no-sandbox --disable-gpu --force-device-scale-factor="${ETCH_SCALE}" "$@"
 elif [[ -x /usr/lib/balena-etcher/etcher ]]; then
-  exec /usr/lib/balena-etcher/etcher --ozone-platform=x11 --no-sandbox --disable-gpu "$@"
+  exec /usr/lib/balena-etcher/etcher --ozone-platform=x11 --no-sandbox --disable-gpu --force-device-scale-factor="${ETCH_SCALE}" "$@"
 else
   echo "Eroare: balena-etcher nu este instalat în /usr/bin/balena-etcher." >&2
   exit 1

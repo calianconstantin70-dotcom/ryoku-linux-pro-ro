@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OmaGrid
+GenericName=Calcul Tabelar
+Comment=Studio nativ C++20/Qt6 de calcul tabelar (Excel, XLSX, ODS, CSV, PDF & AI Local RO/EN)
+Exec=/home/andrei15/.local/bin/omagrid %F
+Icon=omagrid
+Terminal=false
+Categories=Office;Spreadsheet;
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;
+Keywords=excel;tabel;foaie;calcul;xlsx;ods;csv;formule;grafice;omagrid;
+StartupWMClass=omagrid

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LANG="${LANG:-ro_RO.UTF-8}"
+
+if [[ -x "/home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf" ]]; then
+  exec "/home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf" "$@"
+elif [[ -x "/usr/local/bin/omapdf" ]]; then
+  exec "/usr/local/bin/omapdf" "$@"
+else
+  echo "OmaPDF nu a fost găsit." >&2
+  exit 127
+fi

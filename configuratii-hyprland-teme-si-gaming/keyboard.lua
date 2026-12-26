@@ -12,6 +12,6 @@ hl.config({
     input = {
         kb_layout = "ro",
         kb_variant = "",
-        kb_options = "ryoku:f5_sterling",
+        kb_options = "ryoku:f5_sterling,ryoku:f6_euro",
     },
 })

@@ -23,11 +23,14 @@ fi
 
 USER_HOME="${SUDO_USER:+/home/${SUDO_USER}}"
 USER_HOME="${USER_HOME:-${HOME}}"
-mkdir -p "${USER_HOME}/.config/vkBasalt"
-if [[ ! -f "${USER_HOME}/.config/vkBasalt/vkBasalt.conf" ]]; then
-  cat > "${USER_HOME}/.config/vkBasalt/vkBasalt.conf" <<'VKCONF'
-effects = cas:tonemap
+mkdir -p "${USER_HOME}/.config/vkBasalt/reshade"
+if [[ ! -f "${USER_HOME}/.config/vkBasalt/vkBasalt.conf" ]] || grep -qE '^effects[[:space:]]*=.*tonemap' "${USER_HOME}/.config/vkBasalt/vkBasalt.conf"; then
+  cat > "${USER_HOME}/.config/vkBasalt/vkBasalt.conf" <<VKCONF
+effects = cas
 casSharpness = 0.65
+reshadeTexturePath = "${USER_HOME}/.config/vkBasalt/reshade"
+reshadeIncludePath = "${USER_HOME}/.config/vkBasalt/reshade"
+depthCapture = off
 toggleKey = Home
 enableOnLaunch = True
 VKCONF

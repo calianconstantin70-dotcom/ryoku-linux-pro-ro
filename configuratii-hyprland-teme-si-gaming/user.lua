@@ -317,8 +317,9 @@ hl.bind("SUPER + CONTROL + V", hl.dsp.global("ryoku:clipboard"))
 -- <<< keybinds-omarchy-pe-ryoku
 
 hl.unbind("F5")
--- F5 tasteaza nativ simbolul lirei sterline (£ / sterling) prin ~/.config/xkb/, fara clipboard
-hl.config({ input = { kb_options = "ryoku:f5_sterling" } })
+hl.unbind("F6")
+-- F5 -> £ și F6 -> € nativ instant (0 ms) prin ~/.config/xkb/, fără sleep/wtype
+hl.config({ input = { kb_options = "ryoku:f5_sterling,ryoku:f6_euro" } })
 
 
 --------------------------------------------------
@@ -614,9 +615,13 @@ hl.config({
     },
     render = {
         direct_scanout        = 0,
-        new_render_scheduling = true,
+        new_render_scheduling = false,
+    },
+    debug = {
+        damage_tracking = 2,
     },
     decoration = {
+        screen_shader = "",
         blur = {
             enabled = false,
         },
@@ -625,6 +630,14 @@ hl.config({
         },
     },
 })
+
+-- Animații ultra-rapide (zero latență percepută la deschidere/mutare ferestre și workspace-uri)
+hl.curve("ryokuFast", { type = "bezier", points = { { 0.12, 0.9 }, { 0.18, 1.0 } } })
+hl.animation({ leaf = "windows",     enabled = true, speed = 2.0, bezier = "ryokuFast", style = "popin 94%" })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 1.8, bezier = "ryokuFast" })
+hl.animation({ leaf = "workspaces",  enabled = true, speed = 2.0, bezier = "ryokuFast", style = "slide" })
+hl.animation({ leaf = "fade",        enabled = true, speed = 2.0, bezier = "ryokuFast" })
+hl.animation({ leaf = "layers",      enabled = true, speed = 1.8, bezier = "ryokuFast", style = "fade" })
 
 -- Regula de performanta & tearing pentru jocuri Lutris / Heroic / Wine / Proton
 -- (completeaza regula steam-native din modules/window_rules.lua)
@@ -655,6 +668,15 @@ hl.window_rule({
     opaque       = true,
     idle_inhibit = "fullscreen",
     immediate    = true,
+})
+
+hl.window_rule({
+    name      = "steam-ui-zero-lag",
+    match     = { class = "^(steam|Steam|steamwebhelper)$" },
+    no_anim   = true,
+    no_blur   = true,
+    no_shadow = true,
+    opaque    = true,
 })
 
 hl.window_rule({
@@ -772,9 +794,10 @@ end
 hl.unbind("SUPER + D")
 hl.bind("SUPER + D", hl.dsp.exec_cmd("/usr/local/bin/flea shelf toggle"))
 
--- ryoku-store-f5: F5 -> £ prin XKB nativ (fara interceptare exec_cmd care bloca ~/.config/xkb/)
+-- ryoku-store-f5/f6: F5 -> £, F6 -> € nativ XKB instant (fără exec_cmd care bloca tasta sau launcher-ul)
 hl.unbind("F5")
-hl.config({ input = { kb_options = "ryoku:f5_sterling" } })
+hl.unbind("F6")
+hl.config({ input = { kb_options = "ryoku:f5_sterling,ryoku:f6_euro" } })
 
 -- 6 workspace-uri persistente permanente (cerere Andrei)
 for i = 1, 6 do
@@ -792,10 +815,9 @@ hl.window_rule({
     no_shadow = true,
 })
 
--- ryoku-store-f5/f6: F5 -> £, F6 -> € (nativ + helper sigur fără blocaj tastă)
-hl.bind("F5", hl.dsp.exec_cmd("sleep 0.05 && wtype -k sterling || wtype '£'"))
+-- F5 -> £ și F6 -> € se gestionează nativ la nivel XKB fără subshell/wtype
+hl.unbind("F5")
 hl.unbind("F6")
-hl.bind("F6", hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-type-euro"))
 
 -- OmaVector (mutat pe fosta combinație a lui OmaImage), OmaRAW, OmaBroadcast & OmaImage FZF
 hl.unbind("SUPER + CONTROL + ALT + O")
@@ -836,3 +858,7 @@ hl.unbind("SUPER + CONTROL + ALT + G")
 hl.bind("SUPER + CONTROL + ALT + G", hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-open 'Ryoku Sync GitHub' /home/andrei15/.local/bin/ryoku-sync-github"))
 hl.unbind("SUPER + CONTROL + ALT + P")
 hl.bind("SUPER + CONTROL + ALT + P", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omapdf"))
+hl.unbind("SUPER + CONTROL + ALT + X")
+hl.bind("SUPER + CONTROL + ALT + X", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omagrid"))
+hl.unbind("SUPER + CONTROL + ALT + W")
+hl.bind("SUPER + CONTROL + ALT + W", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omaword"))

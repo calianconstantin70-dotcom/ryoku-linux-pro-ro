@@ -1,42 +1,193 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Punte AI între OmaEdit ("Mască Fețe / Obiecte - Furnizor AI") și modelele locale OmaImage (SAM 3 / SAM 2.1).
-# Folosire în OmaEdit: executabil = /home/andrei15/.local/bin/omaedit-ai-omaimage
-# argumente = --request {request} --output {output}
+# Punte AI locală între OmaEdit și OmaImage / omarchy-local-ai:
+# 1) Mod mască (`--request {request} --output {output}`): SAM 3 / SAM 2.1 + traducere RO->EN + fallback OpenCV Haar/GrabCut
+# 2) Mod generare/editare (`--generate ... --output ...`): Z-Image Turbo & FLUX.2 Klein 4B via omarchy-local-ai (sdcpp)
 
 REQ=""
 OUT=""
+GEN_PROMPT=""
+REF_IMG=""
+MODEL_ID="z-image-turbo-sdcpp"
+WIDTH="1280"
+HEIGHT="720"
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --request) REQ="${2:-}"; shift 2 ;;
     --output) OUT="${2:-}"; shift 2 ;;
+    --generate) GEN_PROMPT="${2:-}"; shift 2 ;;
+    --ref) REF_IMG="${2:-}"; shift 2 ;;
+    --model) MODEL_ID="${2:-}"; shift 2 ;;
+    --width) WIDTH="${2:-}"; shift 2 ;;
+    --height) HEIGHT="${2:-}"; shift 2 ;;
     *) shift ;;
   esac
 done
 
-if [[ -z "${REQ}" || -z "${OUT}" ]]; then
-  echo "Lipsesc parametrii --request și/sau --output" >&2
+if [[ -z "${OUT}" ]]; then
+  echo "Lipsește parametrul --output" >&2
+  exit 2
+fi
+if [[ -z "${REQ}" && -z "${GEN_PROMPT}" ]]; then
+  echo "Lipsește --request sau --generate" >&2
   exit 2
 fi
 
-exec python3 - "${REQ}" "${OUT}" <<'PYEOF'
+exec python3 - "${REQ}" "${OUT}" "${GEN_PROMPT}" "${REF_IMG}" "${MODEL_ID}" "${WIDTH}" "${HEIGHT}" <<'PYEOF'
+import base64
+import http.client
 import json
 import os
+import re
+import stat
 import subprocess
 import sys
+import time
+import unicodedata
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-req_path = Path(sys.argv[1])
-out_path = Path(sys.argv[2])
-req = json.loads(req_path.read_text(encoding="utf-8"))
+req_arg, out_arg, gen_prompt, ref_arg, model_id, width_s, height_s = sys.argv[1:8]
+out_path = Path(out_arg)
 
+RO_EN_TERMS = [
+    (r"\bpersoan[ae]|\bom\b|\boameni\b", "person"),
+    (r"\bfat[ae]|\bfete\b|\bchip\b", "face"),
+    (r"\bmasin[ae]|\bautoturism\b", "car"),
+    (r"\bcer\b|\bcerul\b", "sky"),
+    (r"\bfundal\b|\bfundalul\b", "background"),
+    (r"\bpar\b|\bparul\b", "hair"),
+    (r"\bcorp\b|\bcorpul\b", "body"),
+    (r"\bcopac[i]?\b|\barbore\b", "tree"),
+    (r"\bcladire\b|\bcladir[ei]\b|\bcas[ae]\b", "building"),
+    (r"\bcaine\b|\bcatel\b", "dog"),
+    (r"\bpisic[ae]\b", "cat"),
+    (r"\bapa\b|\bmare\b|\bocean\b", "water"),
+    (r"\bfloare\b|\bflori\b", "flower"),
+    (r"\bmaini\b|\bmana\b", "hands"),
+    (r"\bmunte\b|\bmunti\b", "mountain"),
+    (r"\bapus\b", "sunset"),
+    (r"\brasarit\b", "sunrise"),
+    (r"\bpadure\b", "forest"),
+    (r"\bdrum\b|\bstrada\b", "street"),
+    (r"\blumina\b|\bluminos\b", "dramatic light"),
+    (r"\brosu\b|\brosie\b", "red"),
+    (r"\balbastru\b|\balbastra\b", "blue"),
+    (r"\bverde\b|\bverzi\b", "green"),
+    (r"\bgalben\b|\bgalbena\b", "yellow"),
+    (r"\bnegru\b|\bneagra\b", "black"),
+    (r"\balb\b|\balba\b", "white"),
+]
+
+def normalize_ro(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+
+def translate_ro_to_en(text: str) -> str:
+    t = text.strip()
+    if not t:
+        return ""
+    norm = normalize_ro(t).lower()
+    for pat, repl in RO_EN_TERMS:
+        norm = re.sub(pat, repl, norm, flags=re.IGNORECASE)
+    return norm
+
+def read_local_key() -> str:
+    key_path = Path.home() / ".config/omarchy/agent-local/key"
+    fd = os.open(key_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or (st.st_mode & 0o077) or st.st_size > 4096:
+            raise RuntimeError("Permisiuni invalide pentru cheia omarchy-local-ai")
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
+            val = f.read(4096).strip()
+        if not val or any(ord(c) < 0x20 or ord(c) > 0x7E for c in val):
+            raise RuntimeError("Cheie omarchy-local-ai goală sau invalidă")
+        return val
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+
+def run_sdcpp_generate(recipe_id: str, prompt_text: str, width: int, height: int, ref_file: str):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,120}", recipe_id):
+        raise RuntimeError(f"ID model invalid: {recipe_id}")
+    cli = "/usr/bin/omarchy"
+    states = json.loads(subprocess.check_output([cli, "models", "status", "--json"], text=True, timeout=20))
+    spec = (states.get("models") or {}).get(recipe_id, {})
+    was_active = (spec.get("unit") == "active")
+    hold = subprocess.Popen([cli, "models", "hold", recipe_id], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    started = False
+    try:
+        if not was_active:
+            out_s = subprocess.check_output([cli, "models", "start", recipe_id], text=True, timeout=180)
+            started = "already running" not in out_s.lower()
+            spec = json.loads(subprocess.check_output([cli, "models", "status", "--json"], text=True, timeout=20)).get("models", {}).get(recipe_id, {})
+        port = int(spec.get("port") or 0)
+        if not (1024 <= port <= 65535) or spec.get("endpoint") != f"http://127.0.0.1:{port}/v1":
+            raise RuntimeError("Serviciul local GPU nu este activ.")
+        key = read_local_key()
+        body = {
+            "width": width,
+            "height": height,
+            "seed": int(time.time()) & 0x7FFFFFFF,
+            "batch_count": 1,
+            "prompt": translate_ro_to_en(prompt_text),
+            "output_format": "png",
+            "embed_image_metadata": False,
+        }
+        if ref_file and Path(ref_file).is_file():
+            b64 = base64.b64encode(Path(ref_file).read_bytes()).decode("ascii")
+            body["ref_images"] = [b64]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
+        conn.request("POST", "/sdcpp/v1/img_gen", json.dumps(body).encode("utf-8"), headers)
+        resp = conn.getresponse()
+        reply = json.loads(resp.read(4 * 1024 * 1024))
+        conn.close()
+        job_id = reply.get("id", "")
+        if not re.fullmatch(r"job_[a-zA-Z0-9_-]{1,96}", job_id):
+            raise RuntimeError(f"Răspuns invalid de la sdcpp: {reply}")
+        while True:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+            conn.request("GET", f"/sdcpp/v1/jobs/{job_id}", None, {"Authorization": f"Bearer {key}"})
+            info = json.loads(conn.getresponse().read(24 * 1024 * 1024))
+            conn.close()
+            st = info.get("status")
+            if st == "completed":
+                img_b64 = info["result"]["images"][0]["b64_json"]
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(base64.b64decode(img_b64))
+                return
+            if st in ("failed", "cancelled"):
+                raise RuntimeError("Generarea locală GPU s-a oprit.")
+            time.sleep(0.35)
+    finally:
+        try:
+            hold.terminate()
+            hold.wait(timeout=2)
+        except Exception:
+            hold.kill()
+        if started:
+            subprocess.run([cli, "models", "stop", "--unless-used", recipe_id], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+
+if gen_prompt:
+    run_sdcpp_generate(model_id, gen_prompt, int(width_s), int(height_s), ref_arg)
+    sys.exit(0)
+
+# Mod mască (--request):
+req_path = Path(req_arg)
+req = json.loads(req_path.read_text(encoding="utf-8"))
 inp = Path(req.get("input") or req.get("image") or req_path.with_name("input.png"))
 w = int(req.get("width") or 0)
 h = int(req.get("height") or 0)
 kind = str(req.get("kind") or "object").lower()
-prompt = str(req.get("prompt") or "").strip()
+raw_prompt = str(req.get("prompt") or "").strip()
+en_prompt = translate_ro_to_en(raw_prompt)
 
 if (not w or not h) and inp.exists():
     with Image.open(inp) as im:
@@ -46,13 +197,13 @@ mask_saved = False
 omaimage_bin = "/home/andrei15/.local/bin/omaimage"
 if os.path.exists(omaimage_bin) and inp.exists():
     cmd = [omaimage_bin, "ai", "select"]
-    if prompt:
-        cmd += ["--model", "auto", "--text", prompt]
-    elif "face" in kind:
+    if en_prompt:
+        cmd += ["--model", "auto", "--text", en_prompt]
+    elif "face" in kind or "fata" in normalize_ro(raw_prompt).lower():
         cmd += ["people", "--model", "auto"]
     else:
         cmd += ["subject", "--model", "auto"]
-    cmd += ["-i", str(inp), "-o", str(out_path)]
+    cmd += ["--force", "-i", str(inp), "-o", str(out_path)]
     env = os.environ.copy()
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
     try:
@@ -68,7 +219,6 @@ if os.path.exists(omaimage_bin) and inp.exists():
     except Exception:
         mask_saved = False
 
-# Mască fallback cu OpenCV Haar / GrabCut dacă OmaImage CLI nu este disponibil sau promptul nu potrivește
 if not mask_saved:
     try:
         import numpy as np
@@ -78,7 +228,7 @@ if not mask_saved:
             if img is not None:
                 ih, iw = img.shape[:2]
                 w, h = (w or iw), (h or ih)
-                if "face" in kind or "față" in prompt.lower() or "fata" in prompt.lower():
+                if "face" in kind or "face" in en_prompt.lower() or "person" in en_prompt.lower():
                     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
                     cascade_path = "/usr/share/opencv4/haarcascades/haarcascade_frontalface_default.xml"
                     if os.path.exists(cascade_path):

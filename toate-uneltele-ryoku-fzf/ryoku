@@ -10,7 +10,14 @@ rc=$?
 
 if [[ "${cmd}" == "update" || "${cmd}" == "up" ]]; then
   if [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]]; then
-    "${HOME}/.local/bin/ryoku-aplica-romana" --quiet || true
+    "${HOME}/.local/bin/ryoku-aplica-romana" --quiet --no-restart || true
+  fi
+  date +%s > /tmp/ryoku-romana-hook.stamp 2>/dev/null || true
+  systemctl --user reset-failed ryoku-shell.service >/dev/null 2>&1 || true
+  if systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null && pgrep -x qs >/dev/null 2>&1; then
+    ryoku-shell reload >/dev/null 2>&1 || systemctl --user restart ryoku-shell.service >/dev/null 2>&1 || true
+  else
+    systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
   fi
   if command -v hyprctl >/dev/null 2>&1; then
     hyprctl reload >/dev/null 2>&1 || true

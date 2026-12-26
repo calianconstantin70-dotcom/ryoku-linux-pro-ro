@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OmaWord
+GenericName=Procesor de Documente
+Comment=Studio nativ C++20/Qt6 pentru documente (Word, DOCX, ODT, MD, HTML, PDF & AI Local RO/EN)
+Exec=/home/andrei15/.local/bin/omaword %F
+Icon=omaword
+Terminal=false
+Categories=Office;WordProcessor;TextEditor;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;text/markdown;text/x-markdown;text/html;text/plain;
+Keywords=word;document;text;docx;odt;markdown;pdf;ortografie;omaword;
+StartupWMClass=omaword

@@ -30,6 +30,15 @@ if [[ "${WAIT_MODE}" == "1" ]]; then
     [[ ! -e /var/lib/pacman/db.lck ]] && break
     sleep 1
   done
+  # Așteptăm și stabilizarea cutover/bootstrap declanșate de hook-urile ryoku după pacman
+  for _w in $(seq 1 45); do
+    _boot_s="$(systemctl --user is-active ryoku-bootstrap.service 2>/dev/null || true)"
+    _qyl_s="$(systemctl --user is-active ryoku-qylock-cutover-wait.service 2>/dev/null || true)"
+    if [[ "${_boot_s}" != "activating" && "${_boot_s}" != "active" && "${_qyl_s}" != "activating" && "${_qyl_s}" != "active" ]]; then
+      break
+    fi
+    sleep 1
+  done
   sleep 1
 fi
 
@@ -89,17 +98,54 @@ sync_backup() {
   [[ -f "${HOME}/.config/ryoku/stage/translations/ro_RO.json" ]] && cp -a "${HOME}/.config/ryoku/stage/translations/ro_RO.json" "${PERSIST_DIR}/configs/stage_ro_RO.json"
   [[ -f "${OMARCHY_MENU}" ]] && cp -a "${OMARCHY_MENU}" "${PERSIST_DIR}/configs/omarchy-menu.jsonc"
   [[ -f "${HOME}/.config/omarchy/shell.json" ]] && cp -a "${HOME}/.config/omarchy/shell.json" "${PERSIST_DIR}/configs/shell.json"
+  for _cfx in "${HOME}"/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/qml/plugins/menu/CalcFx.js; do
+    [[ -f "${_cfx}" ]] && cp -a "${_cfx}" "${PERSIST_DIR}/configs/CalcFx.js" && break
+  done
+  if [[ -d "${HOME}/.config/xkb" ]]; then
+    chmod -R u+rwX "${PERSIST_DIR}/configs/xkb" 2>/dev/null || true
+    rm -rf "${PERSIST_DIR}/configs/xkb"
+    mkdir -p "${PERSIST_DIR}/configs/xkb"
+    cp -rL "${HOME}/.config/xkb/." "${PERSIST_DIR}/configs/xkb/" 2>/dev/null || true
+  fi
   [[ -f "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]] && cp -a "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper" || { [[ -f "${HOME}/.local/bin/omarchy" ]] && cp -a "${HOME}/.local/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper"; }
 
-  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd"; do
-    [[ -f "${bf}" ]] && cp -a "${bf}" "${PERSIST_DIR}/bin-ref/$(basename "${bf}")"
+  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omagrid" "${HOME}/.local/bin/omaword" "${HOME}/.local/bin/omawrite"; do
+    if [[ -f "${bf}" ]]; then
+      _b_dst="${PERSIST_DIR}/bin-ref/$(basename "${bf}")"
+      rm -f "${_b_dst}"
+      cp -aL "${bf}" "${_b_dst}" 2>/dev/null || cp -a "${bf}" "${_b_dst}" 2>/dev/null || true
+    fi
   done
 
-  for df in ryostore.desktop ryoku-hub.desktop org.corectrl.CoreCtrl.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
+  mkdir -p "${PERSIST_DIR}/gaming-ref"
+  [[ -f "${HOME}/.config/vkBasalt/vkBasalt.conf" ]] && cp -a "${HOME}/.config/vkBasalt/vkBasalt.conf" "${PERSIST_DIR}/gaming-ref/vkBasalt.conf"
+  [[ -f "${HOME}/.config/environment.d/92-ryoku-amd.conf" ]] && cp -a "${HOME}/.config/environment.d/92-ryoku-amd.conf" "${PERSIST_DIR}/gaming-ref/92-ryoku-amd.conf"
+  [[ -f "${HOME}/.config/environment.d/90-amd-gaming.conf" ]] && cp -a "${HOME}/.config/environment.d/90-amd-gaming.conf" "${PERSIST_DIR}/gaming-ref/90-amd-gaming.conf"
+  [[ -f "${HOME}/.config/dxvk.conf" ]] && cp -a "${HOME}/.config/dxvk.conf" "${PERSIST_DIR}/gaming-ref/dxvk.conf"
+  [[ -f "${HOME}/.config/hypr/user.lua" ]] && cp -a "${HOME}/.config/hypr/user.lua" "${PERSIST_DIR}/gaming-ref/user.lua"
+
+  for df in ryostore.desktop ryoku-hub.desktop hikari.desktop ryomanager.desktop omamesh.desktop omapdf.desktop omagrid.desktop omaword.desktop omawrite.desktop omaimage.desktop omaedit.desktop omaedit-ai-studio.desktop omaencode.desktop omabroadcast.desktop omaraw.desktop omarchy-drive.desktop omataiere.desktop omavector.desktop omaview.desktop ryoku-omaimage.desktop ryoku-vector.desktop steam.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
     if [[ -f "${HOME}/.local/share/applications/${df}" ]]; then
       cp -a "${HOME}/.local/share/applications/${df}" "${PERSIST_DIR}/apps-ref/${df}"
     fi
   done
+
+  mkdir -p "${PERSIST_DIR}/qml-ro-ref" "${PERSIST_DIR}/being-tested-ref"
+  [[ -f "${HOME}/.local/lib/ryoku/qml_ro_shim.so" ]] && cp -a "${HOME}/.local/lib/ryoku/qml_ro_shim.so" "${PERSIST_DIR}/qml-ro-ref/qml_ro_shim.so"
+  [[ -f "${HOME}/.local/lib/ryoku/qml_ro_shim.cpp" ]] && cp -a "${HOME}/.local/lib/ryoku/qml_ro_shim.cpp" "${PERSIST_DIR}/qml-ro-ref/qml_ro_shim.cpp"
+  if [[ -d "${HOME}/.local/share/hikari/qml-ro" ]]; then
+    rm -rf "${PERSIST_DIR}/qml-ro-ref/hikari"
+    cp -a "${HOME}/.local/share/hikari/qml-ro" "${PERSIST_DIR}/qml-ro-ref/hikari"
+  fi
+  if [[ -d "${HOME}/.local/share/ryomanager/qml-ro" ]]; then
+    rm -rf "${PERSIST_DIR}/qml-ro-ref/ryomanager"
+    cp -a "${HOME}/.local/share/ryomanager/qml-ro" "${PERSIST_DIR}/qml-ro-ref/ryomanager"
+  fi
+  if [[ -d "${HOME}/.local/share/ryoku/being-tested" ]]; then
+    rm -rf "${PERSIST_DIR}/being-tested-ref/being-tested"
+    cp -a "${HOME}/.local/share/ryoku/being-tested" "${PERSIST_DIR}/being-tested-ref/being-tested"
+  fi
+  [[ -f "${HOME}/.config/ryoku/ryostore-sources.json" ]] && cp -a "${HOME}/.config/ryoku/ryostore-sources.json" "${PERSIST_DIR}/configs/ryostore-sources.json"
 
   # Salvăm absolut toate fișierele personalizate/traduse din shell și hub față de /usr/share/ryoku/config/quickshell/
   python3 - "${SHELL_DIR}" "/usr/share/ryoku/config/quickshell/shell" "${PERSIST_DIR}/shell-ref" "${HOME}/.config/quickshell/hub" "/usr/share/ryoku/config/quickshell/hub" "${PERSIST_DIR}/hub-ref" <<'PYSYNC'
@@ -218,23 +264,24 @@ for menu_dir in _nom_menu_dirs:
         if nt != t:
             write_text(menu_js, nt)
 
-# 1b. Menu.qml + CalcConvert.js: Calculator matematic + Convertor valutar/unitati in Nomarchy
+# 1b. Menu.qml + CalcFx.js: Calculator matematic + Convertor valutar în Nomarchy
 for menu_dir in _nom_menu_dirs:
     if os.path.isdir(menu_dir):
-        calc_ref = os.path.join(persist_dir, "configs/CalcConvert.js")
-        calc_dst = os.path.join(menu_dir, "CalcConvert.js")
+        calc_ref = os.path.join(persist_dir, "configs/CalcFx.js")
+        calc_dst = os.path.join(menu_dir, "CalcFx.js")
         if os.path.isfile(calc_ref):
             ref_bytes = open(calc_ref, "rb").read()
             if not os.path.isfile(calc_dst) or open(calc_dst, "rb").read() != ref_bytes:
                 with open(calc_dst, "wb") as f:
                     f.write(ref_bytes)
         menu_qml_p = os.path.join(menu_dir, "Menu.qml")
-        if os.path.isfile(menu_qml_p) and "CalcConvert.js" not in read_text(menu_qml_p):
+        if os.path.isfile(menu_qml_p) and "CalcFx.js" not in read_text(menu_qml_p):
             patch_file(menu_qml_p, [
-                ('import "MenuModel.js" as MenuModel', 'import "MenuModel.js" as MenuModel\nimport "CalcConvert.js" as CalcConvert'),
-                ('  property var menuCatalog: ({})\n  property var defaultMenuItems: []', '  property var menuCatalog: ({})\n  property var fxRates: ({})\n  property string fxRatesPath: (Quickshell.env("HOME") || "/home/andrei15") + "/.cache/ryoku-fx-rates.json"\n  FileView {\n    id: fxRatesFile\n    path: root.fxRatesPath\n    watchChanges: true\n    onFileChanged: reload()\n    onLoaded: {\n      try {\n        var parsed = JSON.parse(fxRatesFile.text() || "{}")\n        if (parsed && parsed.ron_per_unit) root.fxRates = parsed\n      } catch (e) {}\n    }\n  }\n  property var defaultMenuItems: []'),
-                ('      rows = currentRows.concat(drilldownRows)\n    } else {', '      rows = currentRows.concat(drilldownRows)\n      var calcRes = CalcConvert.evaluateQuery(query, root.fxRates)\n      if (calcRes) {\n        rows.unshift({\n          itemId: "__calc_result__", disabled: false, kind: "calc", icon: "=", iconFont: "", appIcon: "", appId: "",\n          label: calcRes.label, target: calcRes.copyValue, detail: calcRes.detail, path: "", childCount: 0,\n          action: "", provider: "", score: -1000, section: ""\n        })\n      }\n    } else {'),
-                ('    var row = displayModel.get(index)\n    if (row.kind === "menu" || row.kind === "link") {', '    var row = displayModel.get(index)\n    if (row.kind === "calc") {\n      var copiedVal = String(row.target || "")\n      applySerial = requestSerial\n      opened = false\n      filterText = ""\n      if (copiedVal) {\n        Util.execArgv(["wl-copy", copiedVal])\n        Util.execArgv(["notify-send", "Lansator Programe Nomarchy", "Copiat: " + copiedVal])\n      }\n    } else if (row.kind === "menu" || row.kind === "link") {'),
+                ('import "MenuModel.js" as MenuModel\n\nItem {\n  id: root', 'import "MenuModel.js" as MenuModel\nimport "CalcFx.js" as CalcFx\n\nItem {\n  id: root\n\n  property var fxRates: ({})\n  property double fxFetchedMs: 0\n  readonly property string fxCachePath: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/ryoku/fx-rates.json"'),
+                ('      rows = currentRows.concat(drilldownRows)\n    } else {', '      var calcRows = CalcFx.evaluate(query, root.fxRates)\n      rows = calcRows.concat(currentRows, drilldownRows)\n    } else {'),
+                ('    var row = displayModel.get(index)\n    if (row.kind === "menu" || row.kind === "link") {', '    var row = displayModel.get(index)\n    if (row.kind === "calc") {\n      var copied = String(row.target || row.label || "")\n      applySerial = requestSerial\n      opened = false\n      filterText = ""\n      if (copied) {\n        Util.execArgv(["sh", "-c", "printf \'%s\' \\"$1\\" | wl-copy && notify-send -t 2200 \'Copiat în clipboard\' \\"$1\\"", "sh", copied])\n      }\n    } else if (row.kind === "menu" || row.kind === "link") {'),
+                ('    root.evaluateGuards()\n    opened = true\n    rebuildDisplay()', '    root.evaluateGuards()\n    root.maybeRefreshFxRates()\n    opened = true\n    rebuildDisplay()'),
+                ('  FileView {\n    id: menuCatalogFile\n    path: String(Qt.resolvedUrl("../../../data/default/i18n/" + root.language + "/menu.json")).replace(/^file:\\/\\//, "")\n    watchChanges: true\n    printErrors: false\n    onLoaded: { root.menuCatalog = root.parseCatalog(text()); root.rebuildItemsFromSources(true) }\n    onLoadFailed: { root.menuCatalog = ({}); root.rebuildItemsFromSources(true) }\n    onFileChanged: reload()\n  }', '  FileView {\n    id: menuCatalogFile\n    path: String(Qt.resolvedUrl("../../../data/default/i18n/" + root.language + "/menu.json")).replace(/^file:\\/\\//, "")\n    watchChanges: true\n    printErrors: false\n    onLoaded: { root.menuCatalog = root.parseCatalog(text()); root.rebuildItemsFromSources(true) }\n    onLoadFailed: { root.menuCatalog = ({}); root.rebuildItemsFromSources(true) }\n    onFileChanged: reload()\n  }\n\n  FileView {\n    id: fxRatesFile\n    path: root.fxCachePath\n    watchChanges: true\n    printErrors: false\n    onLoaded: {\n      try {\n        var parsed = JSON.parse(text() || "{}")\n        if (parsed && parsed.rates) root.fxRates = parsed.rates\n      } catch (e) {}\n    }\n    onLoadFailed: {}\n    onFileChanged: reload()\n  }\n\n  Process {\n    id: fxUpdateProc\n    command: [\n      "sh", "-c",\n      "mkdir -p \\"$(dirname \\"$1\\")\\" && tmp=\\"$1.tmp.$$\\" && curl -fsSL --max-time 6 \\"https://open.er-api.com/v6/latest/EUR\\" -o \\"$tmp\\" && mv -f \\"$tmp\\" \\"$1\\"",\n      "sh", root.fxCachePath\n    ]\n    onExited: function(exitCode) {\n      if (exitCode === 0) fxRatesFile.reload()\n    }\n  }\n\n  function maybeRefreshFxRates() {\n    var now = Date.now()\n    if (fxUpdateProc.running) return\n    if (root.fxFetchedMs > 0 && (now - root.fxFetchedMs) < 3 * 3600 * 1000) return\n    root.fxFetchedMs = now\n    fxUpdateProc.running = true\n  }'),
             ])
         if os.path.isfile(menu_qml_p) and '"plugins-enable"' not in read_text(menu_qml_p):
             patch_file(menu_qml_p, [
@@ -400,10 +447,15 @@ if _is_v2:
     patch_file(os.path.join(hub_dir, "components/about/TradingCard.qml"), [
         ('        { name: I18n.tr("Up for"), value: SysInfo.sysUptime },\n', ''),
     ])
-    for _s_lua in ("~/.config/hypr/settings.lua", "~/.config/ryoku/user_edits/hypr/settings.lua"):
+    for _s_lua in ("~/.config/hypr/keyboard.lua", "~/.config/hypr/settings.lua", "~/.config/ryoku/user_edits/hypr/settings.lua"):
         patch_file(os.path.expanduser(_s_lua), [
-            ('kb_options = ""', 'kb_options = "ryoku:f5_sterling"'),
+            ('kb_options = ""', 'kb_options = "ryoku:f5_sterling,ryoku:f6_euro"'),
+            ('kb_options = "ryoku:f5_sterling"', 'kb_options = "ryoku:f5_sterling,ryoku:f6_euro"'),
         ])
+    _xkb_dst = os.path.expanduser("~/.config/xkb")
+    _xkb_src = os.path.join(persist_dir, "configs/xkb")
+    if os.path.isdir(_xkb_src) and not os.path.isfile(os.path.join(_xkb_dst, "symbols/ryoku_f5")):
+        shutil.copytree(_xkb_src, _xkb_dst, dirs_exist_ok=True)
     patch_file(os.path.join(shell_dir, "modules/ask/lib/keys.js"), [
         ('var ALT = 0x08000000;\n\nvar NAMED', 'var ALT = 0x08000000;\nvar META = 0x10000000;\n\nvar NAMED'),
         ('    var parts = [];\n    if (modifiers & CTRL)', '    var parts = [];\n    if (modifiers & META)\n        parts.push("Super");\n    if (modifiers & CTRL)'),
@@ -423,43 +475,89 @@ if _is_v2:
         ('pages: ["power", "graphics", "performance", "time-language", "backup-import", "system-check", "about"]', 'pages: ["power", "graphics", "performance", "time-language", "backup-import", "about"]'),
         ('      actionText: "Open Window Manager" },\n    { id: "system-check", get: ["ryoku", "doctor", "--pending"], page: "system-check",\n      title: "The last system check found problems: %1", detail: "Ryoku can repair some of them for you.",\n      actionText: "Open System check" }\n];', '      actionText: "Open Window Manager" }\n];'),
     ])
-    _nom_ro_shell = os.path.expanduser("~/.local/share/ryoku/nomarchy/default/i18n/ro/shell.json")
-    patch_file(_nom_ro_shell, [
-        ('"dock.searchApps": "Caută aplicații…"', '"dock.searchApps": "Găsește Programe…"'),
-    ])
-    for _appgrid in [os.path.expanduser("~/.local/share/ryoku/nomarchy/shell/plugins/dock/AppGrid.qml")] + glob.glob(os.path.expanduser("~/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/qml/plugins/dock/AppGrid.qml")):
-        patch_file(_appgrid, [
-            ('Commons.I18n.t("dock.searchApps")', '"Găsește Programe…"'),
+    _nom_ro_shells = [
+        os.path.expanduser("~/.local/share/ryoku/nomarchy/default/i18n/ro/shell.json"),
+        os.path.expanduser("~/.config/ryoku/subshells/nomarchy/data/default/i18n/ro/shell.json"),
+    ] + glob.glob(os.path.expanduser("~/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/data/default/i18n/ro/shell.json"))
+    for _nom_ro_shell in _nom_ro_shells:
+        patch_file(_nom_ro_shell, [
+            ('"dock.searchApps": "Caută aplicații…"', '"dock.searchApps": "Găsește programe…"'),
+            ('"dock.searchApps": "Caută aplicații..."', '"dock.searchApps": "Găsește programe…"'),
+            ('"dock.searchApps": "Caută programe…"', '"dock.searchApps": "Găsește programe…"'),
+            ('"dock.searchApps": "Găsește Programe…"', '"dock.searchApps": "Găsește programe…"'),
+            ('"dock.noAppsMatch": "Nicio aplicație nu se potrivește cu „%1”"', '"dock.noAppsMatch": "Niciun program nu se potrivește cu „%1”"'),
+            ('"dock.visibilityFirstApp": "Se ascunde la prima aplicație"', '"dock.visibilityFirstApp": "Se ascunde la primul program"'),
+            ('"agents.app": "Aplicație"', '"agents.app": "Program"'),
+            ('"appLibrary.launchingApp": "Se lansează aplicația…"', '"appLibrary.launchingApp": "Se lansează programul…"'),
+            ('"bluetooth.scanning": "Se caută dispozitive…"', '"bluetooth.scanning": "Se găsesc dispozitive…"'),
+            ('"clipboard.search": "Caută în clipboard…"', '"clipboard.search": "Găsește în clipboard…"'),
+            ('"common.search": "Caută..."', '"common.search": "Găsește…"'),
+            ('"elsewhen.searchCities": "Caută orașe…"', '"elsewhen.searchCities": "Găsește orașe…"'),
+            ('"elsewhen.searchingPlaces": "Se caută locuri…"', '"elsewhen.searchingPlaces": "Se găsesc locuri…"'),
+            ('"emojis.search": "Caută emoji…"', '"emojis.search": "Găsește emoji…"'),
+            ('"tailscale.searchMachines": "Caută dispozitive  ( / )"', '"tailscale.searchMachines": "Găsește dispozitive  ( / )"'),
+            ('"tailscale.searchRegions": "Caută regiuni"', '"tailscale.searchRegions": "Găsește regiuni"'),
+            ('"weather.searchCity": "Caută oraș"', '"weather.searchCity": "Găsește oraș"'),
         ])
-    _nom_ro_menu = os.path.expanduser("~/.local/share/ryoku/nomarchy/default/i18n/ro/menu.json")
-    if os.path.isfile(_nom_ro_menu):
-        try:
-            _md = json.load(open(_nom_ro_menu, encoding="utf-8"))
-            _extra_menu = {
-                "setup.defaults": {"label": "Programe implicite"},
-                "setup.display": {"label": "Monitoare"},
-                "setup.keyboard": {"label": "Tastatură"},
-                "setup.region": {"label": "Regiune și limbă"},
-                "setup.power": {"label": "Energie"},
-                "remove.apps": {"label": "Programe instalate"},
-                "setup.hub": {"label": "Centru Ryoku Hub"},
-                "appearance.animations": {"label": "Animații"},
-                "trigger.toggle.idle": {"label": "Menține activ"},
-                "trigger.toggle.notifications": {"label": "Nu deranja"},
-                "trigger.toggle.nightlight": {"label": "Lumină de noapte"},
-                "trigger.toggle.top-bar": {"label": "Bară de meniu"},
-                "update.ryoku": {"label": "Actualizează Ryoku"},
-                "update.shell": {"label": "Reîncarcă shell-ul"},
-            }
-            _m_changed = False
-            for _mk, _mv in _extra_menu.items():
-                if _md.get(_mk) != _mv:
-                    _md[_mk] = _mv
-                    _m_changed = True
-            if _m_changed:
-                write_text(_nom_ro_menu, json.dumps(_md, ensure_ascii=False, indent=2))
-        except Exception:
-            pass
+    for _appgrid in [
+        os.path.expanduser("~/.local/share/ryoku/nomarchy/shell/plugins/dock/AppGrid.qml"),
+        os.path.expanduser("~/.config/ryoku/subshells/nomarchy/qml/plugins/dock/AppGrid.qml"),
+    ] + glob.glob(os.path.expanduser("~/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/qml/plugins/dock/AppGrid.qml")):
+        patch_file(_appgrid, [
+            ('Commons.I18n.t("dock.searchApps")', '"Găsește programe…"'),
+            ('"Caută aplicații…"', '"Găsește programe…"'),
+            ('"Găsește Programe…"', '"Găsește programe…"'),
+        ])
+    for _omastats_dir in [
+        os.path.expanduser("~/.config/ryoku/subshells/nomarchy/plugins/crmne.omastats"),
+        os.path.expanduser("~/.config/omarchy/plugins/crmne.omastats"),
+        os.path.expanduser("~/.local/share/ryoku-ro-persist/plugins/crmne.omastats"),
+    ]:
+        patch_file(os.path.join(_omastats_dir, "ui/ProcessList.qml"), [
+            ('"Caută procese"', '"Găsește procese"'),
+        ])
+        patch_file(os.path.join(_omastats_dir, "manifest.json"), [
+            ('"Caută IP public"', '"Găsește IP public"'),
+        ])
+    _nom_ro_menus = [os.path.expanduser("~/.local/share/ryoku/nomarchy/default/i18n/ro/menu.json")] + glob.glob(os.path.expanduser("~/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/data/default/i18n/ro/menu.json"))
+    for _nom_ro_menu in _nom_ro_menus:
+        if os.path.isfile(_nom_ro_menu):
+            try:
+                _md = json.load(open(_nom_ro_menu, encoding="utf-8"))
+                _extra_menu = {
+                    "apps": {"label": "Programe"},
+                    "install.webapp": {"label": "Program web"},
+                    "remove.webapp": {"label": "Program web"},
+                    "system.hide_dock": {"label": "Ascunde Dock la program"},
+                    "setup.defaults": {"label": "Programe implicite"},
+                    "setup.display": {"label": "Monitoare"},
+                    "setup.keyboard": {"label": "Tastatură"},
+                    "setup.region": {"label": "Regiune și limbă"},
+                    "setup.power": {"label": "Energie"},
+                    "remove.apps": {"label": "Programe instalate"},
+                    "setup.hub": {"label": "Centru Ryoku Hub"},
+                    "appearance.animations": {"label": "Animații"},
+                    "trigger.toggle.idle": {"label": "Menține activ"},
+                    "trigger.toggle.notifications": {"label": "Nu deranja"},
+                    "trigger.toggle.nightlight": {"label": "Lumină de noapte"},
+                    "trigger.toggle.top-bar": {"label": "Bară de meniu"},
+                    "update.ryoku": {"label": "Actualizează Ryoku"},
+                    "update.shell": {"label": "Reîncarcă shell-ul"},
+                }
+                _m_changed = False
+                for _mk, _mv in _extra_menu.items():
+                    if _mk in _md and isinstance(_md[_mk], dict):
+                        for _fk, _fv in _mv.items():
+                            if _md[_mk].get(_fk) != _fv:
+                                _md[_mk][_fk] = _fv
+                                _m_changed = True
+                    elif _md.get(_mk) != _mv:
+                        _md[_mk] = _mv
+                        _m_changed = True
+                if _m_changed:
+                    write_text(_nom_ro_menu, json.dumps(_md, ensure_ascii=False, indent=2))
+            except Exception:
+                pass
     for _p_root in (os.path.expanduser("~/.config/omarchy/plugins"), os.path.expanduser("~/.config/ryoku/subshells/nomarchy/plugins")):
         patch_file(os.path.join(_p_root, "nosignal.davinci-resolve/Service.qml"), [
             ('  Timer {\n    interval: 20000', '  Timer {\n    interval: 600000'),
@@ -494,6 +592,21 @@ if _is_v2:
 # 4c. Restaurare .desktop-uri traduse și wrapper-e locale
 apps_ref = os.path.join(persist_dir, "apps-ref")
 apps_dst = os.path.expanduser("~/.local/share/applications")
+for _cc_name in ("org.corectrl.CoreCtrl.desktop", "corectrl.desktop"):
+    _cc_ref = os.path.join(apps_ref, _cc_name)
+    _cc_dst = os.path.join(apps_dst, _cc_name)
+    if os.path.exists(_cc_ref):
+        os.remove(_cc_ref)
+    if os.path.exists("/usr/share/applications/" + _cc_name):
+        os.makedirs(apps_dst, exist_ok=True)
+        _hidden_txt = "[Desktop Entry]\nType=Application\nName=CoreCtrl\nHidden=true\nNoDisplay=true\n"
+        if not os.path.isfile(_cc_dst) or open(_cc_dst, encoding="utf-8", errors="ignore").read() != _hidden_txt:
+            with open(_cc_dst, "w", encoding="utf-8") as f:
+                f.write(_hidden_txt)
+            core_changed = True
+    elif os.path.exists(_cc_dst):
+        os.remove(_cc_dst)
+        core_changed = True
 if os.path.isdir(apps_ref):
     os.makedirs(apps_dst, exist_ok=True)
     for fn in os.listdir(apps_ref):
@@ -519,13 +632,25 @@ if os.path.isdir(bin_ref):
         "ryoku": os.path.expanduser("~/.local/bin/ryoku"),
         "ryoku-amd": os.path.expanduser("~/.local/bin/ryoku-amd"),
         "ryomanager": os.path.expanduser("~/.local/bin/ryomanager"),
+        "hikari-ui": os.path.expanduser("~/.local/bin/hikari-ui"),
+        "hikari-app": os.path.expanduser("~/.local/bin/hikari-app"),
+        "omamesh": os.path.expanduser("~/.local/bin/omamesh"),
+        "omamesh-setup": os.path.expanduser("~/.local/bin/omamesh-setup"),
+        "img2mesh": os.path.expanduser("~/.local/bin/img2mesh"),
         "localsend": os.path.expanduser("~/.local/bin/localsend"),
         "omapdf": os.path.expanduser("~/.local/bin/omapdf"),
+        "omagrid": os.path.expanduser("~/.local/bin/omagrid"),
+        "omaword": os.path.expanduser("~/.local/bin/omaword"),
+        "omawrite": os.path.expanduser("~/.local/bin/omawrite"),
+        "steam": os.path.expanduser("~/.local/bin/steam"),
+        "ryoku-game-launch": os.path.expanduser("~/.local/bin/ryoku-game-launch"),
         "ryostore-app": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore-app"),
     }
     for name, dp in bin_map.items():
         rp = os.path.join(bin_ref, name)
         if os.path.isfile(rp):
+            if os.path.islink(dp):
+                continue
             rb = open(rp, "rb").read()
             if not os.path.isfile(dp) or open(dp, "rb").read() != rb:
                 os.makedirs(os.path.dirname(dp), exist_ok=True)
@@ -533,6 +658,75 @@ if os.path.isdir(bin_ref):
                     f.write(rb)
                 os.chmod(dp, 0o755)
                 core_changed = True
+
+gaming_ref = os.path.join(persist_dir, "gaming-ref")
+os.makedirs(os.path.expanduser("~/.config/vkBasalt/reshade"), exist_ok=True)
+if os.path.isdir(gaming_ref):
+    gaming_map = {
+        "vkBasalt.conf": os.path.expanduser("~/.config/vkBasalt/vkBasalt.conf"),
+        "92-ryoku-amd.conf": os.path.expanduser("~/.config/environment.d/92-ryoku-amd.conf"),
+        "90-amd-gaming.conf": os.path.expanduser("~/.config/environment.d/90-amd-gaming.conf"),
+        "dxvk.conf": os.path.expanduser("~/.config/dxvk.conf"),
+        "user.lua": os.path.expanduser("~/.config/hypr/user.lua"),
+    }
+    for gname, gdst in gaming_map.items():
+        gsrc = os.path.join(gaming_ref, gname)
+        if os.path.isfile(gsrc):
+            gb = open(gsrc, "rb").read()
+            if not os.path.isfile(gdst) or open(gdst, "rb").read() != gb:
+                os.makedirs(os.path.dirname(gdst), exist_ok=True)
+                with open(gdst, "wb") as f:
+                    f.write(gb)
+                core_changed = True
+
+qml_ro_ref = os.path.join(persist_dir, "qml-ro-ref")
+if os.path.isdir(qml_ro_ref):
+    shim_src = os.path.join(qml_ro_ref, "qml_ro_shim.so")
+    shim_dst = os.path.expanduser("~/.local/lib/ryoku/qml_ro_shim.so")
+    if os.path.isfile(shim_src):
+        sb = open(shim_src, "rb").read()
+        if not os.path.isfile(shim_dst) or open(shim_dst, "rb").read() != sb:
+            os.makedirs(os.path.dirname(shim_dst), exist_ok=True)
+            with open(shim_dst, "wb") as f:
+                f.write(sb)
+            os.chmod(shim_dst, 0o755)
+    for app_name, dst_sub in (("hikari", "~/.local/share/hikari/qml-ro"), ("ryomanager", "~/.local/share/ryomanager/qml-ro")):
+        src_tree = os.path.join(qml_ro_ref, app_name)
+        dst_tree = os.path.expanduser(dst_sub)
+        if os.path.isdir(src_tree):
+            for r, _, files in os.walk(src_tree):
+                for fn in files:
+                    sp = os.path.join(r, fn)
+                    rel = os.path.relpath(sp, src_tree)
+                    dp = os.path.join(dst_tree, rel)
+                    sb = open(sp, "rb").read()
+                    if not os.path.isfile(dp) or open(dp, "rb").read() != sb:
+                        os.makedirs(os.path.dirname(dp), exist_ok=True)
+                        with open(dp, "wb") as f:
+                            f.write(sb)
+
+bt_ref = os.path.join(persist_dir, "being-tested-ref/being-tested")
+bt_dst = os.path.expanduser("~/.local/share/ryoku/being-tested")
+if os.path.isdir(bt_ref):
+    for r, _, files in os.walk(bt_ref):
+        for fn in files:
+            sp = os.path.join(r, fn)
+            rel = os.path.relpath(sp, bt_ref)
+            dp = os.path.join(bt_dst, rel)
+            sb = open(sp, "rb").read()
+            if not os.path.isfile(dp) or open(dp, "rb").read() != sb:
+                os.makedirs(os.path.dirname(dp), exist_ok=True)
+                with open(dp, "wb") as f:
+                    f.write(sb)
+
+rs_src = os.path.join(persist_dir, "configs/ryostore-sources.json")
+rs_dst = os.path.expanduser("~/.config/ryoku/ryostore-sources.json")
+if os.path.isfile(rs_src):
+    sb = open(rs_src, "rb").read()
+    if not os.path.isfile(rs_dst) or open(rs_dst, "rb").read() != sb:
+        os.makedirs(os.path.dirname(rs_dst), exist_ok=True)
+        with open(rs_dst, "wb") as f:
+            f.write(sb)
 
 ro_store_app = os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore-app")
 ro_store_link = os.path.expanduser("~/.local/bin/ryostore-app")
@@ -884,6 +1078,9 @@ if [[ -d "${HOME}/.config/ryoku/subshells/nomarchy" ]]; then
     chmod +x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy"
     CORE_CHANGED=1
   fi
+  if [[ -L "${HOME}/.local/bin/omarchy" ]] && [[ "$(readlink -- "${HOME}/.local/bin/omarchy" 2>/dev/null || true)" != "${HOME}/.local/share/ryoku/nomarchy/bin/omarchy" ]] && [[ -e "${HOME}/.local/share/ryoku/nomarchy/bin/omarchy" ]]; then
+    ln -sf "${HOME}/.local/share/ryoku/nomarchy/bin/omarchy" "${HOME}/.local/bin/omarchy"
+  fi
   if [[ -x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
     for pcmd in add catalog disable enable list remove rescan update validate; do
       plnk="${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-${pcmd}"
@@ -929,15 +1126,35 @@ if [[ -f "/home/andrei15/Documente/Ryoku Pro/scripts/patch_bars_ro.py" ]]; then
   python3 "/home/andrei15/Documente/Ryoku Pro/scripts/patch_bars_ro.py" >/dev/null 2>&1 || true
 fi
 
-if [[ "${CORE_CHANGED}" == "1" ]] && [[ "${NO_RESTART}" == "0" ]]; then
-  if pgrep -x quickshell >/dev/null 2>&1 || pgrep -f 'ryoku.*shell' >/dev/null 2>&1; then
-    omarchy-restart-shell >/dev/null 2>&1 || true
+if [[ "${CORE_CHANGED}" == "1" ]]; then
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${HOME}/.local/share/applications" >/dev/null 2>&1 || true
+fi
+
+RECENT_HOOK=0
+if [[ "${WAIT_MODE}" == "1" ]] && [[ -f /tmp/ryoku-romana-hook.stamp ]]; then
+  _hook_ts="$(cat /tmp/ryoku-romana-hook.stamp 2>/dev/null || echo 0)"
+  _now_ts="$(date +%s)"
+  if [[ "${_hook_ts}" =~ ^[0-9]+$ ]] && (( _now_ts - _hook_ts < 25 )); then
+    RECENT_HOOK=1
+  fi
+fi
+
+if [[ "${CORE_CHANGED}" == "1" ]] && [[ "${NO_RESTART}" == "0" ]] && [[ "${RECENT_HOOK}" == "0" ]]; then
+  systemctl --user reset-failed ryoku-shell.service >/dev/null 2>&1 || true
+  if pgrep -x qs >/dev/null 2>&1 || systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null; then
+    if command -v ryoku-shell >/dev/null 2>&1; then
+      ryoku-shell reload >/dev/null 2>&1 || systemctl --user restart ryoku-shell.service >/dev/null 2>&1 || true
+    else
+      systemctl --user restart ryoku-shell.service >/dev/null 2>&1 || true
+    fi
+  else
+    systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
   fi
   if [[ "${QUIET_MODE}" == "0" ]]; then
     echo "✅ Traducerile și personalizările Ryoku în română au fost reaplicate."
   fi
 elif [[ "${CORE_CHANGED}" == "1" ]] || [[ "${PLUGIN_CHANGED}" == "1" ]]; then
-  if pgrep -x quickshell >/dev/null 2>&1; then
+  if pgrep -x qs >/dev/null 2>&1 && [[ "${RECENT_HOOK}" == "0" ]] && [[ "${NO_RESTART}" == "0" ]]; then
     omarchy-shell -q nomarchy rescanPlugins >/dev/null 2>&1 || true
   fi
   if [[ "${QUIET_MODE}" == "0" ]]; then

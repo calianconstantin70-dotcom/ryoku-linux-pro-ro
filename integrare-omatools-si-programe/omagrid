@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-}"
+if [[ -x "/home/andrei15/Proiecte/Programe-Sursa/OmaGrid/build/omagrid" ]]; then
+  exec "/home/andrei15/Proiecte/Programe-Sursa/OmaGrid/build/omagrid" "$@"
+elif [[ -x "/usr/local/bin/omagrid" ]]; then
+  exec "/usr/local/bin/omagrid" "$@"
+else
+  echo "OmaGrid nu a fost găsit." >&2
+  exit 1
+fi

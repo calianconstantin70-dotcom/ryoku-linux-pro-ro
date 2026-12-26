@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Omawrite
+GenericName=Editor Markdown
+Comment=Editor minimalist și ultra-rapid de documente Markdown
+Exec=/home/andrei15/.local/bin/omawrite %f
+Icon=omawrite
+Terminal=false
+Categories=Office;WordProcessor;TextEditor;
+MimeType=text/markdown;text/x-markdown;text/plain;
+Keywords=markdown;scriere;notițe;text;editor;documente;
+StartupWMClass=omawrite

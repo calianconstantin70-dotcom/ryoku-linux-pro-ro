@@ -5,7 +5,7 @@
 hl.config({
   general = { gaps_in = 16, gaps_out = 16, border_size = 4 },
   decoration = { rounding = 8, inactive_opacity = 1.0, blur = { enabled = false } },
-  input = { kb_layout = "ro", kb_variant = "", kb_options = "ryoku:f5_sterling", sensitivity = 0.15, scroll_factor = 1.2, touchpad = { clickfinger_behavior = true } },
+  input = { kb_layout = "ro", kb_variant = "", kb_options = "ryoku:f5_sterling,ryoku:f6_euro", sensitivity = 0.15, scroll_factor = 1.2, touchpad = { clickfinger_behavior = true } },
 })
 
 hl.curve("ryokuRiceEase", { type = "bezier", points = { { 0.25, 0.1 }, { 0.25, 1.0 } } })

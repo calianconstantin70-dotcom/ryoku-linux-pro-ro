@@ -1019,6 +1019,44 @@
           "kind": "user",
           "rebindable": false,
           "locked": false
+        },
+        {
+          "id": "ryoku.user.omagrid",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaGrid • Calcul Tabelar & AI (RO / EN)",
+          "desc": "Foi multiple, formule, grafice, XLSX/ODS/CSV/PDF & AI Local nativ C++20/Qt6 (SUPER + CONTROL + ALT + X)",
+          "hint": "Deschide OmaGrid Studio Calcul Tabelar",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "X"
+          ],
+          "default": "SUPER + CONTROL + ALT + X",
+          "chord": "SUPER + CONTROL + ALT + X",
+          "combo": "SUPER + CONTROL + ALT + X",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaword",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaWord • Documente & AI (RO / EN)",
+          "desc": "Procesor documente, tabele, imagini, ortografie RO, DOCX/ODT/MD/PDF & AI Local nativ C++20/Qt6 (SUPER + CONTROL + ALT + W)",
+          "hint": "Deschide OmaWord Studio Documente",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "W"
+          ],
+          "default": "SUPER + CONTROL + ALT + W",
+          "chord": "SUPER + CONTROL + ALT + W",
+          "combo": "SUPER + CONTROL + ALT + W",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
         }
       ]
     }
