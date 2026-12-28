@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Wrapper Ryoku pentru fastfetch: păstrează imaginea PNG nativă în afara tmux,
+# iar în interiorul tmux randează logo-ul color Ryoku side-by-side cu textul (100% vizibil!).
+set -uo pipefail
+
+if [[ -z "${TMUX:-}" ]]; then
+  exec /usr/bin/ryoku-fastfetch "$@"
+fi
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+config="$config_home/fastfetch/config.jsonc"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/ryoku/fastfetch-effective.jsonc"
+effective="$config"
+if ryoku-hub fastfetch effective "$cache" 2>/dev/null; then
+  effective="$cache"
+fi
+
+logo_src="$HOME/.local/share/ryoku/assets/brand/logo-mark.png"
+if [[ -f "$logo_src" ]] && command -v chafa >/dev/null 2>&1; then
+  python3 - "$logo_src" "$effective" "$@" <<'PY'
+import os, subprocess, sys
+
+logo_path, cfg_path = sys.argv[1], sys.argv[2]
+extra_args = sys.argv[3:]
+
+logo_out = ""
+try:
+    r_logo = subprocess.run(
+        ["chafa", "--probe=off", "--animate=off", "--format=symbols",
+         "--colors=full", "--color-space=din99d",
+         "--symbols=block+half", "--size=26x13", logo_path],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=2.0
+    )
+    if r_logo.returncode == 0:
+        logo_out = r_logo.stdout
+except Exception:
+    pass
+
+ff_cmd = ["fastfetch", "--pipe", "false", "--logo-type", "none"]
+if os.path.isfile(cfg_path):
+    ff_cmd.extend(["--config", cfg_path])
+ff_cmd.extend(extra_args)
+
+ff_out = subprocess.run(ff_cmd, capture_output=True, text=True, timeout=5.0).stdout
+if not logo_out:
+    sys.stdout.write(ff_out)
+    sys.exit(0)
+
+logo_lines = logo_out.rstrip("\n").splitlines()
+info_lines = ff_out.rstrip("\n").splitlines()
+
+pad_top = max(0, (len(info_lines) - len(logo_lines)) // 2)
+logo_w = 26
+blank_logo = " " * logo_w
+
+total = max(len(info_lines), pad_top + len(logo_lines))
+for i in range(total):
+    li = i - pad_top
+    left = logo_lines[li] if 0 <= li < len(logo_lines) else blank_logo
+    right = info_lines[i] if i < len(info_lines) else ""
+    sys.stdout.write(f"  {left}\033[0m    {right}\n")
+PY
+else
+  exec /usr/bin/ryoku-fastfetch "$@"
+fi

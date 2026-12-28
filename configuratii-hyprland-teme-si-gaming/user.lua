@@ -210,7 +210,8 @@ end)
 --------------------------------------------------
 hl.bind("SUPER + SHIFT + F",        hl.dsp.exec_cmd("ryoku-app files"))
 hl.bind("SUPER + ALT + SHIFT + F",  hl.dsp.exec_cmd("ryoku-app files"))
-hl.bind("SUPER + ALT + Return",     hl.dsp.exec_cmd("ryoku-app terminal -- tmux"))
+hl.unbind("SUPER + ALT + Return")
+hl.bind("SUPER + ALT + Return",     hl.dsp.exec_cmd("ryoku-app terminal -- tmux new-session -A -s ryoku || kitty -e tmux new-session -A -s ryoku"))
 hl.bind("SUPER + CONTROL + Return", hl.dsp.exec_cmd("ryoku-app terminal -- herdr || ryoku-app terminal"))
 hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("gnome-calculator"))
 hl.bind("XF86Calculator",           hl.dsp.exec_cmd("qalculate-gtk || gnome-calculator || omacalc"))
@@ -818,6 +819,17 @@ hl.window_rule({
 -- F5 -> £ și F6 -> € se gestionează nativ la nivel XKB fără subshell/wtype
 hl.unbind("F5")
 hl.unbind("F6")
+-- Pas fin de 2% pentru butoanele de volum și luminozitate
+hl.unbind("XF86MonBrightnessUp")
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("ryoku-cmd-brightness +2"), { locked = true, repeating = true })
+hl.unbind("XF86MonBrightnessDown")
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("ryoku-cmd-brightness -2"), { locked = true, repeating = true })
+-- Sincronizare live Antigravity Desktop <-> CLI
+hl.unbind("SUPER + SHIFT + ALT + S")
+hl.bind("SUPER + SHIFT + ALT + S", hl.dsp.exec_cmd("kitty --class ryoku-pkg-tui --title 'Sincronizare Antigravity' -e /home/andrei15/.local/bin/agy-sync-status"))
+-- Atelier 3D Blender AI (Flatpak + blender-mcp)
+hl.unbind("SUPER + CONTROL + ALT + 3")
+hl.bind("SUPER + CONTROL + ALT + 3", hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-3d"))
 
 -- OmaVector (mutat pe fosta combinație a lui OmaImage), OmaRAW, OmaBroadcast & OmaImage FZF
 hl.unbind("SUPER + CONTROL + ALT + O")
@@ -858,7 +870,6 @@ hl.unbind("SUPER + CONTROL + ALT + G")
 hl.bind("SUPER + CONTROL + ALT + G", hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-open 'Ryoku Sync GitHub' /home/andrei15/.local/bin/ryoku-sync-github"))
 hl.unbind("SUPER + CONTROL + ALT + P")
 hl.bind("SUPER + CONTROL + ALT + P", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omapdf"))
-hl.unbind("SUPER + CONTROL + ALT + X")
-hl.bind("SUPER + CONTROL + ALT + X", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omagrid"))
-hl.unbind("SUPER + CONTROL + ALT + W")
-hl.bind("SUPER + CONTROL + ALT + W", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omaword"))
+-- OmaMotion Studio Video & Fantasi AI (C++20 + Qt6 + FFmpeg)
+hl.unbind("SUPER + CONTROL + ALT + M")
+hl.bind("SUPER + CONTROL + ALT + M", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omamotion"))

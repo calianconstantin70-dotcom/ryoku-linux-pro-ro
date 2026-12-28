@@ -5,7 +5,7 @@ set -euo pipefail
 # și o pregătește / publică în calianconstantin70-dotcom/ryoku-linux-pro-ro
 
 REPO_DIR="/home/andrei15/Documente/Ryoku Pro/github-repos/ryoku-linux-pro-ro"
-VERSION="v3.1.0"
+VERSION="v3.2.0"
 
 mkdir -p \
   "${REPO_DIR}/toate-uneltele-ryoku-fzf" \
@@ -44,30 +44,25 @@ for cfg in "${HOME}/.config/hypr/user.lua" "${HOME}/.config/hypr/settings.lua" "
   [[ -f "$cfg" ]] && cp -a "$cfg" "${REPO_DIR}/configuratii-hyprland-teme-si-gaming/" || true
 done
 
-echo "5. Colectez integrarea OmaTools (OmaGrid, OmaWord, Omawrite-RO, OmaPDF) & USB..."
-for oma in "${HOME}/.local/bin/omaedit-ai-omaimage" "${HOME}/.local/bin/balena-etcher" \
-           "${HOME}/.local/bin/omagrid" "${HOME}/.local/bin/omaword" "${HOME}/.local/bin/omawrite" "${HOME}/.local/bin/omapdf" \
-           "${HOME}/.local/share/applications/omagrid.desktop" "${HOME}/.local/share/applications/omaword.desktop" "${HOME}/.local/share/applications/omawrite.desktop" \
+echo "5. Colectez integrarea OmaTools (OmaMotion, Omawrite-RO, OmaPDF) & USB..."
+for oma in "${HOME}/.local/bin/omaedit-ai-omaimage" "${HOME}/.local/bin/omamotion" \
+           "${HOME}/.local/bin/omawrite" "${HOME}/.local/bin/omapdf" \
+           "${HOME}/.local/share/applications/omawrite.desktop" \
+           "${HOME}/.local/share/applications/omamotion.desktop" \
            "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh" \
            "/home/andrei15/Documente/Ryoku Pro/scripts/ryoku-scrie-usb.sh" \
            "/home/andrei15/Documente/Ryoku Pro/scripts/repara-lag-si-update-root.sh"; do
   [[ -f "$oma" ]] && cp -a "$oma" "${REPO_DIR}/integrare-omatools-si-programe/" || true
 done
-mkdir -p "${REPO_DIR}/integrare-omatools-si-programe/screenshots" \
-         "${REPO_DIR}/integrare-omatools-si-programe/OmaGrid" \
-         "${REPO_DIR}/integrare-omatools-si-programe/OmaWord"
-[[ -f "/home/andrei15/Proiecte/Programe-Sursa/OmaGrid/previews/omagrid-ro.png" ]] && cp -a "/home/andrei15/Proiecte/Programe-Sursa/OmaGrid/previews/omagrid-ro.png" "${REPO_DIR}/integrare-omatools-si-programe/screenshots/" || true
-[[ -f "/home/andrei15/Proiecte/Programe-Sursa/OmaWord/previews/omaword-ro.png" ]] && cp -a "/home/andrei15/Proiecte/Programe-Sursa/OmaWord/previews/omaword-ro.png" "${REPO_DIR}/integrare-omatools-si-programe/screenshots/" || true
-for _app in OmaGrid OmaWord; do
-  if [[ -d "/home/andrei15/Proiecte/Programe-Sursa/${_app}" ]]; then
-    rsync -a --delete --exclude='build' --exclude='.git' --exclude='previews' \
-      "/home/andrei15/Proiecte/Programe-Sursa/${_app}/" "${REPO_DIR}/integrare-omatools-si-programe/${_app}/" 2>/dev/null || true
-  fi
-done
 if [[ -d "/home/andrei15/Proiecte/Programe-Sursa/Omawrite-RO" ]]; then
   mkdir -p "${REPO_DIR}/integrare-omatools-si-programe/Omawrite-RO"
   rsync -a --delete --exclude='build' --exclude='.git' \
     "/home/andrei15/Proiecte/Programe-Sursa/Omawrite-RO/" "${REPO_DIR}/integrare-omatools-si-programe/Omawrite-RO/" 2>/dev/null || true
+fi
+if [[ -d "/home/andrei15/Proiecte/Programe-Sursa/OmaMotion" ]]; then
+  mkdir -p "${REPO_DIR}/integrare-omatools-si-programe/OmaMotion"
+  rsync -a --delete --exclude='build' --exclude='.git' \
+    "/home/andrei15/Proiecte/Programe-Sursa/OmaMotion/" "${REPO_DIR}/integrare-omatools-si-programe/OmaMotion/" 2>/dev/null || true
 fi
 
 cat > "${REPO_DIR}/install.sh" <<'INSTEOF'
@@ -148,13 +143,8 @@ cat > "${REPO_DIR}/README.md" <<'RDMEOF'
 
 Ediția completă a personalizărilor, traducerilor **100% în limba română** și uneltelor `ryoku-*` realizate împreună de **Andrei și Agy** — compatibilă nativ atât cu **Ryoku Linux 2 (CachyOS + Hyprland + Quickshell)**, cât și cu **Omarchy 4.6.1**.
 
-## Noutăți v3.1.0 — Suita Office Nativă (C++20 + Qt6, OmaTools Dark Studio UI)
-- **OmaGrid** (`SUPER + CTRL + ALT + X`): calcul tabelar nativ (pornire ~92 ms), foi multiple, motor real de formule (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, cross-sheet, detecție cicluri), grafice Bare/Linii/Plăcintă, import/export `.xlsx`, `.ods`, `.csv`, `.pdf` și **AI Local Studio** offline (100% RO/EN).
-- **OmaWord** (`SUPER + CTRL + ALT + W`): procesor de documente nativ (pornire ~108 ms), stiluri H1–H3, tabele editabile, imagini redimensionabile, antet/subsol cu paginare reală, verificare ortografică RO/EN + diacritice, import/export `.docx`, `.odt`, `.md`, `.html`, `.txt`, `.pdf` și **AI Local Studio** offline (corectare, generare documente, traducere RO↔EN, rezumat).
+## Noutăți v3.1.0 — Omawrite-RO (100% Limba Română)
 - **Omawrite-RO**: traducere 100% în limba română (`Găsește` / `Program`, implicit `ro`), 134/134 teste trecute.
-
-![OmaGrid Studio RO](integrare-omatools-si-programe/screenshots/omagrid-ro.png)
-![OmaWord Studio RO](integrare-omatools-si-programe/screenshots/omaword-ro.png)
 
 ## Instalare într-un singur pas (RO)
 ```bash
@@ -202,7 +192,7 @@ fi
 git tag -f "${VERSION}" >/dev/null 2>&1 || true
 
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  gh repo create "calianconstantin70-dotcom/ryoku-linux-pro-ro" --public --source=. --remote=origin --push || git push -u origin HEAD --tags
+  gh repo create "calianconstantin70-dotcom/ryoku-linux-pro-ro" --public --source=. --remote=origin --push 2>/dev/null || (git push -u origin HEAD && git push -f origin "refs/tags/${VERSION}")
   gh release create "${VERSION}" --title "Ryoku Linux Pro RO ${VERSION}" --notes-file README.md || true
   echo "✅ Publicat live pe https://github.com/calianconstantin70-dotcom/ryoku-linux-pro-ro/releases/tag/${VERSION}"
 else

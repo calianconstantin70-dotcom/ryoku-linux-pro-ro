@@ -156,11 +156,11 @@ pick_camera_idx() {
     sel=$(
         python3 "${CORE}" list | grep -v "^⚠️" | fzf \
             --ansi --layout=reverse --border=rounded \
-            --border-label=" 📹 Alege Camera DDM's (🎤 = Audio ON) " \
-            --header="ENTER: selectează │ ESC: înapoi" \
+            --border-label=" 📹 Alege Camera DDM's (Preview Live • 🎤 = Afară Audio ON • 🔇 = Magazin) " \
+            --header="↑/↓: previzualizare live │ ENTER: selectează │ ESC: înapoi" \
             --color="${FZF_COLORS}" \
             --preview="python3 '${CORE}' preview {}" \
-            --preview-window="right:55%:wrap:border-rounded"
+            --preview-window="right:58%:wrap:border-rounded"
     ) || return 1
     echo "${sel}" | awk '{print $1}'
 }
@@ -168,9 +168,20 @@ pick_camera_idx() {
 launch_live_mpv() {
     local idx="$1"
     local q="${2:-main}"
-    local url_main url_sub target_url q_label
+    local viewer_bin="${HOME}/.local/bin/ryoku-camere-viewer"
+    if [[ -x "${viewer_bin}" ]]; then
+        nohup "${viewer_bin}" --mode single --index "${idx}" >/dev/null 2>&1 &
+        return 0
+    fi
+    local url_main url_sub target_url q_label allow_au audio_args
     url_main="$(python3 "${CORE}" url "${idx}" main)"
     url_sub="$(python3 "${CORE}" url "${idx}" sub)"
+    allow_au="$(python3 "${CORE}" audio-allowed "${idx}" 2>/dev/null || echo 0)"
+    if [[ "${allow_au}" == "1" ]]; then
+        audio_args=(--audio=auto --volume-max=300 --volume=190 "--af=${AUDIO_BOOST_AF}")
+    else
+        audio_args=(--no-audio)
+    fi
     local urls_file="/tmp/ryoku-cam-urls-${idx}.txt"
     printf '%s\n%s\n' "${url_main}" "${url_sub}" > "${urls_file}"
     local sock="/tmp/ryoku-cam-mpv-${idx}.sock"
@@ -181,11 +192,11 @@ launch_live_mpv() {
         q_label="SD Rapid"
         mpv --profile=low-latency --no-cache --rtsp-transport=tcp \
             --hwdec=auto-safe --scale=spline36 --sharpen=0.30 --video-aspect-override=16:9 \
-            --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
+            "${audio_args[@]}" \
             --input-ipc-server="${sock}" \
             --script="${MPV_LUA}" \
             --script-opts="ryoku_cam-urls_file=${urls_file},ryoku_cam-ryoku_q=${q}" \
-            --title="Ryoku Cameră DDM's #${idx} [${q_label}] (H: HD⇄SD | C: Claritate+ | B: Boost Audio | M: Mute | 9/0: Vol)" \
+            --title="Ryoku Cameră DDM's #${idx} [${q_label}]" \
             "${target_url}" >/dev/null 2>&1 &
     else
         target_url="${url_main}"
@@ -195,11 +206,11 @@ launch_live_mpv() {
             --video-aspect-override=16:9 --vd-lavc-threads=4 \
             --demuxer-lavf-o=rtsp_transport=tcp --demuxer-lavf-probesize=65536 --demuxer-lavf-analyzeduration=0.6 \
             --cache=no --demuxer-readahead-secs=0.25 --untimed \
-            --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
+            "${audio_args[@]}" \
             --input-ipc-server="${sock}" \
             --script="${MPV_LUA}" \
             --script-opts="ryoku_cam-urls_file=${urls_file},ryoku_cam-ryoku_q=${q}" \
-            --title="Ryoku Cameră DDM's #${idx} [${q_label}] (H: HD⇄SD | C: Claritate+ | B: Boost Audio | M: Mute | 9/0: Vol)" \
+            --title="Ryoku Cameră DDM's #${idx} [${q_label}]" \
             "${target_url}" >/dev/null 2>&1 &
     fi
 }
@@ -353,8 +364,15 @@ playback_dvr_channel() {
     ) || return 0
     url="$(printf '%s' "${sel}" | awk -F'\t' '{print $2}')"
     if [[ -n "${url}" ]]; then
-        mpv --rtsp-transport=tcp --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
-            --osd-level=3 --title="Ryoku Playback DVR #${idx} (${qdate})" "${url}" >/dev/null 2>&1 &
+        local allow_au
+        allow_au="$(python3 "${CORE}" audio-allowed "${idx}" 2>/dev/null || echo 0)"
+        if [[ "${allow_au}" == "1" ]]; then
+            mpv --rtsp-transport=tcp --audio=auto --volume-max=300 --volume=190 --af="${AUDIO_BOOST_AF}" \
+                --osd-level=3 --title="Ryoku Playback DVR #${idx} (${qdate})" "${url}" >/dev/null 2>&1 &
+        else
+            mpv --rtsp-transport=tcp --no-audio \
+                --osd-level=3 --title="Ryoku Playback DVR #${idx} (${qdate}) [Fără sunet]" "${url}" >/dev/null 2>&1 &
+        fi
     fi
 }
 
@@ -473,7 +491,7 @@ print("1" if d.get("active") else "0", d.get("elapsed_str","00:00:00"), d.get("s
         local act
         act=$(
             printf '%s\n' \
-                "📺 Vizionare Live Ecran Mare (HD Cristal • Audio ON • H: HD⇄SD, C: Claritate+, M: Mute, 9/0: Vol)" \
+                "📺 Vizionare Live Ecran Mare (HD • Săgeți ‹ / › stânga-dreapta • Mut magazin)" \
                 "⚡ Vizionare Live Rapidă (SD Sub Stream • Fluid)" \
                 "🔄 Comută Live în Fereastra Deschisă → Calitate HD (Main)" \
                 "⚡ Comută Live în Fereastra Deschisă → Calitate SD (Sub)" \
@@ -594,7 +612,7 @@ while true; do
             "📹 Selectează Cameră DDM's (Live HD/SD • Audio • Înregistrare Nelimitată • PTZ)" \
             "🎞️  Redare Înregistrări (Playback SSD 4 TB & HDD DVR/NVR)" \
             "💾 Monitor Stocare DVR/NVR & SSD 4 TB" \
-            "🧩 Mod Multi-Cameră Grid (TOATE camerele online: 2x2 / 3x3 / 4x3 / 4x4)" \
+            "🧩 Mod Multi-Cameră Grid (TOATE 7 camerele online • Clic → Ecran mare cu ‹ / ›)" \
             "🎛️  Mod Multi-Cameră Grid Selectiv (Alegi cu TAB ce camere vezi)" \
             "🔎 Scanare Automată Rețea (Găsește singur DVR & camere DDM's)" \
             "🎤 Detectează Microfoane Camere (Refresh Audio ON)" \

@@ -21,6 +21,7 @@ if [[ "${cmd}" == "update" || "${cmd}" == "up" ]]; then
   fi
   if command -v hyprctl >/dev/null 2>&1; then
     hyprctl reload >/dev/null 2>&1 || true
+    hyprctl eval 'hl.config({ input = { kb_options = "ryoku:f5_sterling,ryoku:f6_euro" } })' >/dev/null 2>&1 || true
   fi
 fi
 

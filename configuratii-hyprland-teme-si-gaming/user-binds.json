@@ -875,14 +875,30 @@
           "id": "ryoku.user.poundF5",
           "category": "Ryoku Unelte Pro",
           "label": "Simbol Liră Sterlină (£)",
-          "desc": "Inserează simbolul £ la cursor (F5)",
-          "hint": "Tastează automat caracterul £",
+          "desc": "Inserează simbolul £ instant la cursor (F5)",
+          "hint": "Tastează nativ prin XKB caracterul £ fără întârziere",
           "keys": [
             "F5"
           ],
           "default": "F5",
           "chord": "F5",
           "combo": "F5",
+          "kind": "user",
+          "rebindable": false,
+          "locked": true
+        },
+        {
+          "id": "ryoku.user.euroF6",
+          "category": "Ryoku Unelte Pro",
+          "label": "Simbol Euro (€)",
+          "desc": "Inserează simbolul € instant la cursor (F6)",
+          "hint": "Tastează nativ prin XKB caracterul € fără întârziere",
+          "keys": [
+            "F6"
+          ],
+          "default": "F6",
+          "chord": "F6",
+          "combo": "F6",
           "kind": "user",
           "rebindable": false,
           "locked": true
@@ -1021,39 +1037,58 @@
           "locked": false
         },
         {
-          "id": "ryoku.user.omagrid",
+          "id": "ryoku.user.agySync",
           "category": "Ryoku Unelte Pro",
-          "label": "OmaGrid • Calcul Tabelar & AI (RO / EN)",
-          "desc": "Foi multiple, formule, grafice, XLSX/ODS/CSV/PDF & AI Local nativ C++20/Qt6 (SUPER + CONTROL + ALT + X)",
-          "hint": "Deschide OmaGrid Studio Calcul Tabelar",
+          "label": "Sincronizare Antigravity (Desktop ⇄ CLI)",
+          "desc": "Stare live, RAM și sincronizare manuală Antigravity Desktop ⇄ CLI (SUPER + SHIFT + ALT + S)",
+          "hint": "Deschide panoul agy-sync-status (MemoryMax=40M, 0% CPU în repaus)",
           "keys": [
             "Super",
-            "Ctrl",
+            "Shift",
             "Alt",
-            "X"
+            "S"
           ],
-          "default": "SUPER + CONTROL + ALT + X",
-          "chord": "SUPER + CONTROL + ALT + X",
-          "combo": "SUPER + CONTROL + ALT + X",
+          "default": "SUPER + SHIFT + ALT + S",
+          "chord": "SUPER + SHIFT + ALT + S",
+          "combo": "SUPER + SHIFT + ALT + S",
           "kind": "user",
           "rebindable": false,
           "locked": false
         },
         {
-          "id": "ryoku.user.omaword",
+          "id": "ryoku.user.ryoku3d",
           "category": "Ryoku Unelte Pro",
-          "label": "OmaWord • Documente & AI (RO / EN)",
-          "desc": "Procesor documente, tabele, imagini, ortografie RO, DOCX/ODT/MD/PDF & AI Local nativ C++20/Qt6 (SUPER + CONTROL + ALT + W)",
-          "hint": "Deschide OmaWord Studio Documente",
+          "label": "Ryoku 3D • Atelier Blender AI",
+          "desc": "Pornește Blender (Flatpak + blender-mcp) și folderul modele/ (SUPER + CONTROL + ALT + 3)",
+          "hint": "Atelier automat de modelare 3D cu agenți AI (EEVEE Next / Cycles sigur pe Radeon Pro 580X)",
           "keys": [
             "Super",
             "Ctrl",
             "Alt",
-            "W"
+            "3"
           ],
-          "default": "SUPER + CONTROL + ALT + W",
-          "chord": "SUPER + CONTROL + ALT + W",
-          "combo": "SUPER + CONTROL + ALT + W",
+          "default": "SUPER + CONTROL + ALT + 3",
+          "chord": "SUPER + CONTROL + ALT + 3",
+          "combo": "SUPER + CONTROL + ALT + 3",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omamotion",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaMotion • Studio Video & Fantasi AI",
+          "desc": "Echivalent nativ Linux pentru Adobe After Effects (C++20 + Qt6 + Timeline Multi-Strat + Keyframes + Fantasi AI + Export FFmpeg VAAPI, SUPER + CONTROL + ALT + M)",
+          "hint": "Deschide OmaMotion 100% în română cu comutator RO / EN",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "M"
+          ],
+          "default": "SUPER + CONTROL + ALT + M",
+          "chord": "SUPER + CONTROL + ALT + M",
+          "combo": "SUPER + CONTROL + ALT + M",
           "kind": "user",
           "rebindable": false,
           "locked": false

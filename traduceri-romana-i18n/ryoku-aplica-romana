@@ -12,34 +12,48 @@ fi
 SHELL_DIR="${HOME}/.config/quickshell/shell"
 I18N_RO="${HOME}/.config/ryoku/i18n/ro.json"
 LOCK_FILE="/tmp/ryoku-aplica-romana.lock"
+STAMP_FILE="/tmp/ryoku-aplica-romana.stamp"
 NO_RESTART=0
 QUIET_MODE=0
 SYNC_MODE=0
 WAIT_MODE=0
+FAST_MODE=0
 for _arg in "$@"; do
   case "$_arg" in
     --no-restart) NO_RESTART=1 ;;
     --quiet) QUIET_MODE=1 ;;
     --sync) SYNC_MODE=1 ;;
     --wait) WAIT_MODE=1 ;;
+    --fast) FAST_MODE=1 ;;
   esac
 done
 
+# Evită dubla-rulare la boot/update/reload (cauza sacadărilor și întârzierilor de 6-10s)
+if [[ ( "${WAIT_MODE}" == "1" || "${FAST_MODE}" == "1" ) && -f "${STAMP_FILE}" ]]; then
+  _last_ts="$(cat "${STAMP_FILE}" 2>/dev/null || echo 0)"
+  _now_ts="$(date +%s)"
+  if [[ "${_last_ts}" =~ ^[0-9]+$ ]] && (( _now_ts - _last_ts < 12 )); then
+    exit 0
+  fi
+fi
+
 if [[ "${WAIT_MODE}" == "1" ]]; then
-  for _w in $(seq 1 120); do
-    [[ ! -e /var/lib/pacman/db.lck ]] && break
-    sleep 1
-  done
-  # Așteptăm și stabilizarea cutover/bootstrap declanșate de hook-urile ryoku după pacman
-  for _w in $(seq 1 45); do
-    _boot_s="$(systemctl --user is-active ryoku-bootstrap.service 2>/dev/null || true)"
-    _qyl_s="$(systemctl --user is-active ryoku-qylock-cutover-wait.service 2>/dev/null || true)"
-    if [[ "${_boot_s}" != "activating" && "${_boot_s}" != "active" && "${_qyl_s}" != "activating" && "${_qyl_s}" != "active" ]]; then
-      break
-    fi
-    sleep 1
-  done
-  sleep 1
+  if [[ -e /var/lib/pacman/db.lck ]]; then
+    for _w in $(seq 1 90); do
+      [[ ! -e /var/lib/pacman/db.lck ]] && break
+      sleep 0.5
+    done
+  fi
+  _boot_s="$(systemctl --user is-active ryoku-bootstrap.service 2>/dev/null || true)"
+  _qyl_s="$(systemctl --user is-active ryoku-qylock-cutover-wait.service 2>/dev/null || true)"
+  if [[ "${_boot_s}" == "activating" || "${_boot_s}" == "active" || "${_qyl_s}" == "activating" || "${_qyl_s}" == "active" ]]; then
+    for _w in $(seq 1 20); do
+      _boot_s="$(systemctl --user is-active ryoku-bootstrap.service 2>/dev/null || true)"
+      _qyl_s="$(systemctl --user is-active ryoku-qylock-cutover-wait.service 2>/dev/null || true)"
+      [[ "${_boot_s}" != "activating" && "${_boot_s}" != "active" && "${_qyl_s}" != "activating" && "${_qyl_s}" != "active" ]] && break
+      sleep 0.5
+    done
+  fi
 fi
 
 exec 9>"${LOCK_FILE}"
@@ -85,6 +99,7 @@ TRANSLATED_PLUGINS=(
   "io.github.xjaike.google-drive"
   "devmercenario.antigravity"
   "galeasandres.antigravity-usage"
+  "agentselector.agents"
   "omnidisplay"
   "joe93.btbattery"
   "rajshimpi.displays"
@@ -98,6 +113,10 @@ sync_backup() {
   [[ -f "${HOME}/.config/ryoku/stage/translations/ro_RO.json" ]] && cp -a "${HOME}/.config/ryoku/stage/translations/ro_RO.json" "${PERSIST_DIR}/configs/stage_ro_RO.json"
   [[ -f "${OMARCHY_MENU}" ]] && cp -a "${OMARCHY_MENU}" "${PERSIST_DIR}/configs/omarchy-menu.jsonc"
   [[ -f "${HOME}/.config/omarchy/shell.json" ]] && cp -a "${HOME}/.config/omarchy/shell.json" "${PERSIST_DIR}/configs/shell.json"
+  [[ -f "${HOME}/.config/quickshell/keys/user-binds.json" ]] && cp -a "${HOME}/.config/quickshell/keys/user-binds.json" "${PERSIST_DIR}/configs/user-binds.json"
+  [[ -f "${HOME}/.tmux.conf" ]] && cp -a "${HOME}/.tmux.conf" "${PERSIST_DIR}/configs/tmux.conf"
+  [[ -f "${HOME}/.local/lib/ryoku-camere-core.py" ]] && cp -a "${HOME}/.local/lib/ryoku-camere-core.py" "${PERSIST_DIR}/configs/ryoku-camere-core.py"
+  [[ -f "${HOME}/.config/ryoku/subshells/nomarchy/plugins/typecraft.omacast/core/Calculator.js" ]] && cp -a "${HOME}/.config/ryoku/subshells/nomarchy/plugins/typecraft.omacast/core/Calculator.js" "${PERSIST_DIR}/configs/omacast-Calculator.js"
   for _cfx in "${HOME}"/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/qml/plugins/menu/CalcFx.js; do
     [[ -f "${_cfx}" ]] && cp -a "${_cfx}" "${PERSIST_DIR}/configs/CalcFx.js" && break
   done
@@ -109,7 +128,7 @@ sync_backup() {
   fi
   [[ -f "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]] && cp -a "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper" || { [[ -f "${HOME}/.local/bin/omarchy" ]] && cp -a "${HOME}/.local/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper"; }
 
-  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omagrid" "${HOME}/.local/bin/omaword" "${HOME}/.local/bin/omawrite"; do
+  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/ryoku-type-euro" "${HOME}/.local/bin/ryoku-fastfetch" "${HOME}/.local/bin/ryoku-camere" "${HOME}/.local/bin/ryoku-camere-viewer" "${HOME}/.local/bin/agy-sync-core.py" "${HOME}/.local/bin/agy-sync-daemon" "${HOME}/.local/bin/agy-sync-status" "${HOME}/.local/bin/blender" "${HOME}/.local/bin/ryoku-3d" "${HOME}/.local/bin/ryoku-ai-agents" "${HOME}/.local/bin/omamotion" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omawrite"; do
     if [[ -f "${bf}" ]]; then
       _b_dst="${PERSIST_DIR}/bin-ref/$(basename "${bf}")"
       rm -f "${_b_dst}"
@@ -124,7 +143,7 @@ sync_backup() {
   [[ -f "${HOME}/.config/dxvk.conf" ]] && cp -a "${HOME}/.config/dxvk.conf" "${PERSIST_DIR}/gaming-ref/dxvk.conf"
   [[ -f "${HOME}/.config/hypr/user.lua" ]] && cp -a "${HOME}/.config/hypr/user.lua" "${PERSIST_DIR}/gaming-ref/user.lua"
 
-  for df in ryostore.desktop ryoku-hub.desktop hikari.desktop ryomanager.desktop omamesh.desktop omapdf.desktop omagrid.desktop omaword.desktop omawrite.desktop omaimage.desktop omaedit.desktop omaedit-ai-studio.desktop omaencode.desktop omabroadcast.desktop omaraw.desktop omarchy-drive.desktop omataiere.desktop omavector.desktop omaview.desktop ryoku-omaimage.desktop ryoku-vector.desktop steam.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
+  for df in ryostore.desktop ryoku-hub.desktop hikari.desktop ryomanager.desktop omamesh.desktop omapdf.desktop omamotion.desktop omawrite.desktop omaimage.desktop omaedit.desktop omaedit-ai-studio.desktop omaencode.desktop omabroadcast.desktop omaraw.desktop omarchy-drive.desktop omataiere.desktop omavector.desktop omaview.desktop ryoku-omaimage.desktop ryoku-vector.desktop steam.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
     if [[ -f "${HOME}/.local/share/applications/${df}" ]]; then
       cp -a "${HOME}/.local/share/applications/${df}" "${PERSIST_DIR}/apps-ref/${df}"
     fi
@@ -201,9 +220,9 @@ if [[ "${1:-}" == "--sync" ]]; then
   exit 0
 fi
 
-# Daca e post-update rapid (ex. din systemd PathChanged), lasam scriptul de update 2s sa termine de scris fisierele
-if [[ "${1:-}" == "--wait" ]]; then
-  sleep 2
+# Păstrează pauza vizualizatorului când e liniște (previne sacadările pe deblocare/idle)
+if [[ "${WAIT_MODE}" == "1" ]]; then
+  sleep 0.25
 fi
 
 CHANGED=0
@@ -283,9 +302,24 @@ for menu_dir in _nom_menu_dirs:
                 ('    root.evaluateGuards()\n    opened = true\n    rebuildDisplay()', '    root.evaluateGuards()\n    root.maybeRefreshFxRates()\n    opened = true\n    rebuildDisplay()'),
                 ('  FileView {\n    id: menuCatalogFile\n    path: String(Qt.resolvedUrl("../../../data/default/i18n/" + root.language + "/menu.json")).replace(/^file:\\/\\//, "")\n    watchChanges: true\n    printErrors: false\n    onLoaded: { root.menuCatalog = root.parseCatalog(text()); root.rebuildItemsFromSources(true) }\n    onLoadFailed: { root.menuCatalog = ({}); root.rebuildItemsFromSources(true) }\n    onFileChanged: reload()\n  }', '  FileView {\n    id: menuCatalogFile\n    path: String(Qt.resolvedUrl("../../../data/default/i18n/" + root.language + "/menu.json")).replace(/^file:\\/\\//, "")\n    watchChanges: true\n    printErrors: false\n    onLoaded: { root.menuCatalog = root.parseCatalog(text()); root.rebuildItemsFromSources(true) }\n    onLoadFailed: { root.menuCatalog = ({}); root.rebuildItemsFromSources(true) }\n    onFileChanged: reload()\n  }\n\n  FileView {\n    id: fxRatesFile\n    path: root.fxCachePath\n    watchChanges: true\n    printErrors: false\n    onLoaded: {\n      try {\n        var parsed = JSON.parse(text() || "{}")\n        if (parsed && parsed.rates) root.fxRates = parsed.rates\n      } catch (e) {}\n    }\n    onLoadFailed: {}\n    onFileChanged: reload()\n  }\n\n  Process {\n    id: fxUpdateProc\n    command: [\n      "sh", "-c",\n      "mkdir -p \\"$(dirname \\"$1\\")\\" && tmp=\\"$1.tmp.$$\\" && curl -fsSL --max-time 6 \\"https://open.er-api.com/v6/latest/EUR\\" -o \\"$tmp\\" && mv -f \\"$tmp\\" \\"$1\\"",\n      "sh", root.fxCachePath\n    ]\n    onExited: function(exitCode) {\n      if (exitCode === 0) fxRatesFile.reload()\n    }\n  }\n\n  function maybeRefreshFxRates() {\n    var now = Date.now()\n    if (fxUpdateProc.running) return\n    if (root.fxFetchedMs > 0 && (now - root.fxFetchedMs) < 3 * 3600 * 1000) return\n    root.fxFetchedMs = now\n    fxUpdateProc.running = true\n  }'),
             ])
+        if os.path.isfile(menu_qml_p) and "omarchy.dock" not in read_text(menu_qml_p):
+            patch_file(menu_qml_p, [
+                ('    } else if (row.kind === "menu" || row.kind === "link") {\n      root.setActiveMenu(row.target || row.itemId, true, fromPointer)', '    } else if (row.kind === "menu" || row.kind === "link") {\n      var nextMenu = row.target || row.itemId\n      if (nextMenu === "apps") {\n        applySerial = requestSerial\n        opened = false\n        filterText = ""\n        Util.execArgv(["omarchy-shell", "omarchy.dock", "apps"])\n      } else {\n        root.setActiveMenu(nextMenu, true, fromPointer)\n      }'),
+            ])
+        if os.path.isfile(menu_qml_p) and "nomarchy:plugin-enable:" not in read_text(menu_qml_p):
+            patch_file(menu_qml_p, [
+                ('    if (command === "nomarchy:toggle-keep-awake") {\n      Ryoku.Toggles.toggleCaffeine()\n      return\n    }', '    if (command === "nomarchy:toggle-keep-awake") {\n      Ryoku.Toggles.toggleCaffeine()\n      return\n    }\n    if (command.indexOf("nomarchy:plugin-enable:") === 0) {\n      var enId = command.slice("nomarchy:plugin-enable:".length)\n      if (enId) {\n        var okEn = false\n        if (root.shell && root.shell.pluginRegistry) {\n          okEn = root.shell.pluginRegistry.setEnabled(enId, true, ({}))\n        }\n        if (okEn) {\n          Util.execArgv(["notify-send", "-t", "1800", "Plugin activat", enId])\n        } else {\n          Util.execArgv([Quickshell.env("HOME") + "/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-enable", enId])\n        }\n      }\n      return\n    }\n    if (command.indexOf("nomarchy:plugin-disable:") === 0) {\n      var disId = command.slice("nomarchy:plugin-disable:".length)\n      if (disId) {\n        var okDis = false\n        if (root.shell && root.shell.pluginRegistry) {\n          okDis = root.shell.pluginRegistry.setEnabled(disId, false)\n        }\n        if (okDis) {\n          Util.execArgv(["notify-send", "-t", "1800", "Plugin dezactivat", disId])\n        } else {\n          Util.execArgv([Quickshell.env("HOME") + "/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-disable", disId])\n        }\n      }\n      return\n    }'),
+            ])
         if os.path.isfile(menu_qml_p) and '"plugins-enable"' not in read_text(menu_qml_p):
             patch_file(menu_qml_p, [
-                ('      actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }\n    }', '      actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }\n    },\n    "plugins-enable": {\n      script: "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.enabled | not) | [.name, .id, \\"\\"] | join(\\"\\\\t\\")\'",\n      icon: "󰄬",\n      volatile: true,\n      actionFor: function(value) { return "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-enable " + Util.shellQuote(value) }\n    },\n    "plugins-disable": {\n      script: "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.enabled and .canDisable) | [.name, .id, \\"\\"] | join(\\"\\\\t\\")\'",\n      icon: "󰅖",\n      volatile: true,\n      actionFor: function(value) { return "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-disable " + Util.shellQuote(value) }\n    },\n    "plugins-toggle": {\n      script: "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.canDisable) | (if .enabled then [.name + \\" [Activ]\\", .id + \\"|disable\\", .id + \\"|disable\\"] else [.name + \\" [Oprit]\\", .id + \\"|enable\\", \\"\\"] end) | join(\\"\\\\t\\")\'",\n      icon: "󰔎",\n      volatile: true,\n      actionFor: function(value) { var p = String(value).split("|"); return "$HOME/.local/share/ryoku/nomarchy/bin/" + (p[1] === "disable" ? "omarchy-plugin-disable " : "omarchy-plugin-enable ") + Util.shellQuote(p[0]); }\n    }'),
+                ('      actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }\n    }', '      actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }\n    },\n    "plugins-enable": {\n      script: "$HOME/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.enabled | not) | [.name, .id, \\"\\"] | join(\\"\\\\t\\")\'",\n      icon: "󰄬",\n      volatile: true,\n      actionFor: function(value) { return "nomarchy:plugin-enable:" + String(value) }\n    },\n    "plugins-disable": {\n      script: "$HOME/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.enabled and .canDisable) | [.name, .id, \\"\\"] | join(\\"\\\\t\\")\'",\n      icon: "󰅖",\n      volatile: true,\n      actionFor: function(value) { return "nomarchy:plugin-disable:" + String(value) }\n    },\n    "plugins-toggle": {\n      script: "$HOME/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-list --json 2>/dev/null | jq -r \'.[] | select(.canDisable) | (if .enabled then [.name + \\" [Activ]\\", .id + \\"|disable\\", .id + \\"|disable\\"] else [.name + \\" [Oprit]\\", .id + \\"|enable\\", \\"\\"] end) | join(\\"\\\\t\\")\'",\n      icon: "󰔎",\n      volatile: true,\n      actionFor: function(value) { var p = String(value).split("|"); return (p[1] === "disable" ? "nomarchy:plugin-disable:" : "nomarchy:plugin-enable:") + p[0]; }\n    }'),
+            ])
+        elif os.path.isfile(menu_qml_p) and "nomarchy/bin/omarchy-plugin-" in read_text(menu_qml_p):
+            patch_file(menu_qml_p, [
+                ('$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-list', '$HOME/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-list'),
+                ('return "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-enable " + Util.shellQuote(value)', 'return "nomarchy:plugin-enable:" + String(value)'),
+                ('return "$HOME/.local/share/ryoku/nomarchy/bin/omarchy-plugin-disable " + Util.shellQuote(value)', 'return "nomarchy:plugin-disable:" + String(value)'),
+                ('return "$HOME/.local/share/ryoku/nomarchy/bin/" + (p[1] === "disable" ? "omarchy-plugin-disable " : "omarchy-plugin-enable ") + Util.shellQuote(p[0]);', 'return (p[1] === "disable" ? "nomarchy:plugin-disable:" : "nomarchy:plugin-enable:") + p[0];'),
             ])
 
 if not _is_v2:
@@ -378,7 +412,7 @@ if _is_v2:
         ('Qt.locale("ro_RO").toString(clock.date, I18n.tr("ddd, d MMM"))', _sc_d_long),
     ])
     patch_file(os.path.join(shell_dir, "services/Perf.qml"), [
-        ('property bool unloadVisualizerWhenSilent: true', 'property bool unloadVisualizerWhenSilent: false'),
+        ('property bool unloadVisualizerWhenSilent: false', 'property bool unloadVisualizerWhenSilent: true'),
     ])
     patch_file(os.path.join(shell_dir, "modules/visualizer/Motion.qml"), [
         (
@@ -389,8 +423,8 @@ if _is_v2:
     _perf_json = os.path.expanduser("~/.config/ryoku/performance.json")
     try:
         _pd = json.loads(read_text(_perf_json)) if os.path.isfile(_perf_json) else {}
-        if _pd.get("unloadVisualizerWhenSilent") is not False:
-            _pd["unloadVisualizerWhenSilent"] = False
+        if _pd.get("unloadVisualizerWhenSilent") is not True:
+            _pd["unloadVisualizerWhenSilent"] = True
             write_text(_perf_json, json.dumps(_pd, ensure_ascii=False, indent=2) + "\n")
     except Exception:
         pass
@@ -454,8 +488,53 @@ if _is_v2:
         ])
     _xkb_dst = os.path.expanduser("~/.config/xkb")
     _xkb_src = os.path.join(persist_dir, "configs/xkb")
-    if os.path.isdir(_xkb_src) and not os.path.isfile(os.path.join(_xkb_dst, "symbols/ryoku_f5")):
+    _xkb_evdev = os.path.join(_xkb_dst, "rules/evdev")
+    _xkb_ok = os.path.isfile(os.path.join(_xkb_dst, "symbols/ryoku_f5")) and os.path.isfile(_xkb_evdev) and ("ryoku:f6_euro" in read_text(_xkb_evdev))
+    if os.path.isdir(_xkb_src) and not _xkb_ok:
         shutil.copytree(_xkb_src, _xkb_dst, dirs_exist_ok=True)
+    # Păstrează user-binds.json (inclusiv Tmux & F6 Euro) peste update-uri
+    _ub_src = os.path.join(persist_dir, "configs/user-binds.json")
+    _ub_dst = os.path.expanduser("~/.config/quickshell/keys/user-binds.json")
+    if os.path.isfile(_ub_src):
+        _ub_need = not os.path.isfile(_ub_dst)
+        if not _ub_need:
+            _ub_txt = read_text(_ub_dst)
+            if "ryoku.user.euroF6" not in _ub_txt:
+                _ub_need = True
+        if _ub_need:
+            os.makedirs(os.path.dirname(_ub_dst), exist_ok=True)
+            shutil.copy2(_ub_src, _ub_dst)
+            core_changed = True
+    # Păstrează ~/.tmux.conf (prefix Ctrl+A + allow-passthrough fastfetch)
+    _tx_src = os.path.join(persist_dir, "configs/tmux.conf")
+    _tx_dst = os.path.expanduser("~/.tmux.conf")
+    if os.path.isfile(_tx_src):
+        _tx_cur = read_text(_tx_dst) if os.path.isfile(_tx_dst) else ""
+        if "prefix C-a" not in _tx_cur or "allow-passthrough" not in _tx_cur:
+            shutil.copy2(_tx_src, _tx_dst)
+    # Păstrează motorul ryoku-camere-core.py (preview live + mut magazin + grilă nativă)
+    _cc_src = os.path.join(persist_dir, "configs/ryoku-camere-core.py")
+    _cc_dst = os.path.expanduser("~/.local/lib/ryoku-camere-core.py")
+    if os.path.isfile(_cc_src):
+        _cc_cur = read_text(_cc_dst) if os.path.isfile(_cc_dst) else ""
+        if "is_audio_allowed" not in _cc_cur or "ryoku-camere-viewer" not in _cc_cur:
+            os.makedirs(os.path.dirname(_cc_dst), exist_ok=True)
+            shutil.copy2(_cc_src, _cc_dst)
+            os.chmod(_cc_dst, 0o755)
+    # Păstrează convertorul valutar românesc în Omacast peste update-uri
+    _oc_src = os.path.join(persist_dir, "configs/omacast-Calculator.js")
+    if os.path.isfile(_oc_src):
+        _oc_bytes = open(_oc_src, "rb").read()
+        for _oc_root in (
+            os.path.expanduser("~/.config/ryoku/subshells/nomarchy/plugins/typecraft.omacast/core/Calculator.js"),
+            os.path.expanduser("~/.config/omarchy/plugins/typecraft.omacast/core/Calculator.js"),
+        ):
+            if os.path.isdir(os.path.dirname(_oc_root)):
+                _oc_cur = read_text(_oc_root) if os.path.isfile(_oc_root) else ""
+                if "lira sterlina" not in _oc_cur or "Notație științifică" not in _oc_cur:
+                    with open(_oc_root, "wb") as f:
+                        f.write(_oc_bytes)
+                    plugin_changed = True
     patch_file(os.path.join(shell_dir, "modules/ask/lib/keys.js"), [
         ('var ALT = 0x08000000;\n\nvar NAMED', 'var ALT = 0x08000000;\nvar META = 0x10000000;\n\nvar NAMED'),
         ('    var parts = [];\n    if (modifiers & CTRL)', '    var parts = [];\n    if (modifiers & META)\n        parts.push("Super");\n    if (modifiers & CTRL)'),
@@ -631,6 +710,17 @@ if os.path.isdir(bin_ref):
         "ryoku-pkg-remove": os.path.expanduser("~/.local/bin/ryoku-pkg-remove"),
         "ryoku": os.path.expanduser("~/.local/bin/ryoku"),
         "ryoku-amd": os.path.expanduser("~/.local/bin/ryoku-amd"),
+        "ryoku-type-euro": os.path.expanduser("~/.local/bin/ryoku-type-euro"),
+        "ryoku-fastfetch": os.path.expanduser("~/.local/bin/ryoku-fastfetch"),
+        "ryoku-camere": os.path.expanduser("~/.local/bin/ryoku-camere"),
+        "ryoku-camere-viewer": os.path.expanduser("~/.local/bin/ryoku-camere-viewer"),
+        "agy-sync-core.py": os.path.expanduser("~/.local/bin/agy-sync-core.py"),
+        "agy-sync-daemon": os.path.expanduser("~/.local/bin/agy-sync-daemon"),
+        "agy-sync-status": os.path.expanduser("~/.local/bin/agy-sync-status"),
+        "blender": os.path.expanduser("~/.local/bin/blender"),
+        "ryoku-3d": os.path.expanduser("~/.local/bin/ryoku-3d"),
+        "ryoku-ai-agents": os.path.expanduser("~/.local/bin/ryoku-ai-agents"),
+        "omamotion": os.path.expanduser("~/.local/bin/omamotion"),
         "ryomanager": os.path.expanduser("~/.local/bin/ryomanager"),
         "hikari-ui": os.path.expanduser("~/.local/bin/hikari-ui"),
         "hikari-app": os.path.expanduser("~/.local/bin/hikari-app"),
@@ -639,8 +729,6 @@ if os.path.isdir(bin_ref):
         "img2mesh": os.path.expanduser("~/.local/bin/img2mesh"),
         "localsend": os.path.expanduser("~/.local/bin/localsend"),
         "omapdf": os.path.expanduser("~/.local/bin/omapdf"),
-        "omagrid": os.path.expanduser("~/.local/bin/omagrid"),
-        "omaword": os.path.expanduser("~/.local/bin/omaword"),
         "omawrite": os.path.expanduser("~/.local/bin/omawrite"),
         "steam": os.path.expanduser("~/.local/bin/steam"),
         "ryoku-game-launch": os.path.expanduser("~/.local/bin/ryoku-game-launch"),
@@ -1022,7 +1110,10 @@ for p, (rel, marker) in plugin_markers.items():
     need_restore = not os.path.isfile(dst_check)
     if not need_restore:
         content = read_text(dst_check)
-        if p == "crmne.omastats":
+        if p == "typecraft.omacast":
+            if "Notație științifică" not in content or "lira sterlina" not in content:
+                need_restore = True
+        elif p == "crmne.omastats":
             if "MirrorGraph" in content or "Adresă IP publică" not in content:
                 need_restore = True
         elif p == "storage-drives":
@@ -1078,14 +1169,19 @@ if [[ -d "${HOME}/.config/ryoku/subshells/nomarchy" ]]; then
     chmod +x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy"
     CORE_CHANGED=1
   fi
-  if [[ -L "${HOME}/.local/bin/omarchy" ]] && [[ "$(readlink -- "${HOME}/.local/bin/omarchy" 2>/dev/null || true)" != "${HOME}/.local/share/ryoku/nomarchy/bin/omarchy" ]] && [[ -e "${HOME}/.local/share/ryoku/nomarchy/bin/omarchy" ]]; then
-    ln -sf "${HOME}/.local/share/ryoku/nomarchy/bin/omarchy" "${HOME}/.local/bin/omarchy"
+  if [[ -x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]]; then
+    ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/bin/omarchy"
   fi
   if [[ -x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
+    ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/omarchy-plugin"
     for pcmd in add catalog disable enable list remove rescan update validate; do
       plnk="${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-${pcmd}"
       if [[ "$(readlink -f "${plnk}" 2>/dev/null || true)" != "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
         ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${plnk}"
+      fi
+      blnk="${HOME}/.local/bin/omarchy-plugin-${pcmd}"
+      if [[ "$(readlink -f "${blnk}" 2>/dev/null || true)" != "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" ]]; then
+        ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${blnk}"
       fi
     done
   fi
@@ -1139,6 +1235,7 @@ if [[ "${WAIT_MODE}" == "1" ]] && [[ -f /tmp/ryoku-romana-hook.stamp ]]; then
   fi
 fi
 
+date +%s > "${STAMP_FILE}" 2>/dev/null || true
 if [[ "${CORE_CHANGED}" == "1" ]] && [[ "${NO_RESTART}" == "0" ]] && [[ "${RECENT_HOOK}" == "0" ]]; then
   systemctl --user reset-failed ryoku-shell.service >/dev/null 2>&1 || true
   if pgrep -x qs >/dev/null 2>&1 || systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null; then

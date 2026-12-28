@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Mică pauză ca tasta F6 să se elibereze înainte de injectare Wayland
-sleep 0.06
+# Injectare instantanee simbol € prin Wayland (fără pauză)
 if wtype -k EuroSign >/dev/null 2>&1; then
   exit 0
 fi

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Ryoku 3D — Pornește Atelierul 3D Blender (Flatpak) pregătit pentru control AI (blender-mcp)
+# și deschide folderul ~/Atelier-3D-Blender-AI/modele/
+set -uo pipefail
+
+STUDIO_DIR="${HOME}/Atelier-3D-Blender-AI"
+MODELS_DIR="${STUDIO_DIR}/modele"
+INIT_SCRIPT="${STUDIO_DIR}/scripts/init_blender_mcp.py"
+mkdir -p "${MODELS_DIR}" "${STUDIO_DIR}/verificari" "${STUDIO_DIR}/skills" "${STUDIO_DIR}/scripts"
+
+if [[ "${1:-}" == "--cli" ]]; then
+  shift
+  exec flatpak run org.blender.Blender --background --python "${INIT_SCRIPT}" "$@"
+fi
+
+# Deschide folderul cu modelele 3D în managerul de fișiere (dacă nu e --no-files)
+if [[ "${1:-}" != "--no-files" ]]; then
+  if command -v ryoku-app >/dev/null 2>&1; then
+    nohup ryoku-app files -- "${MODELS_DIR}" >/dev/null 2>&1 &
+  elif command -v xdg-open >/dev/null 2>&1; then
+    nohup xdg-open "${MODELS_DIR}" >/dev/null 2>&1 &
+  fi
+fi
+
+# Pornește Blender Flatpak cu addon-ul blender-mcp activat & profil optim Radeon Pro 580X
+exec flatpak run org.blender.Blender --python "${INIT_SCRIPT}" "${@}"
