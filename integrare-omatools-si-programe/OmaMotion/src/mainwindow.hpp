@@ -2,6 +2,7 @@
 
 #include "audio_sync.hpp"
 #include "compositor.hpp"
+#include "curve_editor.hpp"
 #include "fantasi_ai.hpp"
 #include "model.hpp"
 #include "preview_widget.hpp"
@@ -45,6 +46,7 @@ private slots:
     void onSaveProject();
     void onSaveProjectAs();
     void onExportVideo();
+    void onCompSettings();
     void onUndo();
     void onRedo();
 
@@ -122,6 +124,7 @@ private:
     QDoubleSpinBox *m_anchorYSpin = nullptr;
     QComboBox *m_blendCombo = nullptr;
     QComboBox *m_easingCombo = nullptr;
+    CurveEditorWidget *m_curveEditor = nullptr;
     QLineEdit *m_textEdit = nullptr;
     QSpinBox *m_fontSizeSpin = nullptr;
     QComboBox *m_shapeCombo = nullptr;

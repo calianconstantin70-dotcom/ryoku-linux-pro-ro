@@ -139,6 +139,13 @@ private slots:
     void testMainWindowStartupAndLangToggle() {
         setLanguage(Lang::Ro);
         MainWindow w;
+        w.resize(1440, 880);
+        w.setPlayTime(2.5);
+        w.show();
+        QTest::qWait(120);
+        const QPixmap shot = w.grab();
+        QVERIFY(!shot.isNull());
+        shot.save(QStringLiteral("/home/andrei15/Proiecte/Programe-Sursa/OmaMotion/build/omamotion_studio_ui.png"));
         QVERIFY(w.previewWidget() != nullptr);
         QVERIFY(w.timelineWidget() != nullptr);
         w.toggleLanguage();

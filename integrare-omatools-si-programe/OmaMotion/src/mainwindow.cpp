@@ -6,6 +6,8 @@
 #include <QApplication>
 #include <QColorDialog>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -175,6 +177,7 @@ void MainWindow::buildUi() {
     fileMenu->addAction(tr("Salvează", "Save"), QKeySequence::Save, this, &MainWindow::onSaveProject);
     fileMenu->addAction(tr("Salvează ca...", "Save As..."), this, &MainWindow::onSaveProjectAs);
     fileMenu->addSeparator();
+    fileMenu->addAction(tr("Setări Compoziție...", "Composition Settings..."), QKeySequence(QStringLiteral("Ctrl+Shift+K")), this, &MainWindow::onCompSettings);
     fileMenu->addAction(tr("Exportă Video (FFmpeg)...", "Export Video (FFmpeg)..."), QKeySequence(QStringLiteral("Ctrl+E")), this, &MainWindow::onExportVideo);
 
     auto *layerMenu = inlineMenu->addMenu(tr("Strat", "Layer"));
@@ -226,6 +229,12 @@ void MainWindow::buildUi() {
     m_langBtn->setObjectName(QStringLiteral("flatPill"));
     topLay->addWidget(m_langBtn);
 
+    auto *compBtn = new QPushButton(QStringLiteral("%1×%2").arg(m_project.width).arg(m_project.height));
+    compBtn->setObjectName(QStringLiteral("flatPill"));
+    compBtn->setToolTip(tr("Setări Compoziție (1080p / 4K / 9:16 / FPS / Durată)", "Composition Settings"));
+    connect(compBtn, &QPushButton::clicked, this, &MainWindow::onCompSettings);
+    topLay->addWidget(compBtn);
+
     m_exportTopBtn = new QPushButton(tr("Exportă", "Export"));
     m_exportTopBtn->setObjectName(QStringLiteral("accentGreen"));
     topLay->addWidget(m_exportTopBtn);
@@ -247,16 +256,17 @@ void MainWindow::buildUi() {
         auto *b = new QToolButton;
         b->setText(glyph);
         b->setToolTip(tip);
-        b->setFixedSize(34, 32);
+        b->setFixedSize(36, 30);
+        b->setStyleSheet(QStringLiteral("QToolButton { font-size: 11px; font-weight: 700; padding: 2px; }"));
         connect(b, &QToolButton::clicked, this, fn);
         railLay->addWidget(b);
         return b;
     };
     makeRailBtn(QStringLiteral("T"), tr("Adaugă Text Animat", "Add Animated Text"), [this]() { onAddLayer(LayerType::Text); });
     makeRailBtn(QStringLiteral("▢"), tr("Adaugă Formă Vectorială", "Add Vector Shape"), [this]() { onAddLayer(LayerType::Shape); });
-    makeRailBtn(QStringLiteral("🖼"), tr("Importă Imagine PNG/SVG", "Import Image PNG/SVG"), [this]() { onImportMedia(LayerType::Image); });
-    makeRailBtn(QStringLiteral("🎬"), tr("Importă Video", "Import Video"), [this]() { onImportMedia(LayerType::Video); });
-    makeRailBtn(QStringLiteral("♫"), tr("Importă Audio (Beat Sync)", "Import Audio (Beat Sync)"), [this]() { onImportMedia(LayerType::Audio); });
+    makeRailBtn(QStringLiteral("IMG"), tr("Importă Imagine PNG/SVG", "Import Image PNG/SVG"), [this]() { onImportMedia(LayerType::Image); });
+    makeRailBtn(QStringLiteral("VID"), tr("Importă Video", "Import Video"), [this]() { onImportMedia(LayerType::Video); });
+    makeRailBtn(QStringLiteral("AUD"), tr("Importă Audio (Beat Sync)", "Import Audio (Beat Sync)"), [this]() { onImportMedia(LayerType::Audio); });
     makeRailBtn(QStringLiteral("FX"), tr("Adaugă Strat Efect Global", "Add Global Effect Layer"), [this]() { onAddLayer(LayerType::Effect); });
     railLay->addStretch(1);
     makeRailBtn(QStringLiteral("✦"), tr("Deschide Panoul Fantasi AI", "Open Fantasi AI Panel"), [this]() { m_rightTabs->setCurrentIndex(2); });
@@ -283,11 +293,13 @@ void MainWindow::buildUi() {
     auto *propPane = new QWidget;
     propPane->setObjectName(QStringLiteral("panelSurface"));
     auto *propLay = new QVBoxLayout(propPane);
-    propLay->setContentsMargins(10, 10, 10, 10);
-    propLay->setSpacing(8);
+    propLay->setContentsMargins(8, 6, 8, 6);
+    propLay->setSpacing(6);
 
-    auto *basicBox = new QGroupBox(tr("Strat & Temporizare", "Layer & Timing"));
+    auto *basicBox = new QGroupBox(tr("Strat && Temporizare", "Layer && Timing"));
     auto *basicForm = new QFormLayout(basicBox);
+    basicForm->setVerticalSpacing(4);
+    basicForm->setContentsMargins(8, 6, 8, 6);
     m_layerNameEdit = new QLineEdit;
     m_startSpin = makeSpin(0.0, 300.0, 0.1, 2);
     m_durSpin = makeSpin(0.1, 300.0, 0.1, 2);
@@ -301,9 +313,10 @@ void MainWindow::buildUi() {
     basicForm->addRow(tr("Amestecare:", "Blend Mode:"), m_blendCombo);
     propLay->addWidget(basicBox);
 
-    auto *tfBox = new QGroupBox(tr("Transformări & Keyframe-uri", "Transform & Keyframes"));
+    auto *tfBox = new QGroupBox(tr("Transformări && Keyframe-uri", "Transform && Keyframes"));
     auto *tfGrid = new QGridLayout(tfBox);
-    tfGrid->setSpacing(6);
+    tfGrid->setSpacing(4);
+    tfGrid->setContentsMargins(8, 6, 8, 6);
     auto addPropRow = [&](int row, const QString &label, QDoubleSpinBox *&sp, double mn, double mx, double st, PropId pid) {
         tfGrid->addWidget(new QLabel(label), row, 0);
         sp = makeSpin(mn, mx, st, 1);
@@ -335,6 +348,30 @@ void MainWindow::buildUi() {
     m_easingCombo->setCurrentIndex(static_cast<int>(EasingType::EasyEase));
     tfGrid->addWidget(new QLabel(tr("Curbă viteză:", "Easing Curve:")), 7, 0);
     tfGrid->addWidget(m_easingCombo, 7, 1, 1, 2);
+    m_curveEditor = new CurveEditorWidget;
+    m_curveEditor->setEasing(EasingType::EasyEase);
+    tfGrid->addWidget(m_curveEditor, 8, 0, 1, 3);
+    connect(m_easingCombo, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (m_curveEditor) m_curveEditor->setEasing(static_cast<EasingType>(idx));
+    });
+    connect(m_curveEditor, &CurveEditorWidget::curveChanged, this,
+            [this](EasingType, double c1x, double c1y, double c2x, double c2y) {
+                m_easingCombo->blockSignals(true);
+                m_easingCombo->setCurrentIndex(static_cast<int>(EasingType::CubicBezier));
+                m_easingCombo->blockSignals(false);
+                if (Layer *l = selectedLayer()) {
+                    const PropId props[] = {PropId::PosX, PropId::PosY, PropId::ScaleX, PropId::ScaleY, PropId::Rotation, PropId::Opacity};
+                    for (PropId pid : props) {
+                        for (auto &k : l->track(pid).keys) {
+                            if (std::abs(k.time - m_timeSec) <= 0.15) {
+                                k.easing = EasingType::CubicBezier;
+                                k.c1x = c1x; k.c1y = c1y; k.c2x = c2x; k.c2y = c2y;
+                            }
+                        }
+                    }
+                    m_preview->refreshFrame();
+                }
+            });
     propLay->addWidget(tfBox);
 
     auto *txtBox = new QGroupBox(tr("Conținut Text / Formă", "Text / Shape Content"));
@@ -389,7 +426,7 @@ void MainWindow::buildUi() {
     }
     fxLay->addWidget(presetBox);
 
-    auto *vfxBox = new QGroupBox(tr("Efecte Vizuale & Color Grading", "Visual Effects & Color Grading"));
+    auto *vfxBox = new QGroupBox(tr("Efecte Vizuale && Color Grading", "Visual Effects && Color Grading"));
     auto *vfxGrid = new QGridLayout(vfxBox);
     auto addFxRow = [&](int row, const QString &label, QDoubleSpinBox *&sp, double mn, double mx, PropId pid) {
         vfxGrid->addWidget(new QLabel(label), row, 0);
@@ -438,7 +475,7 @@ void MainWindow::buildUi() {
     fxLay->addWidget(maskBox);
     fxLay->addStretch(1);
     fxScroll->setWidget(fxPane);
-    m_rightTabs->addTab(fxScroll, tr("Efecte & Titluri", "Effects & Titles"));
+    m_rightTabs->addTab(fxScroll, tr("Efecte && Titluri", "Effects && Titles"));
 
     // ── Tab 3: Fantasi AI & Audio Beat Sync ──
     auto *aiScroll = new QScrollArea;
@@ -835,6 +872,65 @@ void MainWindow::onExportVideo() {
     if (m_playing) togglePlayback();
     ExportDialog dlg(&m_project, &m_compositor, this);
     dlg.exec();
+}
+
+void MainWindow::onCompSettings() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Setări Compoziție — OmaMotion", "Composition Settings — OmaMotion"));
+    dlg.setStyleSheet(omaMotionStyleSheet());
+    dlg.resize(390, 270);
+    auto *lay = new QVBoxLayout(&dlg);
+    auto *form = new QFormLayout;
+
+    auto *preset = new QComboBox;
+    preset->addItem(tr("Full HD 16:9 (1920×1080)", "Full HD 16:9 (1920×1080)"), QSize(1920, 1080));
+    preset->addItem(tr("4K Ultra HD 16:9 (3840×2160)", "4K Ultra HD 16:9 (3840×2160)"), QSize(3840, 2160));
+    preset->addItem(tr("Shorts / Reels 9:16 (1080×1920)", "Shorts / Reels 9:16 (1080×1920)"), QSize(1080, 1920));
+    preset->addItem(tr("Pătrat 1:1 (1080×1080)", "Square 1:1 (1080×1080)"), QSize(1080, 1080));
+
+    auto *wSpin = new QSpinBox; wSpin->setRange(128, 7680); wSpin->setValue(m_project.width);
+    auto *hSpin = new QSpinBox; hSpin->setRange(128, 4320); hSpin->setValue(m_project.height);
+    auto *fpsSpin = new QSpinBox; fpsSpin->setRange(12, 120); fpsSpin->setValue(m_project.fps);
+    auto *durSpin = makeSpin(1.0, 600.0, 1.0, 1); durSpin->setValue(m_project.duration);
+
+    QColor bgCol = m_project.backgroundColor;
+    auto *bgBtn = new QPushButton(bgCol.name());
+    connect(bgBtn, &QPushButton::clicked, &dlg, [&]() {
+        const QColor c = QColorDialog::getColor(bgCol, &dlg, tr("Culoare Fundal", "Background Color"));
+        if (c.isValid()) { bgCol = c; bgBtn->setText(c.name()); }
+    });
+    connect(preset, &QComboBox::currentIndexChanged, &dlg, [&]() {
+        const QSize sz = preset->currentData().toSize();
+        wSpin->setValue(sz.width()); hSpin->setValue(sz.height());
+    });
+
+    form->addRow(tr("Preset:", "Preset:"), preset);
+    form->addRow(tr("Lățime (px):", "Width (px):"), wSpin);
+    form->addRow(tr("Înălțime (px):", "Height (px):"), hSpin);
+    form->addRow(QStringLiteral("FPS:"), fpsSpin);
+    form->addRow(tr("Durată (s):", "Duration (s):"), durSpin);
+    form->addRow(tr("Fundal:", "Background:"), bgBtn);
+    lay->addLayout(form);
+
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(bb);
+
+    if (dlg.exec() == QDialog::Accepted) {
+        pushUndoSnapshot();
+        m_project.width = wSpin->value();
+        m_project.height = hSpin->value();
+        m_project.fps = fpsSpin->value();
+        m_project.duration = durSpin->value();
+        m_project.backgroundColor = bgCol;
+        m_compositor.clearCaches();
+        m_preview->setProject(&m_project);
+        m_timeline->setProject(&m_project);
+        updateTimeReadout();
+        updateStatus(tr("Compoziție actualizată: %1×%2 @ %3 FPS", "Composition updated: %1×%2 @ %3 FPS")
+                         .arg(m_project.width).arg(m_project.height).arg(m_project.fps));
+    }
 }
 
 void MainWindow::onAddLayer(LayerType type) {

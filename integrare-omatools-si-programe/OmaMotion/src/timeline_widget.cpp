@@ -209,23 +209,23 @@ void TimelineWidget::paintEvent(QPaintEvent *) {
             }
         }
 
-        // Clip title text inside bar
+        // Clip title text top-aligned inside bar so diamonds never overlap text
         if (clip.width() > 60 && layer.type != LayerType::Audio) {
             p.setPen(QColor("#E7EDF7"));
             QFont lf = font();
-            lf.setPointSize(9);
+            lf.setPointSize(8);
             p.setFont(lf);
-            p.drawText(clip.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, layer.name);
+            p.drawText(clip.adjusted(8, 1, -8, -10), Qt::AlignTop | Qt::AlignLeft, layer.name);
         }
 
-        // Keyframe diamonds ◆
+        // Keyframe diamonds ◆ along lower lane of clip bar
         const auto kTimes = layer.allKeyframeTimes();
         for (double kt : kTimes) {
             const double kx = timeToX(kt);
-            const double ky = clip.center().y();
+            const double ky = clip.bottom() - 6.0;
             const bool atPlayhead = std::abs(kt - m_timeSec) < 0.04;
             QPolygonF diamond;
-            diamond << QPointF(kx, ky - 5) << QPointF(kx + 5, ky) << QPointF(kx, ky + 5) << QPointF(kx - 5, ky);
+            diamond << QPointF(kx, ky - 4.5) << QPointF(kx + 4.5, ky) << QPointF(kx, ky + 4.5) << QPointF(kx - 4.5, ky);
             p.setBrush(atPlayhead ? QColor("#22c55e") : QColor("#FDE047"));
             p.setPen(QColor("#0B0E13"));
             p.drawPolygon(diamond);

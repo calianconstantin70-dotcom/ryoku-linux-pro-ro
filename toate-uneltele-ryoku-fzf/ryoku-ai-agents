@@ -18,6 +18,8 @@ vram_line="$("$0" --vram 2>/dev/null || echo 'VRAM: Radeon Pro 580X 8 GB')"
 CHOICES=(
   "🧠 Antigravity Desktop (Agy) — Interfață Grafică Principală"
   "💻 Antigravity CLI (agy) — Terminal"
+  "✍️  FreeHand Desktop (AI Programe — în echipă cu Agy)"
+  "⌨️  FreeHand CLI (AI Programe — terminal & HANDOFF)"
   "🚀 RyokuCode Desktop (Qt6 Nativ — Creat cu Agy)"
   "⌨️  RyokuCode CLI (ryokucode — Tab schimbă Gemini 4 / Claude / Ollama)"
   "🤖 Ryoni — Echipa de Agenți AI Ryoku (ryoni)"
@@ -47,6 +49,8 @@ sel="$(printf '%s\n' "${CHOICES[@]}" | fzf --height=85% --layout=reverse --borde
 case "${sel}" in
   *"Antigravity Desktop"*) exec setsid antigravity >/dev/null 2>&1 & ;;
   *"Antigravity CLI"*) exec "${SHELL:-/bin/bash}" -lc 'agy || gemini' ;;
+  *"FreeHand Desktop"*) exec setsid /home/andrei15/.local/bin/freehand-desktop >/dev/null 2>&1 & ;;
+  *"FreeHand CLI"*) exec /home/andrei15/.local/bin/freehand ;;
   *"RyokuCode Desktop"*) exec setsid /home/andrei15/.local/bin/ryokucode-desktop >/dev/null 2>&1 & ;;
   *"RyokuCode CLI"*) exec /home/andrei15/.local/bin/ryokucode ;;
   *"Ryoni"*) exec setsid ryoni >/dev/null 2>&1 & ;;

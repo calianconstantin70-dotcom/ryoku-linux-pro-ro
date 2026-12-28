@@ -5,7 +5,7 @@ set -euo pipefail
 # și o pregătește / publică în calianconstantin70-dotcom/ryoku-linux-pro-ro
 
 REPO_DIR="/home/andrei15/Documente/Ryoku Pro/github-repos/ryoku-linux-pro-ro"
-VERSION="v3.2.0"
+VERSION="v3.2.1"
 
 mkdir -p \
   "${REPO_DIR}/toate-uneltele-ryoku-fzf" \
