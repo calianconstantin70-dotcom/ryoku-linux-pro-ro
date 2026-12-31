@@ -873,3 +873,35 @@ hl.bind("SUPER + CONTROL + ALT + P", hl.dsp.exec_cmd("/home/andrei15/.local/bin/
 -- OmaMotion Studio Video & Fantasi AI (C++20 + Qt6 + FFmpeg)
 hl.unbind("SUPER + CONTROL + ALT + M")
 hl.bind("SUPER + CONTROL + ALT + M", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omamotion"))
+-- SUPER + J: comutare split identică cu Omarchy (togglesplit + preserve_split persistent)
+hl.config({ dwindle = { preserve_split = true, force_split = 2 } })
+hl.unbind("SUPER + J")
+hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
+
+-- Suita completă de keybind-uri pentru TOATE programele Oma (listate în Ryoku Kit -> Ryoku Unelte Pro)
+hl.unbind("SUPER + CONTROL + ALT + S")
+hl.bind("SUPER + CONTROL + ALT + S", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omasynth"))
+hl.unbind("SUPER + SHIFT + CONTROL + P")
+hl.bind("SUPER + SHIFT + CONTROL + P", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omapaint"))
+hl.unbind("SUPER + CONTROL + ALT + C")
+hl.bind("SUPER + CONTROL + ALT + C", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omaencode"))
+hl.unbind("SUPER + SHIFT + CONTROL + E")
+hl.bind("SUPER + SHIFT + CONTROL + E", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omaedit-ai-studio"))
+hl.unbind("SUPER + SHIFT + CONTROL + M")
+hl.bind("SUPER + SHIFT + CONTROL + M", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omamesh"))
+hl.unbind("SUPER + CONTROL + ALT + W")
+hl.bind("SUPER + CONTROL + ALT + W", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omawrite"))
+hl.unbind("SUPER + CONTROL + ALT + X")
+hl.bind("SUPER + CONTROL + ALT + X", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omataiere"))
+hl.unbind("SUPER + SHIFT + CONTROL + V")
+hl.bind("SUPER + SHIFT + CONTROL + V", hl.dsp.exec_cmd("/home/andrei15/.local/bin/omaview open"))
+-- Dezactivare scurtături vizualizator (cerere Andrei — vizualizatorul rămâne mereu pornit în poziția curentă)
+hl.unbind("SUPER + M")
+hl.unbind("SUPER + SHIFT + M")
+
+-- Programe Web stil Omarchy (ryoku-webapp-launch): clasă proprie separată de browser
+hl.window_rule({
+    name  = "ryoku-webapps-native",
+    match = { class = "^(ryoku-webapp-.*)$" },
+    tag   = "+ryoku-webapp",
+})

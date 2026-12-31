@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(OmaMotion VERSION 1.0.0 LANGUAGES CXX)
+project(OmaMotion VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,14 +23,61 @@ endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Gui Svg Network Concurrent Test)
 
-file(GLOB omamotion_sources CONFIGURE_DEPENDS
-    src/*.cpp
-    src/*.hpp
-)
-list(REMOVE_ITEM omamotion_sources ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
+set(OMAMOTION_CORE_SOURCES
+    i18n/i18n.hpp
+    i18n/i18n.cpp
 
-add_library(omamotion_core STATIC ${omamotion_sources})
-target_include_directories(omamotion_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    src/core/model.hpp
+    src/core/model.cpp
+    src/core/project_io.hpp
+    src/core/project_io.cpp
+    src/core/undo_commands.hpp
+    src/core/undo_commands.cpp
+
+    src/gpu/effects_pipeline.hpp
+    src/gpu/effects_pipeline.cpp
+    src/gpu/compositor.hpp
+    src/gpu/compositor.cpp
+    src/gpu/video_exporter.hpp
+    src/gpu/video_exporter.cpp
+
+    src/tools/audio_sync.hpp
+    src/tools/audio_sync.cpp
+    src/tools/bg_remover.hpp
+    src/tools/bg_remover.cpp
+    src/tools/fantasi_ai.hpp
+    src/tools/fantasi_ai.cpp
+
+    src/widgets/studio_slider.hpp
+    src/widgets/studio_slider.cpp
+    src/widgets/layer_list_widget.hpp
+    src/widgets/layer_list_widget.cpp
+    src/widgets/curve_editor.hpp
+    src/widgets/curve_editor.cpp
+    src/widgets/preview_widget.hpp
+    src/widgets/preview_widget.cpp
+    src/widgets/timeline_widget.hpp
+    src/widgets/timeline_widget.cpp
+
+    src/ui/theme.hpp
+    src/ui/theme.cpp
+    src/ui/comp_settings_dialog.hpp
+    src/ui/comp_settings_dialog.cpp
+    src/ui/export_dialog.hpp
+    src/ui/export_dialog.cpp
+    src/ui/mainwindow.hpp
+    src/ui/mainwindow.cpp
+)
+
+add_library(omamotion_core STATIC ${OMAMOTION_CORE_SOURCES})
+target_include_directories(omamotion_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/i18n
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tools
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widgets
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
+)
 target_compile_options(omamotion_core PUBLIC -Wall -Wextra -O2)
 target_link_libraries(omamotion_core PUBLIC
     Qt6::Widgets
@@ -40,11 +87,11 @@ target_link_libraries(omamotion_core PUBLIC
     Qt6::Concurrent
 )
 
-add_executable(omamotion src/main.cpp assets/resources.qrc)
+add_executable(omamotion src/main.cpp resources/resources.qrc)
 target_link_libraries(omamotion PRIVATE omamotion_core)
 
 enable_testing()
-add_executable(omamotion_tests tests/omamotion_tests.cpp assets/resources.qrc)
+add_executable(omamotion_tests tests/omamotion_tests.cpp resources/resources.qrc)
 target_link_libraries(omamotion_tests PRIVATE omamotion_core Qt6::Test)
 add_test(NAME omamotion_tests COMMAND omamotion_tests)
 set_tests_properties(omamotion_tests PROPERTIES

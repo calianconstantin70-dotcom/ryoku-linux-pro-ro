@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Rulează cu sudo: sudo $0" >&2
+  exit 1
+fi
+
+# 1. Backup /boot/limine.conf și verificare usbcore.autosuspend=-1 (păstrând TOȚI parametrii Thunderbolt 3 + NVMe)
+if [[ -f /boot/limine.conf ]]; then
+  cp -p /boot/limine.conf /boot/limine.conf.bak
+  if grep -q 'usbcore\.autosuspend=-1' /boot/limine.conf; then
+    echo "✅ /boot/limine.conf are deja usbcore.autosuspend=-1 (backup salvat în /boot/limine.conf.bak)."
+  else
+    python3 - <<'PYEOF'
+from pathlib import Path
+p = Path("/boot/limine.conf")
+lines = p.read_text(encoding="utf-8").splitlines(True)
+out = []
+for line in lines:
+    s = line.lstrip()
+    if s.startswith("cmdline:") and "usbcore.autosuspend=-1" not in line:
+        line = line.rstrip("\n") + " usbcore.autosuspend=-1\n"
+    out.append(line)
+p.write_text("".join(out), encoding="utf-8")
+PYEOF
+    echo "✅ Adăugat usbcore.autosuspend=-1 în /boot/limine.conf (backup în /boot/limine.conf.bak)."
+  fi
+fi
+
+# 2. Regulă udev permanentă: dezactivează autosuspend pentru TOATE dispozitivele și hub-urile USB / SSD / UAS
+cat >/etc/udev/rules.d/50-usb-ssd-no-autosuspend.rules <<'UDEV'
+# Dezactivare permanentă USB autosuspend pentru toate dispozitivele USB, hub-urile și SSD-urile externe (iMac 19,1)
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", TEST=="power/autosuspend", ATTR{power/autosuspend}="-1"
+ACTION=="add|change", SUBSYSTEM=="usb", TEST=="power/autosuspend_delay_ms", ATTR{power/autosuspend_delay_ms}="-1"
+UDEV
+
+udevadm control --reload-rules
+udevadm trigger --subsystem-match=usb
+echo "✅ Regula /etc/udev/rules.d/50-usb-ssd-no-autosuspend.rules aplicată și reîncărcată!"
+echo "Verificare live power/control:"
+for f in /sys/bus/usb/devices/*/power/control; do
+  [[ -r "$f" ]] && printf '  %s = %s\n' "$f" "$(cat "$f")"
+done

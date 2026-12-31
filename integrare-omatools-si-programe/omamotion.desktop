@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=OmaMotion (Studio Video & Fantasi AI)
+Name=OmaMotion Pro (Studio Video & Fantasi AI)
 GenericName=Studio Animație & Efecte Vizuale
-Comment=Echivalent nativ Linux pentru After Effects (C++20 + Qt6 + FFmpeg + Fantasi AI)
+Comment=Studio nativ Linux pentru motion graphics și efecte vizuale (C++20 + Qt6 + FFmpeg + Fantasi AI local)
 Exec=/home/andrei15/.local/bin/omamotion %f
-Icon=/home/andrei15/Proiecte/Programe-Sursa/OmaMotion/assets/omamotion.svg
+Icon=omamotion
 Terminal=false
 Categories=AudioVideo;Video;Graphics;Development;
 Keywords=omamotion;video;motion;after effects;animatie;keyframe;fantasi;ai;ffmpeg;

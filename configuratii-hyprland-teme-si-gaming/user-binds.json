@@ -170,6 +170,24 @@
           "locked": false
         },
         {
+          "id": "ryoku.user.webprog",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku Programe Web • Creare & Gestionare (fzf)",
+          "desc": "Ryoku • Programe Web (ryoku-webprog)",
+          "hint": "Creează și gestionează programe web (tip PWA) cu iconiță și keybind-uri proprii din fzf",
+          "keys": [
+            "Super",
+            "Alt",
+            "W"
+          ],
+          "default": "SUPER + ALT + W",
+          "chord": "SUPER + ALT + W",
+          "combo": "SUPER + ALT + W",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
           "id": "ryoku.user.inregistrareAudio",
           "category": "Ryoku Unelte Pro",
           "label": "Ryoku Înregistrare Audio • Studio Pro",
@@ -330,41 +348,6 @@
           "default": "SUPER + SHIFT + H",
           "chord": "SUPER + SHIFT + H",
           "combo": "SUPER + SHIFT + H",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.omaedit",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaEdit • Editor Video",
-          "desc": "Deschide OmaEdit (SUPER + CTRL + O)",
-          "hint": "Deschide direct programul OmaEdit",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "O"
-          ],
-          "default": "SUPER + CONTROL + O",
-          "chord": "SUPER + CONTROL + O",
-          "combo": "SUPER + CTRL + O",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.omavector",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaVector • Grafică Vectorială",
-          "desc": "Deschide OmaVector în Română (SUPER + O)",
-          "hint": "Deschide direct studioul de grafică vectorială OmaVector",
-          "keys": [
-            "Super",
-            "O"
-          ],
-          "default": "SUPER + O",
-          "chord": "SUPER + O",
-          "combo": "SUPER + O",
           "kind": "user",
           "rebindable": false,
           "locked": false
@@ -904,82 +887,6 @@
           "locked": true
         },
         {
-          "id": "ryoku.user.omaimage",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaImage (100% Română + AI)",
-          "desc": "Editor foto nativ cu straturi, FLUX.2, SAM 3, LaMa, Nomos8k și prompturi în română (SUPER + CONTROL + ALT + O)",
-          "hint": "Deschide OmaImage compilat local cu interfață completă și prompturi AI în limba română",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "O"
-          ],
-          "default": "SUPER + CONTROL + ALT + O",
-          "chord": "SUPER + CONTROL + ALT + O",
-          "combo": "SUPER + CONTROL + ALT + O",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.omaimageFzf",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaImage AI • Studio FZF (Română)",
-          "desc": "Meniu rapid FZF stil OmaVector pentru generare FLUX.2, editare RO, selecție SAM 3, umplere LaMa și mărire 4x Nomos8k (SUPER + CONTROL + ALT + I)",
-          "hint": "Deschide lansatorul FZF OmaImage în limba română",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "I"
-          ],
-          "default": "SUPER + CONTROL + ALT + I",
-          "chord": "SUPER + CONTROL + ALT + I",
-          "combo": "SUPER + CONTROL + ALT + I",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.rashin",
-          "category": "Ryoku Unelte Pro",
-          "label": "Rashin Oficial (Consolă AI Ryoku)",
-          "desc": "Consola oficială Ryoku Rashin v1.1.0 în română (opencode, Oh My Pi, Vault & Diagnostic sistem, fără ALT + SPACE)",
-          "hint": "Deschide fereastra oficială Rashin (SUPER + CONTROL + ALT + R)",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "R"
-          ],
-          "default": "SUPER + CONTROL + ALT + R",
-          "chord": "SUPER + CONTROL + ALT + R",
-          "combo": "SUPER + CONTROL + ALT + R",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.sh",
-          "category": "Ryoku Unelte Pro",
-          "label": "Ryoku Shell (ryoku-sh C++20)",
-          "desc": "Shell interactiv nativ C++20 cu calcul matematic inline în timp real și autocompletare (SUPER + CONTROL + ALT + S)",
-          "hint": "Deschide terminalul ryoku-sh",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "S"
-          ],
-          "default": "SUPER + CONTROL + ALT + S",
-          "chord": "SUPER + CONTROL + ALT + S",
-          "combo": "SUPER + CONTROL + ALT + S",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
           "id": "ryoku.user.files",
           "category": "Ryoku Unelte Pro",
           "label": "Ryoku Fișiere (ryoku-files TUI)",
@@ -1013,25 +920,6 @@
           "default": "SUPER + CONTROL + ALT + Q",
           "chord": "SUPER + CONTROL + ALT + Q",
           "combo": "SUPER + CONTROL + ALT + Q",
-          "kind": "user",
-          "rebindable": false,
-          "locked": false
-        },
-        {
-          "id": "ryoku.user.omapdf",
-          "category": "Ryoku Unelte Pro",
-          "label": "OmaPDF • Studio PDF & AI (RO / EN)",
-          "desc": "Editor, organizator, OCR & AI Studio nativ C++20/Qt6 (metoda DHH/OmaTools, SUPER + CONTROL + ALT + P)",
-          "hint": "Deschide OmaPDF Studio PDF & AI",
-          "keys": [
-            "Super",
-            "Ctrl",
-            "Alt",
-            "P"
-          ],
-          "default": "SUPER + CONTROL + ALT + P",
-          "chord": "SUPER + CONTROL + ALT + P",
-          "combo": "SUPER + CONTROL + ALT + P",
           "kind": "user",
           "rebindable": false,
           "locked": false
@@ -1075,11 +963,177 @@
           "locked": false
         },
         {
+          "id": "ryoku.user.toggleSplit",
+          "category": "Ryoku Unelte Pro",
+          "label": "Comută Split Ferestre (stil Omarchy)",
+          "desc": "Schimbă împărțirea ferestrelor orizontal ↔ vertical (dwindle togglesplit cu preserve_split activ, SUPER + J)",
+          "hint": "Necesită cel puțin 2 ferestre tiled pe același workspace",
+          "keys": [
+            "Super",
+            "J"
+          ],
+          "default": "SUPER + J",
+          "chord": "SUPER + J",
+          "combo": "SUPER + J",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaimage",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaImage • Studio Foto & AI (RO)",
+          "desc": "Deschide OmaImage (SUPER + O)",
+          "hint": "Editor foto nativ cu straturi, FLUX.2, SAM 3, LaMa și Nomos8k",
+          "keys": [
+            "Super",
+            "O"
+          ],
+          "default": "SUPER + O",
+          "chord": "SUPER + O",
+          "combo": "SUPER + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaimageFzf",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaImage AI • Studio FZF (RO)",
+          "desc": "Deschide meniul rapid FZF OmaImage AI (SUPER + CONTROL + ALT + I)",
+          "hint": "Generare FLUX.2, editare RO, selecție SAM 3, umplere LaMa și mărire 4x",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "I"
+          ],
+          "default": "SUPER + CONTROL + ALT + I",
+          "chord": "SUPER + CONTROL + ALT + I",
+          "combo": "SUPER + CONTROL + ALT + I",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaedit",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaEdit • Editor Video",
+          "desc": "Deschide OmaEdit (SUPER + CONTROL + O)",
+          "hint": "Editor video nativ pe timeline în limba română",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "O"
+          ],
+          "default": "SUPER + CONTROL + O",
+          "chord": "SUPER + CONTROL + O",
+          "combo": "SUPER + CONTROL + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaeditAiStudio",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaEdit Studio AI • Coperți & B-Roll GPU",
+          "desc": "Deschide OmaEdit Studio AI v2.0 (SUPER + SHIFT + CONTROL + E)",
+          "hint": "Studio nativ C++20/Qt6 cu straturi, șabloane, QUndoStack și Z-Image Turbo / FLUX.2 Klein 4B",
+          "keys": [
+            "Super",
+            "Shift",
+            "Ctrl",
+            "E"
+          ],
+          "default": "SUPER + SHIFT + CONTROL + E",
+          "chord": "SUPER + SHIFT + CONTROL + E",
+          "combo": "SUPER + SHIFT + CONTROL + E",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omavector",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaVector • Grafică Vectorială",
+          "desc": "Deschide OmaVector în Română (SUPER + CONTROL + ALT + O)",
+          "hint": "Studio de grafică vectorială nativ complet în limba română",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "O"
+          ],
+          "default": "SUPER + CONTROL + ALT + O",
+          "chord": "SUPER + CONTROL + ALT + O",
+          "combo": "SUPER + CONTROL + ALT + O",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaraw",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaRAW • Developare Foto RAW",
+          "desc": "Deschide OmaRAW (SUPER + CONTROL + ALT + R)",
+          "hint": "Studio de developare și catalogare foto RAW în limba română",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "R"
+          ],
+          "default": "SUPER + CONTROL + ALT + R",
+          "chord": "SUPER + CONTROL + ALT + R",
+          "combo": "SUPER + CONTROL + ALT + R",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omabroadcast",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaBroadcast • Streaming & Înregistrare",
+          "desc": "Deschide OmaBroadcast (SUPER + CONTROL + ALT + B)",
+          "hint": "Studio live streaming, înregistrare ecran și reluări în limba română",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "B"
+          ],
+          "default": "SUPER + CONTROL + ALT + B",
+          "chord": "SUPER + CONTROL + ALT + B",
+          "combo": "SUPER + CONTROL + ALT + B",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omapdf",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaPDF Studio v2.0 • Editor PDF, Straturi & OCR",
+          "desc": "Deschide OmaPDF Studio v2.0 (SUPER + CONTROL + ALT + P)",
+          "hint": "Cititor/editor PDF modular cu straturi vectoriale, OCR RO+EN, QUndoStack și AI local",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "P"
+          ],
+          "default": "SUPER + CONTROL + ALT + P",
+          "chord": "SUPER + CONTROL + ALT + P",
+          "combo": "SUPER + CONTROL + ALT + P",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
           "id": "ryoku.user.omamotion",
           "category": "Ryoku Unelte Pro",
-          "label": "OmaMotion • Studio Video & Fantasi AI",
-          "desc": "Echivalent nativ Linux pentru Adobe After Effects (C++20 + Qt6 + Timeline Multi-Strat + Keyframes + Fantasi AI + Export FFmpeg VAAPI, SUPER + CONTROL + ALT + M)",
-          "hint": "Deschide OmaMotion 100% în română cu comutator RO / EN",
+          "label": "OmaMotion Pro v2.0 • Animații & FX Video",
+          "desc": "Deschide OmaMotion Pro v2.0 (SUPER + CONTROL + ALT + M)",
+          "hint": "Studio motion graphics stil After Effects cu 6 FX noi, QUndoStack și Fantasi AI local",
           "keys": [
             "Super",
             "Ctrl",
@@ -1089,6 +1143,139 @@
           "default": "SUPER + CONTROL + ALT + M",
           "chord": "SUPER + CONTROL + ALT + M",
           "combo": "SUPER + CONTROL + ALT + M",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omasynth",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaSynth Pro Studio • Sintetizator & Muzică",
+          "desc": "Deschide OmaSynth Pro Studio (SUPER + CONTROL + ALT + S)",
+          "hint": "Sintetizator polifonic 16 voci, Piano Roll, Mixer, FFT live, export WAV/FLAC & ACE-Step local",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "S"
+          ],
+          "default": "SUPER + CONTROL + ALT + S",
+          "chord": "SUPER + CONTROL + ALT + S",
+          "combo": "SUPER + CONTROL + ALT + S",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omapaint",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaPaint Studio • Pictură Digitală (stil OmaVector)",
+          "desc": "Deschide OmaPaint Studio (SUPER + SHIFT + CONTROL + P)",
+          "hint": "Pagină albă, pensule umede RYB, 12 moduri amestecare, stabilizator, rigle & Fantasi AI local",
+          "keys": [
+            "Super",
+            "Shift",
+            "Ctrl",
+            "P"
+          ],
+          "default": "SUPER + SHIFT + CONTROL + P",
+          "chord": "SUPER + SHIFT + CONTROL + P",
+          "combo": "SUPER + SHIFT + CONTROL + P",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaencode",
+          "category": "Ryoku Unelte Pro",
+          "label": "OmaEncode Studio Pro v2.0 • Encodare Media",
+          "desc": "Deschide OmaEncode Studio Pro v2.0 (SUPER + CONTROL + ALT + C)",
+          "hint": "Encoder video/audio AMD VA-API cu monitor Înainte/După, undă audio trim & Whisper local",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "C"
+          ],
+          "default": "SUPER + CONTROL + ALT + C",
+          "chord": "SUPER + CONTROL + ALT + C",
+          "combo": "SUPER + CONTROL + ALT + C",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omamesh",
+          "category": "Ryoku Unelte Pro",
+          "label": "Omamesh • Foto către Model 3D (.GLB)",
+          "desc": "Deschide Omamesh (SUPER + SHIFT + CONTROL + M)",
+          "hint": "Generator foto→3D adaptat pentru AMD Radeon Pro 580X (8 GB VRAM, profil Draft)",
+          "keys": [
+            "Super",
+            "Shift",
+            "Ctrl",
+            "M"
+          ],
+          "default": "SUPER + SHIFT + CONTROL + M",
+          "chord": "SUPER + SHIFT + CONTROL + M",
+          "combo": "SUPER + SHIFT + CONTROL + M",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omawrite",
+          "category": "Ryoku Unelte Pro",
+          "label": "Omawrite • Editor Documente",
+          "desc": "Deschide Omawrite (SUPER + CONTROL + ALT + W)",
+          "hint": "Editor rapid de text și documente în limba română",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "W"
+          ],
+          "default": "SUPER + CONTROL + ALT + W",
+          "chord": "SUPER + CONTROL + ALT + W",
+          "combo": "SUPER + CONTROL + ALT + W",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omataiere",
+          "category": "Ryoku Unelte Pro",
+          "label": "Omataiere (OmaCut) • Decupare Video Rapidă",
+          "desc": "Deschide Omataiere (SUPER + CONTROL + ALT + X)",
+          "hint": "Program nativ ultra-rapid pentru tăiere și decupare video",
+          "keys": [
+            "Super",
+            "Ctrl",
+            "Alt",
+            "X"
+          ],
+          "default": "SUPER + CONTROL + ALT + X",
+          "chord": "SUPER + CONTROL + ALT + X",
+          "combo": "SUPER + CONTROL + ALT + X",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
+        },
+        {
+          "id": "ryoku.user.omaview",
+          "category": "Ryoku Unelte Pro",
+          "label": "Omaview • Vizualizator Media",
+          "desc": "Deschide Omaview (SUPER + SHIFT + CONTROL + V)",
+          "hint": "Vizualizator rapid de imagini și fișiere media",
+          "keys": [
+            "Super",
+            "Shift",
+            "Ctrl",
+            "V"
+          ],
+          "default": "SUPER + SHIFT + CONTROL + V",
+          "chord": "SUPER + SHIFT + CONTROL + V",
+          "combo": "SUPER + SHIFT + CONTROL + V",
           "kind": "user",
           "rebindable": false,
           "locked": false

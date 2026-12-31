@@ -1,0 +1,36 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/icons">
+    <file alias="omamotion.svg">icons/omamotion.svg</file>
+    <file alias="icon_add.svg">icons/icon_add.svg</file>
+    <file alias="icon_ai.svg">icons/icon_ai.svg</file>
+    <file alias="icon_down.svg">icons/icon_down.svg</file>
+    <file alias="icon_duplicate.svg">icons/icon_duplicate.svg</file>
+    <file alias="icon_export.svg">icons/icon_export.svg</file>
+    <file alias="icon_eye.svg">icons/icon_eye.svg</file>
+    <file alias="icon_eye_off.svg">icons/icon_eye_off.svg</file>
+    <file alias="icon_keyframe.svg">icons/icon_keyframe.svg</file>
+    <file alias="icon_keyframe_on.svg">icons/icon_keyframe_on.svg</file>
+    <file alias="icon_kf_next.svg">icons/icon_kf_next.svg</file>
+    <file alias="icon_kf_prev.svg">icons/icon_kf_prev.svg</file>
+    <file alias="icon_layers.svg">icons/icon_layers.svg</file>
+    <file alias="icon_lock.svg">icons/icon_lock.svg</file>
+    <file alias="icon_pause.svg">icons/icon_pause.svg</file>
+    <file alias="icon_play.svg">icons/icon_play.svg</file>
+    <file alias="icon_redo.svg">icons/icon_redo.svg</file>
+    <file alias="icon_settings.svg">icons/icon_settings.svg</file>
+    <file alias="icon_solo.svg">icons/icon_solo.svg</file>
+    <file alias="icon_solo_off.svg">icons/icon_solo_off.svg</file>
+    <file alias="icon_start.svg">icons/icon_start.svg</file>
+    <file alias="icon_trash.svg">icons/icon_trash.svg</file>
+    <file alias="icon_undo.svg">icons/icon_undo.svg</file>
+    <file alias="icon_unlock.svg">icons/icon_unlock.svg</file>
+    <file alias="icon_up.svg">icons/icon_up.svg</file>
+    <file alias="tool_audio.svg">icons/tool_audio.svg</file>
+    <file alias="tool_fx.svg">icons/tool_fx.svg</file>
+    <file alias="tool_image.svg">icons/tool_image.svg</file>
+    <file alias="tool_shape.svg">icons/tool_shape.svg</file>
+    <file alias="tool_text.svg">icons/tool_text.svg</file>
+    <file alias="tool_video.svg">icons/tool_video.svg</file>
+  </qresource>
+</RCC>

@@ -128,7 +128,7 @@ sync_backup() {
   fi
   [[ -f "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]] && cp -a "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper" || { [[ -f "${HOME}/.local/bin/omarchy" ]] && cp -a "${HOME}/.local/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper"; }
 
-  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/ryoku-type-euro" "${HOME}/.local/bin/ryoku-fastfetch" "${HOME}/.local/bin/ryoku-camere" "${HOME}/.local/bin/ryoku-camere-viewer" "${HOME}/.local/bin/agy-sync-core.py" "${HOME}/.local/bin/agy-sync-daemon" "${HOME}/.local/bin/agy-sync-status" "${HOME}/.local/bin/blender" "${HOME}/.local/bin/ryoku-3d" "${HOME}/.local/bin/ryoku-ai-agents" "${HOME}/.local/bin/omamotion" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omawrite"; do
+  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/ryoku-type-euro" "${HOME}/.local/bin/ryoku-fastfetch" "${HOME}/.local/bin/ryoku-camere" "${HOME}/.local/bin/ryoku-camere-viewer" "${HOME}/.local/bin/agy-sync-core.py" "${HOME}/.local/bin/agy-sync-daemon" "${HOME}/.local/bin/agy-sync-status" "${HOME}/.local/bin/blender" "${HOME}/.local/bin/ryoku-3d" "${HOME}/.local/bin/ryoku-ai-agents" "${HOME}/.local/bin/omamotion" "${HOME}/.local/bin/omasynth" "${HOME}/.local/bin/omapaint" "${HOME}/.local/bin/omaencode" "${HOME}/.local/bin/omaedit-ai-studio" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omawrite"; do
     if [[ -f "${bf}" ]]; then
       _b_dst="${PERSIST_DIR}/bin-ref/$(basename "${bf}")"
       rm -f "${_b_dst}"
@@ -143,7 +143,7 @@ sync_backup() {
   [[ -f "${HOME}/.config/dxvk.conf" ]] && cp -a "${HOME}/.config/dxvk.conf" "${PERSIST_DIR}/gaming-ref/dxvk.conf"
   [[ -f "${HOME}/.config/hypr/user.lua" ]] && cp -a "${HOME}/.config/hypr/user.lua" "${PERSIST_DIR}/gaming-ref/user.lua"
 
-  for df in ryostore.desktop ryoku-hub.desktop hikari.desktop ryomanager.desktop omamesh.desktop omapdf.desktop omamotion.desktop omawrite.desktop omaimage.desktop omaedit.desktop omaedit-ai-studio.desktop omaencode.desktop omabroadcast.desktop omaraw.desktop omarchy-drive.desktop omataiere.desktop omavector.desktop omaview.desktop ryoku-omaimage.desktop ryoku-vector.desktop steam.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
+  for df in ryostore.desktop ryoku-hub.desktop hikari.desktop ryomanager.desktop omamesh.desktop omapdf.desktop omamotion.desktop omasynth.desktop omapaint.desktop omawrite.desktop omaimage.desktop omaedit.desktop omaedit-ai-studio.desktop omaencode.desktop omabroadcast.desktop omaraw.desktop omarchy-drive.desktop omataiere.desktop omavector.desktop omaview.desktop ryoku-omaimage.desktop ryoku-vector.desktop steam.desktop aether.desktop aether-creeaza-tema.desktop dev.ryoku.ryoport.desktop; do
     if [[ -f "${HOME}/.local/share/applications/${df}" ]]; then
       cp -a "${HOME}/.local/share/applications/${df}" "${PERSIST_DIR}/apps-ref/${df}"
     fi
@@ -412,7 +412,7 @@ if _is_v2:
         ('Qt.locale("ro_RO").toString(clock.date, I18n.tr("ddd, d MMM"))', _sc_d_long),
     ])
     patch_file(os.path.join(shell_dir, "services/Perf.qml"), [
-        ('property bool unloadVisualizerWhenSilent: false', 'property bool unloadVisualizerWhenSilent: true'),
+        ('property bool unloadVisualizerWhenSilent: true', 'property bool unloadVisualizerWhenSilent: false'),
     ])
     patch_file(os.path.join(shell_dir, "modules/visualizer/Motion.qml"), [
         (
@@ -423,8 +423,8 @@ if _is_v2:
     _perf_json = os.path.expanduser("~/.config/ryoku/performance.json")
     try:
         _pd = json.loads(read_text(_perf_json)) if os.path.isfile(_perf_json) else {}
-        if _pd.get("unloadVisualizerWhenSilent") is not True:
-            _pd["unloadVisualizerWhenSilent"] = True
+        if _pd.get("unloadVisualizerWhenSilent") is not False:
+            _pd["unloadVisualizerWhenSilent"] = False
             write_text(_perf_json, json.dumps(_pd, ensure_ascii=False, indent=2) + "\n")
     except Exception:
         pass
@@ -567,6 +567,7 @@ if _is_v2:
             ('"dock.noAppsMatch": "Nicio aplicație nu se potrivește cu „%1”"', '"dock.noAppsMatch": "Niciun program nu se potrivește cu „%1”"'),
             ('"dock.visibilityFirstApp": "Se ascunde la prima aplicație"', '"dock.visibilityFirstApp": "Se ascunde la primul program"'),
             ('"agents.app": "Aplicație"', '"agents.app": "Program"'),
+            ('"agents.app": "Programe"', '"agents.app": "Program"'),
             ('"appLibrary.launchingApp": "Se lansează aplicația…"', '"appLibrary.launchingApp": "Se lansează programul…"'),
             ('"bluetooth.scanning": "Se caută dispozitive…"', '"bluetooth.scanning": "Se găsesc dispozitive…"'),
             ('"clipboard.search": "Caută în clipboard…"', '"clipboard.search": "Găsește în clipboard…"'),
@@ -1004,6 +1005,17 @@ forced_ro = {
     "Back to all bots": "Înapoi la toți roboții",
     "Create workers, coordinate assignments, and answer questions about your team.": "Creează roboți de lucru, coordonează sarcinile și răspunde la întrebările despre echipa ta.",
     "Ryoni": "Ryoni",
+    "Window manager plugins need a rebuild": "Pluginurile managerului de ferestre au nevoie de o reconstrucție",
+    "Window manager plugins need build tools": "Pluginurile managerului de ferestre au nevoie de instrumente de construcție",
+    "Open Window Manager": "Deschide Managerul de ferestre",
+    "%1 was built for an earlier window manager, so it no longer loads. Rebuild it to bring it back.": "%1 a fost construit pentru o versiune anterioară a managerului de ferestre, așa că nu se mai încarcă. Reconstruiește-l pentru a-l readuce.",
+    "%1 were built for an earlier window manager, so they no longer load. Rebuild them to bring them back.": "%1 au fost construite pentru o versiune anterioară a managerului de ferestre, așa că nu se mai încarcă. Reconstruiește-le pentru a le readuce.",
+    "%1 no longer loads, and this computer is missing %2, so it cannot be rebuilt here.": "%1 nu se mai încarcă, iar acestui calculator îi lipsește %2, așa că nu poate fi reconstruit aici.",
+    "the build tools": "instrumentele de construcție",
+    "LOADING DESKTOP": "SE ÎNCARCĂ DESKTOP-UL",
+    "SHELL RELOADING": "SE REÎNCARCĂ INTERFAȚA",
+    "DESKTOP FAILED TO LOAD": "DESKTOP-UL NU S-A ÎNCĂRCAT",
+    "RELOAD FAILED": "REÎNCĂRCARE EȘUATĂ",
 }
 if os.path.isfile(bak_ro):
     if not os.path.isfile(i18n_ro):
@@ -1036,6 +1048,50 @@ if os.path.isfile(bak_ro):
                 write_text(i18n_ro, json.dumps(cur_d, ensure_ascii=False, indent=2) + "\n")
         except Exception:
             pass
+
+# 5b. ~/.local/share/ryoku/i18n/: catalog oficial user-level (prioritate peste /usr/share/ryoku/i18n/)
+# Nu este șters NICIODATĂ de sudo pacman -Syu sau ryoku update!
+try:
+    _sys_i18n = "/usr/share/ryoku/i18n"
+    _usr_i18n = os.path.expanduser("~/.local/share/ryoku/i18n")
+    os.makedirs(_usr_i18n, exist_ok=True)
+    if os.path.isdir(_sys_i18n):
+        for _fn in os.listdir(_sys_i18n):
+            if _fn.endswith(".json") and _fn not in ("langs.json", "ro.json"):
+                _src = os.path.join(_sys_i18n, _fn)
+                _dst = os.path.join(_usr_i18n, _fn)
+                if not os.path.islink(_dst) or os.readlink(_dst) != _src:
+                    if os.path.lexists(_dst):
+                        os.unlink(_dst)
+                    os.symlink(_src, _dst)
+        _sys_langs = os.path.join(_sys_i18n, "langs.json")
+        _usr_langs = os.path.join(_usr_i18n, "langs.json")
+        if os.path.isfile(_sys_langs):
+            _ld = json.loads(read_text(_sys_langs))
+            _arr = _ld.get("languages", [])
+            if not any(isinstance(_x, dict) and _x.get("code") == "ro" for _x in _arr):
+                _arr.insert(1 if len(_arr) >= 1 else 0, {
+                    "code": "ro",
+                    "name": "Romanian",
+                    "native": "Română",
+                    "google": "ro",
+                    "dir": "ltr",
+                    "locale": "ro_RO.UTF-8",
+                    "also": ["ro_RO", "Romanian", "Română"],
+                })
+                _ld["languages"] = _arr
+            _new_langs = json.dumps(_ld, ensure_ascii=False, indent=2) + "\n"
+            if not os.path.isfile(_usr_langs) or read_text(_usr_langs) != _new_langs:
+                write_text(_usr_langs, _new_langs)
+                core_changed = True
+    _usr_ro = os.path.join(_usr_i18n, "ro.json")
+    if os.path.isfile(i18n_ro):
+        _ro_txt = read_text(i18n_ro)
+        if not os.path.isfile(_usr_ro) or read_text(_usr_ro) != _ro_txt:
+            write_text(_usr_ro, _ro_txt)
+            core_changed = True
+except Exception:
+    pass
 
 # 6. ~/.config/omarchy/extensions/omarchy-menu.jsonc
 bak_menu = os.path.join(persist_dir, "configs/omarchy-menu.jsonc")

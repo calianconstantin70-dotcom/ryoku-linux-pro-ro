@@ -5,7 +5,7 @@ set -euo pipefail
 # și o pregătește / publică în calianconstantin70-dotcom/ryoku-linux-pro-ro
 
 REPO_DIR="/home/andrei15/Documente/Ryoku Pro/github-repos/ryoku-linux-pro-ro"
-VERSION="v3.2.1"
+VERSION="v3.3.0"
 
 mkdir -p \
   "${REPO_DIR}/toate-uneltele-ryoku-fzf" \
@@ -139,12 +139,15 @@ INSTEOF
 chmod +x "${REPO_DIR}/install.sh"
 
 cat > "${REPO_DIR}/README.md" <<'RDMEOF'
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.1.0)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.3.0)
 
 Ediția completă a personalizărilor, traducerilor **100% în limba română** și uneltelor `ryoku-*` realizate împreună de **Andrei și Agy** — compatibilă nativ atât cu **Ryoku Linux 2 (CachyOS + Hyprland + Quickshell)**, cât și cu **Omarchy 4.6.1**.
 
-## Noutăți v3.1.0 — Omawrite-RO (100% Limba Română)
-- **Omawrite-RO**: traducere 100% în limba română (`Găsește` / `Program`, implicit `ro`), 134/134 teste trecute.
+## Noutăți v3.3.0 — WebApps stil Omarchy & Convertor Megapixeli + Drag & Drop
+- **`ryoku-webapp-launch` & `ryoku-webprog`**: programe web 100% native în stil Omarchy (`--ozone-platform=x11 --app=URL`, clasă proprie `ryoku-webapp-<nume>`, fără bară de adrese/tab-uri/Firefox), meniu fzf RO cu creare, reparare automată, editare iconiță HD și ștergere, plus regulă Hyprland dedicată în `user.lua`.
+- **`ryoku-media-convert`**: convertor rapid de **Megapixeli (MP)** bazat pe `libvips` + `ImageMagick` (`200 / 108 / 64 / 50 / 24 / 12 / 8 MP` sau valoare exactă, calitate `100% / 95% / 85%`, păstrează proporția și ICC) + **Drag & Drop** îmbunătățit pentru fișiere multiple și foldere întregi.
+- **`Ryoku Kit → Ryoku Unelte Pro`**: adăugat `ryoku-webprog` (`SUPER + ALT + W`).
+- **Regulă permanentă UI de TOP**: salvată în `RYOKU-SKILL.md` (inclusiv găsire exactă fără căutare fuzzy la Launcher).
 
 ## Instalare într-un singur pas (RO)
 ```bash

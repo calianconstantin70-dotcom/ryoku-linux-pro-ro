@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Integrează permanent limba română în /usr/share/ryoku/i18n/ (langs.json + ro.json)
+# și actualizează hook-ul pacman /usr/local/bin/ryoku-romana-pacman-hook astfel încât:
+#   - orice `sudo pacman -Syu` sau `ryoku update` actualizează normal Ryoku Linux la versiunea nouă;
+#   - limba română rămâne în inima sistemului fără a fi ștearsă vreodată;
+#   - shell-ul primește UN SINGUR reload curat (fără furtună de restarturi / "RELOAD FAILED").
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Rulează cu sudo: sudo $0" >&2
+  exit 1
+fi
+
+USER_HOME="/home/andrei15"
+SYS_I18N="/usr/share/ryoku/i18n"
+USR_I18N="${USER_HOME}/.local/share/ryoku/i18n"
+RO_SRC="${USR_I18N}/ro.json"
+[[ -f "${RO_SRC}" ]] || RO_SRC="${USER_HOME}/.config/ryoku/i18n/ro.json"
+[[ -f "${RO_SRC}" ]] || RO_SRC="${USER_HOME}/.local/share/ryoku-ro-persist/configs/ro.json"
+
+patch_system_i18n() {
+  mkdir -p "${SYS_I18N}"
+  if [[ -f "${RO_SRC}" ]]; then
+    install -m 0644 "${RO_SRC}" "${SYS_I18N}/ro.json"
+  fi
+  if [[ -f "${SYS_I18N}/langs.json" ]]; then
+    python3 - <<'PYEOF'
+import json
+from pathlib import Path
+p = Path("/usr/share/ryoku/i18n/langs.json")
+d = json.loads(p.read_text(encoding="utf-8"))
+arr = d.get("languages", [])
+if not any(isinstance(x, dict) and x.get("code") == "ro" for x in arr):
+    arr.insert(1 if len(arr) >= 1 else 0, {
+        "code": "ro",
+        "name": "Romanian",
+        "native": "Română",
+        "google": "ro",
+        "dir": "ltr",
+        "locale": "ro_RO.UTF-8",
+        "also": ["ro_RO", "Romanian", "Română"],
+    })
+    d["languages"] = arr
+    p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PYEOF
+  fi
+}
+
+patch_system_i18n
+
+# Actualizează hook-ul pacman astfel încât să integreze permanent ro.json + langs.json în /usr/share/ryoku/i18n/
+cat >/usr/local/bin/ryoku-romana-pacman-hook <<'HOOK'
+#!/usr/bin/env bash
+set -uo pipefail
+
+UID_TARGET=1000
+USER_TARGET=andrei15
+USER_HOME="/home/${USER_TARGET}"
+RUN_DIR="/run/user/${UID_TARGET}"
+STAMP="/tmp/ryoku-romana-hook.stamp"
+
+# 1. Marchează stamp devreme ca ryoku-ro-guard.path să NU declanșeze al doilea reload simultan!
+date +%s > "${STAMP}" 2>/dev/null || true
+
+# 2. Așteaptă eventualele tranzacții ryoku-qylock / ryoku-bootstrap ca să NU repornească shell-ul de mai multe ori
+if id "${USER_TARGET}" >/dev/null 2>&1 && [[ -S "${RUN_DIR}/bus" ]]; then
+  for _w in $(seq 1 15); do
+    _b="$(runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" systemctl --user is-active ryoku-bootstrap.service 2>/dev/null || true)"
+    _q="$(runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" systemctl --user is-active ryoku-qylock-cutover-wait.service 2>/dev/null || true)"
+    [[ "${_b}" != "activating" && "${_b}" != "active" && "${_q}" != "activating" && "${_q}" != "active" ]] && break
+    sleep 1
+  done
+fi
+
+# 3. Restaurează /usr/share/ryoku/i18n/ro.json + "ro" în langs.json (sistem întreg!)
+RO_SRC="${USER_HOME}/.local/share/ryoku/i18n/ro.json"
+[[ -f "${RO_SRC}" ]] || RO_SRC="${USER_HOME}/.config/ryoku/i18n/ro.json"
+[[ -f "${RO_SRC}" ]] || RO_SRC="${USER_HOME}/.local/share/ryoku-ro-persist/configs/ro.json"
+if [[ -d /usr/share/ryoku/i18n ]]; then
+  [[ -f "${RO_SRC}" ]] && install -m 0644 "${RO_SRC}" /usr/share/ryoku/i18n/ro.json 2>/dev/null || true
+  if [[ -f /usr/share/ryoku/i18n/langs.json ]]; then
+    python3 - <<'PYEOF' >/dev/null 2>&1 || true
+import json
+from pathlib import Path
+p = Path("/usr/share/ryoku/i18n/langs.json")
+d = json.loads(p.read_text(encoding="utf-8"))
+arr = d.get("languages", [])
+if not any(isinstance(x, dict) and x.get("code") == "ro" for x in arr):
+    arr.insert(1 if len(arr) >= 1 else 0, {
+        "code": "ro", "name": "Romanian", "native": "Română",
+        "google": "ro", "dir": "ltr", "locale": "ro_RO.UTF-8",
+        "also": ["ro_RO", "Romanian", "Română"],
+    })
+    d["languages"] = arr
+    p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PYEOF
+  fi
+fi
+
+# 4. Restaurează /usr/bin/omarchy dacă lipsește
+if [[ ! -x /usr/bin/omarchy ]]; then
+  cat >/usr/bin/omarchy <<'WRAP'
+#!/usr/bin/env bash
+USER_OMARCHY="${HOME}/.local/bin/omarchy"
+if [[ -x "${USER_OMARCHY}" ]]; then exec "${USER_OMARCHY}" "$@"; fi
+NOMARCHY_OMARCHY="/usr/share/ryostore/subshells/nomarchy/bin/omarchy"
+if [[ -x "${NOMARCHY_OMARCHY}" ]]; then exec "${NOMARCHY_OMARCHY}" "$@"; fi
+echo "omarchy not found" >&2
+exit 127
+WRAP
+  chmod 0755 /usr/bin/omarchy
+fi
+
+# 5. Restaurează rețetele GPU 8 GB pentru omarchy-local-ai
+REC_SRC="${USER_HOME}/Documente/Ryoku Pro/configs/omarchy-local-ai-recipes"
+REC_DST="/usr/share/omarchy-local-ai/recipes"
+if [[ -d "${REC_SRC}" && -d "${REC_DST}" ]]; then
+  for fn in ace-step-1.5-turbo-acestep.toml flux2-klein-4b-sdcpp.toml z-image-turbo-sdcpp.toml; do
+    if [[ -f "${REC_SRC}/${fn}" ]] && ! cmp -s "${REC_SRC}/${fn}" "${REC_DST}/${fn}"; then
+      cp -f "${REC_SRC}/${fn}" "${REC_DST}/${fn}"
+    fi
+  done
+fi
+
+# 6. Păstrează sysctl, ram-trim & omapdf nou după update-uri
+sysctl --system >/dev/null 2>&1 || true
+systemctl enable --now ryoku-ram-trim.timer >/dev/null 2>&1 || true
+if [[ -x "${USER_HOME}/Proiecte/Programe-Sursa/OmaPDF/build/omapdf" ]]; then
+  install -Dm755 "${USER_HOME}/Proiecte/Programe-Sursa/OmaPDF/build/omapdf" /usr/local/bin/omapdf
+fi
+
+# 7. Reaplică toate traducerile RO user-level + Nomarchy + Hikari + Ryo* + Oma* fără restart intermediar
+if id "${USER_TARGET}" >/dev/null 2>&1 && [[ -x "${USER_HOME}/.local/bin/ryoku-aplica-romana" ]]; then
+  runuser -u "${USER_TARGET}" -- env HOME="${USER_HOME}" XDG_RUNTIME_DIR="${RUN_DIR}" \
+    "${USER_HOME}/.local/bin/ryoku-aplica-romana" --quiet --no-restart >/dev/null 2>&1 || true
+fi
+# 7b. Auto-reconstruiește pluginurile Hyprland locale (ex. hyprbars, hyprglass) dacă au rămas pe un ABI vechi
+if id "${USER_TARGET}" >/dev/null 2>&1 && command -v ryoku-hub >/dev/null 2>&1; then
+  runuser -u "${USER_TARGET}" -- env HOME="${USER_HOME}" XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+    bash -c 'ryoku-hub desktop plugins list 2>/dev/null | python3 -c "import json,sys,subprocess; d=json.load(sys.stdin); h=d.get(\"compositor\",{}).get(\"headers\",\"\"); s=[p[\"id\"] for p in d.get(\"plugins\",[]) if p.get(\"source\")==\"built\" and h and p.get(\"abi\")!=h]; s and subprocess.run([\"ryoku-hub\",\"desktop\",\"plugins\",\"rebuild\"]+s,check=False)"' >/dev/null 2>&1 &
+fi
+date +%s > "${STAMP}" 2>/dev/null || true
+
+# 8. UN SINGUR reload curat după o scurtă pauză (elimină furtuna de restarturi / RELOAD FAILED)
+if id "${USER_TARGET}" >/dev/null 2>&1 && [[ -S "${RUN_DIR}/bus" ]]; then
+  sleep 2
+  runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+    systemctl --user reset-failed ryoku-shell.service >/dev/null 2>&1 || true
+  if runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+       systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null && pgrep -u "${USER_TARGET}" -x qs >/dev/null 2>&1; then
+    runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+      /usr/bin/ryoku-shell reload >/dev/null 2>&1 || true
+  else
+    runuser -u "${USER_TARGET}" -- env XDG_RUNTIME_DIR="${RUN_DIR}" DBUS_SESSION_BUS_ADDRESS="unix:path=${RUN_DIR}/bus" \
+      systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
+  fi
+fi
+HOOK
+chmod 0755 /usr/local/bin/ryoku-romana-pacman-hook
+
+echo "✅ Limba română a fost integrată în /usr/share/ryoku/i18n/ (langs.json + ro.json) și în /usr/local/bin/ryoku-romana-pacman-hook!"

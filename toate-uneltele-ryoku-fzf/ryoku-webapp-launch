@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ryoku-webapp-launch — Lansator dedicat stil Omarchy pentru Programe Web (fereastră nativă --app=URL)
+# Utilizare: ryoku-webapp-launch <nume> <URL>
+# Strict interzis: firefox, zen-browser, xdg-open!
+
+slugify_name() {
+    local raw="$1"
+    local ascii
+    ascii=$(printf '%s' "${raw}" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "${raw}")
+    ascii=$(printf '%s' "${ascii}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')
+    printf '%s' "${ascii}"
+}
+
+normalize_url() {
+    local u="$1"
+    u="${u#"${u%%[![:space:]]*}"}"
+    u="${u%"${u##*[![:space:]]}"}"
+    if [[ ! "${u}" =~ ^https?:// ]]; then
+        u="https://${u}"
+    fi
+    printf '%s' "${u}"
+}
+
+if [[ $# -lt 1 ]]; then
+    echo "Utilizare: ryoku-webapp-launch <nume> <URL>" >&2
+    exit 1
+fi
+
+if [[ $# -eq 1 ]]; then
+    url="$(normalize_url "$1")"
+    raw_name=$(printf '%s' "${url}" | sed -E 's|^https?://(www\.)?([^/]+).*|\2|')
+else
+    raw_name="$1"
+    url="$(normalize_url "$2")"
+fi
+
+slug="$(slugify_name "${raw_name}")"
+[[ -z "${slug}" ]] && slug="app"
+
+data_dir="${HOME}/.local/share/ryoku-webapps/${slug}"
+mkdir -p "${data_dir}"
+
+browser=""
+for candidate in chromium brave brave-browser google-chrome-stable google-chrome vivaldi microsoft-edge microsoft-edge-stable; do
+    if command -v "${candidate}" >/dev/null 2>&1; then
+        browser="$(command -v "${candidate}")"
+        break
+    fi
+done
+
+if [[ -z "${browser}" ]]; then
+    echo "Nu s-a găsit un browser pe bază de Chromium (chromium, brave, google-chrome-stable, vivaldi, microsoft-edge)." >&2
+    echo "Se instalează chromium (fără a atinge opencl-amd)..." >&2
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send "Ryoku Programe Web" "Se instalează Chromium pentru lansarea programelor web în fereastră nativă..." 2>/dev/null || true
+    fi
+    sudo pacman -S --needed --noconfirm chromium
+    browser="$(command -v chromium)"
+fi
+
+wm_class="ryoku-webapp-${slug}"
+
+exec "${browser}" \
+    --ozone-platform=x11 \
+    --app="${url}" \
+    --class="${wm_class}" \
+    --name="${wm_class}" \
+    --user-data-dir="${data_dir}" \
+    --no-first-run \
+    --no-default-browser-check \
+    --disable-features=TranslateUI

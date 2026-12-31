@@ -1,22 +1,29 @@
-# HANDOFF.md — OmaMotion (Echipă: Agy + Subagenți + Microsoft FreeHand)
+# HANDOFF.md — OmaMotion Pro v2.0.0 (Echipă: Agy + Subagenți + Microsoft FreeHand)
 
 - **Proiect:** `/home/andrei15/Proiecte/Programe-Sursa/OmaMotion/`
-- **Arhitectură:** C++20 + Qt6 (Widgets, Gui, Svg, Network, Concurrent, Test), CMake + Ninja + ccache + mold
-- **Design:** OmaImage Dark Studio (`#0B0E13`, `#111722`, `#171E2A`, `#1B2431`, `#293241`, `#22c55e`, `#8B5CF6`)
-- **Limbă:** 100% Română implicit + comutator rapid live `RO / EN`
-- **Protecție hardware:** `opencl-amd 1:10.2.0-1` neatins; export video prin FFmpeg VAAPI (`/dev/dri/renderD128`) cu fallback CPU automat.
+- **Backup complet anterior:** `/home/andrei15/.ryoku-backup/studio-suite-20261229/OmaMotion/`
+- **Arhitectură modulară de studio (Regula 1 — C++20 + Qt6, CMake + Ninja + ccache + mold):**
+  - `src/core/` — `model.hpp/.cpp`, `project_io.hpp/.cpp`, `undo_commands.hpp/.cpp` (`QUndoStack` extins: 12 tipuri de comenzi Undo/Redo!)
+  - `src/gpu/` — `compositor.hpp/.cpp`, `effects_pipeline.hpp/.cpp` (6 efecte noi reale!), `video_exporter.hpp/.cpp` (FFmpeg VAAPI / CPU fallback)
+  - `src/tools/` — `fantasi_ai.hpp/.cpp` (**strictly local** `/usr/bin/omarchy models`: `z-image-turbo-sdcpp`, `flux2-klein-4b-sdcpp`, `ace-step-1.5-turbo-acestep` + traducere RO→EN; eliminat complet Ollama/Gemini), `audio_sync.hpp/.cpp`, `bg_remover.hpp/.cpp`
+  - `src/widgets/` — `studio_slider.hpp/.cpp` (slider custom hairline `QPainter`), `layer_list_widget.hpp/.cpp` (stivă compactă straturi cu badge `FX·N` și icon SVG), `curve_editor.hpp/.cpp`, `preview_widget.hpp/.cpp`, `timeline_widget.hpp/.cpp`
+  - `src/ui/` — `theme.hpp/.cpp`, `mainwindow.hpp/.cpp`, `export_dialog.hpp/.cpp`, `comp_settings_dialog.hpp/.cpp`
+  - `resources/icons/` — 31 icon-uri vectoriale SVG + `resources/resources.qrc`
+  - `i18n/` — `i18n.hpp/.cpp` (100% Română implicit + comutator rapid live `RO / EN`)
+  - `src/main.cpp` — entrypoint subțire (`--dump-screenshot`, `--dump-fx`, `--lang <ro|en>`)
+  - `tests/omamotion_tests.cpp` — suită completă QtTest (easing, JSON round-trip FX noi, `QUndoStack` complet, cele 6 efecte noi, compositor, chroma/bg-remover, Fantasi AI local, export MP4/WebM Alpha, startup + toggle RO/EN)
 
-## Plan pe 4 Faze
-1. **Faza 1 — Interfața de Studio & Timeline Multi-Strat:**
-   - Proprietari: Agy (`theme.hpp`, `i18n.hpp`, `model.*`, `compositor.*`, `preview_widget.*`, `timeline_widget.*`, `mainwindow.*`)
-2. **Faza 2 — Keyframe-uri, Titluri Cinematice & Efecte Vizuale:**
-   - Proprietari: Agy (curbe Linear / Ease In / Ease Out / Easy Ease / Cubic Bezier, 6 preseturi text, Blur/Glow/Chroma Key/Color Grading/Drop Shadow/Masks)
-3. **Faza 3 — Fantasi AI & Audio Beat Sync:**
-   - Proprietari: Subagent Backend (`fantasi_ai.*`, `audio_sync.*`, `bg_remover.*`)
-   - Modele Fantasi: `z-image-turbo-sdcpp`, `flux2-klein-4b-sdcpp`, `ace-step-1.5-turbo-acestep` via `/usr/bin/omarchy models` + opțional Gemini 4 / Ollama
-4. **Faza 4 — Export Video FFmpeg (VAAPI / CPU), Teste, Instalare & GitHub:**
-   - Proprietari: Subagent Backend (`video_exporter.*`) + Agy (`export_dialog.*`, `omamotion_tests.cpp`, `.desktop`, `ryoku-kit`, `ryoku-aplica-romana`, `ryoku-sync-github`)
-
-## Notă Microsoft FreeHand
-- FreeHand CLI (`freehand`) este configurat pe `kimi-k3.1-pro` (`MOONSHOT_API_KEY`) pentru dezvoltare internă alături de Agy și scos din launcher/meniu/`ryoku-kit`.
-- Când este prezentă cheia `MOONSHOT_API_KEY` (sau `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`), FreeHand poate prelua module directe folosind acest `HANDOFF.md`.
+## Status Faze Studio
+1. **Faza 1 — Arhitectură Modulară & Layer Stack:** ✅ Finalizată
+2. **Faza 2 — `QUndoStack` Extins & Efecte Pipeline (6 efecte noi):** ✅ Finalizată
+   - **RGB Chromatic Aberration** (decalaj X/Y)
+   - **Film Grain** (zgomot determinist animat + dimensiune)
+   - **Cinematic Vignette** (intensitate, finețe, tentă)
+   - **Directional Motion Blur** (unghi + distanță)
+   - **Radial / Halation Glow** (prag lumini, rază bloom, intensitate, tentă)
+   - **Duotone / LUT Color Grade** (umbre, lumini, mix)
+3. **Faza 3 — Fantasi AI Exclusiv Local & Beat Sync:** ✅ Finalizată
+   - Fără Gemini / fără Ollama; exclusiv motoarele GPU locale din `/usr/bin/omarchy models`.
+4. **Faza 4 — Polish Vizual (`OmaTools Dark Studio UI`), Capturi & Verificare:** ✅ Finalizată
+   - Capturi `1440×900`: `previews/omamotion-pro-ro.png` & `previews/omamotion-pro-curve-ro.png`
+   - `opencl-amd` neatins; niciun fișier sistem / `.desktop` / `.local/bin/*` modificat.
