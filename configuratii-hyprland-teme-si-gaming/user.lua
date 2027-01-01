@@ -671,6 +671,28 @@ hl.window_rule({
     immediate    = true,
 })
 
+-- World of Tanks (1407200): fără tearing/immediate și fără să forțeze launcher-ul WGC în fullscreen negru
+hl.window_rule({
+    name         = "wot-launcher-safe",
+    match        = { class = "^(steam_app_1407200)$" },
+    fullscreen   = false,
+    immediate    = false,
+})
+hl.window_rule({
+    name         = "wot-client-borderless",
+    match        = { class = "^(steam_app_1407200)$", title = "^(W\\.o\\.T\\. Client)$" },
+    fullscreen   = true,
+    no_anim      = true,
+    no_blur      = true,
+    no_shadow    = true,
+    border_size  = 0,
+    rounding     = 0,
+    decorate     = false,
+    opaque       = true,
+    idle_inhibit = "fullscreen",
+    immediate    = false,
+})
+
 hl.window_rule({
     name      = "steam-ui-zero-lag",
     match     = { class = "^(steam|Steam|steamwebhelper)$" },
@@ -678,6 +700,16 @@ hl.window_rule({
     no_blur   = true,
     no_shadow = true,
     opaque    = true,
+})
+
+hl.window_rule({
+    name      = "steam-overlay-zero-lag",
+    match     = { class = "^(gameoverlayui|SteamOverlay.*)$" },
+    no_anim   = true,
+    no_blur   = true,
+    no_shadow = true,
+    border_size = 0,
+    rounding  = 0,
 })
 
 hl.window_rule({
@@ -899,9 +931,10 @@ hl.bind("SUPER + SHIFT + CONTROL + V", hl.dsp.exec_cmd("/home/andrei15/.local/bi
 hl.unbind("SUPER + M")
 hl.unbind("SUPER + SHIFT + M")
 
--- Programe Web stil Omarchy (ryoku-webapp-launch): clasă proprie separată de browser
+-- Programe Web stil Omarchy (ryoku-webapp-launch): mereu în tiling, separate de browser
 hl.window_rule({
     name  = "ryoku-webapps-native",
     match = { class = "^(ryoku-webapp-.*)$" },
     tag   = "+ryoku-webapp",
+    tile  = true,
 })

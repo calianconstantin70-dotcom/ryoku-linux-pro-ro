@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""
+ryoku-zen-watch — Monitor automat de lansare pentru „Zen by Ryoku”
+(compositor Wayland anunțat de Carlos / @neur0map).
+
+Verifică organizația GitHub Ryoku-dev (via `gh api` sau `curl`) și https://ryoku.dev
+pentru orice depozit, pagină sau lansare nouă numită `zen` / `ryoku-zen`.
+Cache de 6 ore pentru pornire instantanee (0 ms lag în terminal).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CACHE_DIR = Path.home() / ".cache" / "ryoku-zen-watch"
+STATE_FILE = CACHE_DIR / "state.json"
+TTL_SECONDS = 6 * 3600
+MATCH_RE = re.compile(r"(?:^|[^a-z0-9])(ryoku[-_ ]?zen|zen[-_ ]?compositor|zen[-_ ]?wm|zen)(?:$|[^a-z0-9])", re.I)
+IGNORE_RE = re.compile(r"zen[-_ ]?browser|zenity|zenbook|zentao|frozen|citizen|dozen|horizon|ryzen", re.I)
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {"last_check": 0, "hits": [], "notified": []}
+
+
+def save_state(state: dict) -> None:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(STATE_FILE)
+
+
+def fetch_github_repos() -> list[dict]:
+    raw = ""
+    if shutil.which("gh"):
+        try:
+            r = subprocess.run(
+                ["gh", "api", "orgs/Ryoku-dev/repos?per_page=100&sort=updated"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if r.returncode == 0 and r.stdout.strip().startswith("["):
+                raw = r.stdout
+        except Exception:
+            pass
+    if not raw and shutil.which("curl"):
+        try:
+            r = subprocess.run(
+                ["curl", "-fsSL", "--max-time", "10", "-H", "Accept: application/vnd.github+json",
+                 "https://api.github.com/orgs/Ryoku-dev/repos?per_page=100&sort=updated"],
+                capture_output=True, text=True, timeout=12,
+            )
+            if r.returncode == 0 and r.stdout.strip().startswith("["):
+                raw = r.stdout
+        except Exception:
+            pass
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def fetch_github_releases(repo_full: str) -> list[dict]:
+    raw = ""
+    url = f"repos/{repo_full}/releases?per_page=10"
+    if shutil.which("gh"):
+        try:
+            r = subprocess.run(["gh", "api", url], capture_output=True, text=True, timeout=10)
+            if r.returncode == 0 and r.stdout.strip().startswith("["):
+                raw = r.stdout
+        except Exception:
+            pass
+    if not raw and shutil.which("curl"):
+        try:
+            r = subprocess.run(
+                ["curl", "-fsSL", "--max-time", "10", "-H", "Accept: application/vnd.github+json",
+                 f"https://api.github.com/{url}"],
+                capture_output=True, text=True, timeout=12,
+            )
+            if r.returncode == 0 and r.stdout.strip().startswith("["):
+                raw = r.stdout
+        except Exception:
+            pass
+    try:
+        data = json.loads(raw) if raw else []
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def fetch_ryoku_dev() -> str:
+    if not shutil.which("curl"):
+        return ""
+    try:
+        r = subprocess.run(
+            ["curl", "-fsSL", "--max-time", "10", "https://ryoku.dev/"],
+            capture_output=True, text=True, timeout=12,
+        )
+        return r.stdout if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def is_zen_match(text: str) -> bool:
+    if not text:
+        return False
+    cleaned = IGNORE_RE.sub(" ", text)
+    return bool(MATCH_RE.search(cleaned))
+
+
+def notify_desktop(title: str, body: str) -> None:
+    if not shutil.which("notify-send"):
+        return
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS") and not os.environ.get("WAYLAND_DISPLAY"):
+        return
+    try:
+        subprocess.run(
+            ["notify-send", "-u", "normal", "-t", "12000", title, body],
+            capture_output=True, timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def check_live(notify: bool = True) -> dict:
+    prev = load_state()
+    hits: list[dict] = []
+
+    repos = fetch_github_repos()
+    for repo in repos:
+        name = str(repo.get("name") or "")
+        desc = str(repo.get("description") or "")
+        url = str(repo.get("html_url") or "")
+        full = str(repo.get("full_name") or "")
+        if is_zen_match(name) or (is_zen_match(desc) and "compositor" in desc.lower()):
+            hits.append({
+                "id": f"repo:{full}",
+                "kind": "depozit",
+                "title": full,
+                "detail": desc or "Depozit nou Zen by Ryoku detectat pe GitHub!",
+                "url": url,
+            })
+            if full:
+                for rel in fetch_github_releases(full):
+                    tag = str(rel.get("tag_name") or "")
+                    rname = str(rel.get("name") or tag)
+                    rurl = str(rel.get("html_url") or url)
+                    hits.append({
+                        "id": f"rel:{full}:{tag}",
+                        "kind": "lansare",
+                        "title": f"{full} {tag}",
+                        "detail": rname,
+                        "url": rurl,
+                    })
+
+    # Verifică și lansările Ryoku-dev/ryoku care menționează "Zen by Ryoku" / "ryoku-zen"
+    for rel in fetch_github_releases("Ryoku-dev/ryoku"):
+        tag = str(rel.get("tag_name") or "")
+        rname = str(rel.get("name") or "")
+        body = str(rel.get("body") or "")
+        if re.search(r"\b(zen\s+by\s+ryoku|ryoku[-_ ]zen)\b", f"{rname}\n{body}", re.I):
+            hits.append({
+                "id": f"ryoku-rel:{tag}",
+                "kind": "anunț lansare",
+                "title": f"Ryoku {tag} — menționează Zen by Ryoku",
+                "detail": rname or tag,
+                "url": str(rel.get("html_url") or "https://github.com/Ryoku-dev/ryoku/releases"),
+            })
+
+    # Verifică și pagina ryoku.dev
+    site = fetch_ryoku_dev()
+    if site and re.search(r"\b(zen\s+by\s+ryoku|ryoku[-_ ]zen)\b", site, re.I):
+        hits.append({
+            "id": "site:ryoku.dev:zen",
+            "kind": "site",
+            "title": "ryoku.dev — menționează Zen by Ryoku",
+            "detail": "Prima mențiune publică detectată pe ryoku.dev!",
+            "url": "https://ryoku.dev/",
+        })
+
+    # Deduplică
+    seen: set[str] = set()
+    uniq_hits = []
+    for h in hits:
+        if h["id"] not in seen:
+            seen.add(h["id"])
+            uniq_hits.append(h)
+
+    notified = set(prev.get("notified") or [])
+    new_hits = [h for h in uniq_hits if h["id"] not in notified]
+    if notify and new_hits:
+        first = new_hits[0]
+        notify_desktop(
+            "🚀 Zen by Ryoku a apărut public!",
+            f"{first['title']}\n{first['url']}\nSuntem gata să îl traducem 100% în română!",
+        )
+        notified.update(h["id"] for h in new_hits)
+
+    state = {
+        "last_check": int(time.time()),
+        "repos_checked": len(repos),
+        "site_checked": bool(site),
+        "hits": uniq_hits,
+        "notified": sorted(notified),
+    }
+    save_state(state)
+    return state
+
+
+def print_banner(state: dict) -> None:
+    hits = state.get("hits") or []
+    if not hits:
+        return
+    print("\033[1;36m🚀 [Zen by Ryoku]\033[0m Lansare / depozit nou detectat:")
+    for h in hits[:5]:
+        print(f"   • {h['title']} ({h['kind']}) → {h['url']}")
+    print("   Spune-i lui Agy: tradu 100% Zen by Ryoku în română și testează-l pe iMac19,1!")
+
+
+def spawn_bg_check() -> None:
+    try:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--check", "--quiet"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except Exception:
+        pass
+
+
+def main() -> int:
+    args = set(sys.argv[1:])
+    now = int(time.time())
+    state = load_state()
+
+    if "--banner" in args and "--force" not in args and "--check" not in args:
+        print_banner(state)
+        if now - int(state.get("last_check") or 0) >= TTL_SECONDS:
+            spawn_bg_check()
+        return 0
+
+    if "--force" in args or "--check" in args or now - int(state.get("last_check") or 0) >= TTL_SECONDS:
+        state = check_live(notify=True)
+
+    if "--quiet" in args:
+        return 0
+
+    hits = state.get("hits") or []
+    if hits:
+        print_banner(state)
+    else:
+        checked_at = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(state.get("last_check") or now)))
+        print(
+            f"🔭 Monitor Zen by Ryoku activ (verificat la {checked_at}: "
+            f"{state.get('repos_checked', 0)} depozite Ryoku-dev, "
+            f"ryoku.dev={'OK' if state.get('site_checked') else 'indisponibil'}). "
+            f"Încă nu a apărut public `zen` / `ryoku-zen`."
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

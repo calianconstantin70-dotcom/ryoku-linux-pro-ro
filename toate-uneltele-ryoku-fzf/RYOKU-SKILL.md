@@ -67,6 +67,19 @@ De fiecare dată când construim sau modificăm un **Widget**, **Subshell**, **B
 
 ---
 
+## 1D. MONITOR AUTOMAT PENTRU „ZEN BY RYOKU” (COMPOSITOR WAYLAND)
+- **Obiectiv permanent:** Monitorizarea automată a lansării noului compositor Wayland **Zen by Ryoku** anunțat de **Carlos (`@neur0map`)** pe YouTube.
+- **Monitorizare activă:**
+  - Script dedicat: `/home/andrei15/.local/bin/ryoku-zen-watch` (verifică organizația GitHub `Ryoku-dev` prin `gh api` / `curl` și site-ul `https://ryoku.dev` pentru orice depozit, pagină sau lansare nouă numită `zen` / `ryoku-zen`, excluzând automat `zen-browser`).
+  - Integrat în: `ryoku-sync-github`, pornirea terminalului (`~/.config/fish/user.fish`, `~/.zshrc`, `~/.bashrc` — cache 6h, 0 ms lag) și timer-ul `systemd --user` **`ryoku-zen-watch.timer`** (de 2 ori pe zi, cu notificare desktop `notify-send` în română imediat ce apare prima versiune publică).
+- **Plan imediat când se lansează prima versiune publică de test:**
+  1. **Anunț imediat în limba română** către Andrei cu link-ul exact de GitHub / lansare.
+  2. **Traducere 100% în limba română** (inclusiv panoul interactiv de setări vizuale, păstrând terminologia `Găsește / Găsire`, `Program / Programe`).
+  3. **Testare în siguranță pe `iMac 19,1` (`AMD Radeon Pro 580X`):** păstrează **Hyprland** intact ca sesiune principală de rezervă; **NU atinge `opencl-amd` (`1:10.2.0-1`)** și **NU modifica `/boot/limine.conf`**.
+  4. **Contribuție upstream:** trimite traducerea completă în limba română către Carlos (`@neur0map`).
+
+---
+
 ## 2. DECLANȘATOR PERMANENT GITHUB (`pune tot ce am facut pe github`)
 **REGULĂ PERMANENTĂ:** Ori de câte ori utilizatorul (Andrei) scrie mesajul scurt **„pune tot ce am facut pe github”** sau **„pune pe github tot ce am facut noi”**, agentul AI trebuie să execute automat:
 1. Rulare `/home/andrei15/.local/bin/ryoku-sync-github` pentru a colecta toate scripturile `ryoku-*`, traducerile RO, barele, widget-urile, configurările Hyprland/gaming și integrarea OmaTools;

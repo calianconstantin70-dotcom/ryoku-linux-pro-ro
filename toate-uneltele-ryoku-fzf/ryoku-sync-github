@@ -5,7 +5,7 @@ set -euo pipefail
 # și o pregătește / publică în calianconstantin70-dotcom/ryoku-linux-pro-ro
 
 REPO_DIR="/home/andrei15/Documente/Ryoku Pro/github-repos/ryoku-linux-pro-ro"
-VERSION="v3.3.0"
+VERSION="v3.4.0"
 
 mkdir -p \
   "${REPO_DIR}/toate-uneltele-ryoku-fzf" \
@@ -15,6 +15,10 @@ mkdir -p \
   "${REPO_DIR}/integrare-omatools-si-programe"
 
 echo "1. Colectez toate uneltele ryoku-* și skill-ul OS..."
+if [[ -x "${HOME}/.local/bin/ryoku-zen-watch" ]]; then
+  echo "0. Verific statusul lansării Zen by Ryoku (Ryoku-dev & ryoku.dev)..."
+  "${HOME}/.local/bin/ryoku-zen-watch" --check || true
+fi
 for f in "${HOME}/.local/bin"/ryoku*; do
   [[ -f "$f" ]] && cp -a "$f" "${REPO_DIR}/toate-uneltele-ryoku-fzf/" || true
 done

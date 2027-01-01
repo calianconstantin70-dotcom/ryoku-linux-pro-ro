@@ -1,10 +1,18 @@
 # Ryoku Unelte Pro
 
+![Ryoku Unelte Pro pe desktop](preview.webp)
+
 ## What it does
 
 Widget desktop original din suita **Ryoku Unelte Pro**, tradus 100% în limba română: afișează în timp real utilizarea și temperatura pentru CPU și GPU, turația ventilatorului (RPM), memoria RAM, spațiul pe disc și butoane rapide cu 1 click pentru Mod Joc, Rămâi Treaz, Lumină de Noapte, setări GPU și agentul AI.
 
 An original Romanian desktop widget for CPU, GPU, fan RPM, RAM and storage telemetry with one-click Gaming, Keep-Awake and Night Light controls.
+
+## Stiluri (Lithic, Material, Adwaita, Fluent)
+
+| Lithic | Material | Adwaita | Fluent |
+| :---: | :---: | :---: | :---: |
+| ![Lithic](screenshots/01-lithic.webp) | ![Material](screenshots/02-material.webp) | ![Adwaita](screenshots/03-adwaita.webp) | ![Fluent](screenshots/04-fluent.webp) |
 
 ## How you use it
 

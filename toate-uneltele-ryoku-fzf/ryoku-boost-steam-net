@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Mărește permanent bufferele TCP/UDP pentru viteze Gigabit (800–940 Mbps) în Steam & descărcări mari
+# Rulează cu: sudo /home/andrei15/.local/bin/ryoku-boost-steam-net
+
+if [[ ${EUID} -ne 0 ]]; then
+    echo "Te rog rulează cu: sudo $0" >&2
+    exit 1
+fi
+
+cat > /etc/sysctl.d/99-ryoku-steam-gigabit.conf <<'EOF'
+# Ryoku Linux • Optimizare buffere TCP pentru viteze Gigabit (Steam / descărcări mari)
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.ipv4.tcp_rmem = 4096 131072 16777216
+net.ipv4.tcp_wmem = 4096 65536 16777216
+net.core.netdev_max_backlog = 16384
+EOF
+
+sysctl --system >/dev/null
+echo "✅ Buffere TCP Gigabit aplicate (rmem_max/wmem_max = 16 MB, BBR + fq)."

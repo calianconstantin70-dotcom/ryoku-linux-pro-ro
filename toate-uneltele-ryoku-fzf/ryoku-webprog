@@ -255,7 +255,7 @@ add_webapp() {
 
     local desktop_file="${APPS_DIR}/ryoku-webapp-${slug}.desktop"
     echo ""
-    echo "Se descarcă iconița HD și se creează programul nativ..."
+    echo "Se creează programul web nativ..."
     local icon_value
     icon_value="$(download_icon_hd "${app_url}" "${slug}")"
 
@@ -264,7 +264,6 @@ add_webapp() {
 
     echo "✓ Creat: ${desktop_file}"
     echo "✓ Clasă fereastră: ryoku-webapp-${slug}"
-    echo "✓ Iconiță: ${icon_value}"
     echo ""
     echo "▶ Se pornește ${app_name} în fereastră nativă..."
     nohup "${LAUNCH_BIN}" "${slug}" "${app_url}" >/dev/null 2>&1 &
@@ -595,27 +594,21 @@ case {} in
     *"Creează Program Web Nou"*)
         echo "✨ Creează Program Web Nou (stil Omarchy)"
         echo "────────────────────────────────────────"
-        echo "• Pornește ca program nativ (--app=URL)"
+        echo "• Pornește ca program nativ (--app=URL) în tiling"
         echo "• Fără bară de adrese, tab-uri sau Firefox"
-        echo "• Profil izolat + iconiță HD + clasă proprie în dock/Alt+Tab"
+        echo "• Profil izolat + clasă proprie în dock/Alt+Tab"
         ;;
     *"Repară / Convertește"*)
         echo "🛠️  Repară / Convertește Programele Web Existente"
         echo "────────────────────────────────────────"
         echo "• Scanează toate fișierele .desktop web existente"
         echo "• Înlocuiește firefox / xdg-open cu ryoku-webapp-launch"
-        echo "• Reface StartupWMClass=ryoku-webapp-<nume> și iconițele HD"
-        ;;
-    *"Editează / Schimbă Iconița"*)
-        echo "🎨 Editează / Schimbă Iconița"
-        echo "────────────────────────────────────────"
-        echo "• Descarcă favicon HD sau alege imagine locală (Drag & Drop)"
-        echo "• Permite editarea numelui și adresei URL"
+        echo "• Reface StartupWMClass=ryoku-webapp-<nume>"
         ;;
     *"Șterge un Program Web"*)
         echo "🗑️  Șterge un Program Web"
         echo "────────────────────────────────────────"
-        echo "• Șterge .desktop, iconița, keybind-ul și opțional profilul"
+        echo "• Șterge .desktop, keybind-ul și opțional profilul"
         ;;
     *"Deschide un Program Web"*)
         echo "▶️  Deschide un Program Web"
@@ -633,7 +626,6 @@ while true; do
         printf '%s\n' \
             "✨ Creează Program Web Nou (stil Omarchy — ca program nativ)" \
             "🛠️  Repară / Convertește Programele Web Existente (să nu se mai deschidă în browser)" \
-            "🎨 Editează / Schimbă Iconița unui Program Web" \
             "🗑️  Șterge un Program Web" \
             "▶️  Deschide un Program Web existent" \
             "🚪 Ieși" | fzf \
@@ -652,7 +644,6 @@ while true; do
     case "${choice}" in
         *"Creează Program Web Nou"*) add_webapp ;;
         *"Repară / Convertește"*)    repair_webapps 0 ;;
-        *"Editează / Schimbă Iconița"*) edit_webapp ;;
         *"Șterge un Program Web"*)   remove_webapp ;;
         *"Deschide un Program Web"*) launch_webapp_menu ;;
         *) exit 0 ;;

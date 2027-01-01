@@ -61,6 +61,7 @@ if [[ -z "${browser}" ]]; then
 fi
 
 wm_class="ryoku-webapp-${slug}"
+webapp_scale="${RYOKU_WEBAPP_SCALE:-1.15}"
 
 exec "${browser}" \
     --ozone-platform=x11 \
@@ -68,6 +69,7 @@ exec "${browser}" \
     --class="${wm_class}" \
     --name="${wm_class}" \
     --user-data-dir="${data_dir}" \
+    --force-device-scale-factor="${webapp_scale}" \
     --no-first-run \
     --no-default-browser-check \
     --disable-features=TranslateUI
