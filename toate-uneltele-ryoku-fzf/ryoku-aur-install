@@ -18,6 +18,32 @@ fi
 
 FZF_COLORS="$(ryoku_pkg_fzf_colors)"
 
+has_aur_list() {
+    local first_line=""
+    set +o pipefail
+    first_line="$("${AUR_HELPER}" -Slqa 2>/dev/null | sed -n '1p')"
+    set -o pipefail
+    [[ -n "${first_line}" ]]
+}
+
+ensure_aur_list() {
+    if has_aur_list; then
+        return 0
+    fi
+    echo "Lista AUR (${AUR_HELPER}) este goală momentan. Se sincronizează depozitele..."
+    echo ""
+    "${AUR_HELPER}" -Sy || true
+    if ! has_aur_list; then
+        echo ""
+        echo "Eroare: Nu s-au putut încărca pachetele AUR prin ${AUR_HELPER}."
+        echo "Verifică conexiunea la internet și încearcă din nou."
+        ryoku_pkg_pause
+        exit 1
+    fi
+}
+
+ensure_aur_list
+
 list_aur_packages() {
     awk '
         NR == FNR { installed[$1] = 1; next }
@@ -28,7 +54,7 @@ list_aur_packages() {
                 printf "%s\n", $1
             }
         }
-    ' <(pacman -Qmq) <("${AUR_HELPER}" -Slqa)
+    ' <(pacman -Qmq) <("${AUR_HELPER}" -Slqa 2>/dev/null)
 }
 
 selection=$(

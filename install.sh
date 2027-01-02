@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.9)
+# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.10)
 # Compatibil cu Ryoku Linux 2 (CachyOS + Arch) și Omarchy 4.6.x.
 # NU atinge opencl-amd, /boot/limine.conf și NU include camere private!
 
@@ -78,7 +78,7 @@ else
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO v3.5.9 (Andrei & Agy Edition)"
+echo "  RYOKU LINUX PRO RO v3.5.10 (Andrei & Agy Edition)"
 echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
@@ -203,6 +203,14 @@ install_tools() {
     fi
   done
   echo "  [OK] $(find "${HOME}/.local/bin" -maxdepth 1 -name 'ryoku*' | wc -l) unelte instalate în ~/.local/bin/"
+  # Sincronizare automată a bazei pacman pe instalări proaspete (evită lista 0/0 în ryoku-pkg-install)
+  if ! compgen -G "/var/lib/pacman/sync/*.db" >/dev/null; then
+    if sudo -n pacman -Sy >/dev/null 2>&1; then
+      echo "  [OK] Baza de date pacman sincronizată automat (sudo pacman -Sy)!"
+    else
+      echo "  [INFO] Baza de date pacman nu e sincronizată încă — ryoku-pkg-install va rula automat 'sudo pacman -Sy' la prima deschidere."
+    fi
+  fi
 }
 
 install_plugins() {
@@ -331,5 +339,5 @@ case "${MODE}" in
 esac
 
 echo ""
-echo "✅ Instalare Ryoku Linux Pro RO v3.5.9 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.10 finalizată! Backup salvat în: ${BACKUP_DIR}"
 echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."

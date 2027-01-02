@@ -7,6 +7,33 @@ source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
 
 FZF_COLORS="$(ryoku_pkg_fzf_colors)"
 
+# Asigură că baza de date pacman (/var/lib/pacman/sync/*.db) este sincronizată.
+has_pacman_db() {
+    compgen -G "/var/lib/pacman/sync/*.db" >/dev/null && pacman -Sl >/dev/null 2>&1
+}
+
+ensure_pacman_db() {
+    if has_pacman_db; then
+        return 0
+    fi
+    echo "Baza de date pacman nu este sincronizată încă (0 pachete găsite)."
+    echo "Se rulează sincronizarea depozitelor oficiale (sudo pacman -Sy)..."
+    echo ""
+    if sudo pacman -Sy; then
+        echo ""
+        if has_pacman_db; then
+            return 0
+        fi
+    fi
+    echo ""
+    echo "Eroare: Nu s-au putut încărca pachetele din depozitele oficiale."
+    echo "Verifică conexiunea la internet și rulează manual: sudo pacman -Sy"
+    ryoku_pkg_pause
+    exit 1
+}
+
+ensure_pacman_db
+
 # Listează toate pachetele din depozitele oficiale și marchează-le pe cele instalate.
 list_packages() {
     awk '
@@ -19,7 +46,7 @@ list_packages() {
                 printf "%s\n", pkg
             }
         }
-    ' <(pacman -Qq) <(pacman -Sl)
+    ' <(pacman -Qq) <(pacman -Sl 2>/dev/null)
 }
 
 selection=$(
