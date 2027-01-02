@@ -1,1 +1,81 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-nvme-keepalive.py
+#!/usr/bin/env python3
+"""Ryoku NVMe Stay-Awake Keepalive:
+Mentine rack-ul extern USB4/Thunderbolt (ASM2464PD + Predator GM9 4TB) treaz non-stop,
+citind periodic 4 KB direct de pe disc (O_DIRECT, fara cache si fara scrieri/uzura)."""
+
+import mmap
+import os
+import signal
+import subprocess
+import sys
+import time
+
+KEEPALIVE_FILE = os.path.expanduser("~/.local/state/ryoku-nvme-keepalive.bin")
+BLOCK_SIZE = 4096
+INTERVAL_SEC = 15
+
+running = True
+
+
+def handle_sig(_signum, _frame):
+    global running
+    running = False
+
+
+signal.signal(signal.SIGTERM, handle_sig)
+signal.signal(signal.SIGINT, handle_sig)
+
+
+def ensure_file():
+    os.makedirs(os.path.dirname(KEEPALIVE_FILE), exist_ok=True)
+    if not os.path.exists(KEEPALIVE_FILE) or os.path.getsize(KEEPALIVE_FILE) < 65536:
+        try:
+            subprocess.run(["chattr", "+C", os.path.dirname(KEEPALIVE_FILE)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+        with open(KEEPALIVE_FILE, "wb") as f:
+            f.write(b"RYOKU_NVME_STAY_AWAKE\n".ljust(65536, b"\0"))
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            subprocess.run(["chattr", "+C", KEEPALIVE_FILE],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+
+def read_direct_once(buf):
+    flags = os.O_RDONLY | getattr(os, "O_DIRECT", 0)
+    fd = os.open(KEEPALIVE_FILE, flags)
+    try:
+        os.preadv(fd, [buf], 0)
+    except AttributeError:
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.read(fd, BLOCK_SIZE)
+    finally:
+        os.close(fd)
+
+
+def main():
+    ensure_file()
+    # Buffer aliniat la pagina (4096 B) necesar pentru O_DIRECT
+    buf = mmap.mmap(-1, BLOCK_SIZE)
+    while running:
+        try:
+            read_direct_once(buf)
+        except OSError:
+            # Fallback la citire fara O_DIRECT daca FS nu permite temporar
+            try:
+                with open(KEEPALIVE_FILE, "rb") as f:
+                    f.read(BLOCK_SIZE)
+            except Exception:
+                pass
+        for _ in range(INTERVAL_SEC):
+            if not running:
+                break
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    main()

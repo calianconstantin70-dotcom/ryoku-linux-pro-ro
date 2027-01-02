@@ -12,7 +12,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
-USER_HOME="/home/andrei15"
+USER_HOME="${HOME}"
 SYS_I18N="/usr/share/ryoku/i18n"
 USR_I18N="${USER_HOME}/.local/share/ryoku/i18n"
 RO_SRC="${USR_I18N}/ro.json"

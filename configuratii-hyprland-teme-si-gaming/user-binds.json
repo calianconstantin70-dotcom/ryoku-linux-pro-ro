@@ -1279,6 +1279,24 @@
           "kind": "user",
           "rebindable": false,
           "locked": false
+        },
+        {
+          "id": "ryoku.user.stopRecord",
+          "category": "Ryoku Unelte Pro",
+          "label": "Ryoku • Oprește Înregistrarea",
+          "desc": "Oprește și salvează înregistrarea ecranului (Super+Shift+S → Rec)",
+          "hint": "Finalizează curat clipul video GPU Screen Recorder",
+          "keys": [
+            "Super",
+            "Shift",
+            "R"
+          ],
+          "default": "SUPER + SHIFT + R",
+          "chord": "SUPER + SHIFT + R",
+          "combo": "SUPER + SHIFT + R",
+          "kind": "user",
+          "rebindable": false,
+          "locked": false
         }
       ]
     }

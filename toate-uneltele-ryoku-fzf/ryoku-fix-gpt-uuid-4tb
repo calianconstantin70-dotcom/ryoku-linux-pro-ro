@@ -1,1 +1,74 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-fix-gpt-uuid-4tb.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ryoku Fix GPT + UUID 4TB
+# 1) Micșorează btrfs cu 20M, retrage finalul lui /dev/nvme1n1p2 cu 2048 sectoare,
+#    scrie tabela GPT secundară (sgdisk -e) fără eroare și extinde btrfs la max.
+# 2) Schimbă UUID / PARTUUID pe SSD-ul intern nemontat (/dev/nvme0n1p1 și p2)
+#    pentru a elimina complet orice conflict de boot cu noul Predator 4TB.
+
+if [[ ${EUID} -ne 0 ]]; then
+    exec sudo "$0" "$@"
+fi
+
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  🛡️  Ryoku • Reparare GPT 4TB & Eliminare Conflict UUID intern"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+root_src="$(findmnt -n -o SOURCE /)"
+root_part="${root_src%%\[*}"
+boot_part="$(findmnt -n -o SOURCE /boot || true)"
+
+if [[ "${root_part}" != "/dev/nvme1n1p2" ]] || [[ "${boot_part}" != "/dev/nvme1n1p1" ]]; then
+    echo "❌ Siguranță: / trebuie să fie pe /dev/nvme1n1p2 și /boot pe /dev/nvme1n1p1!"
+    echo "   Detectat: /=${root_part}, /boot=${boot_part}"
+    exit 1
+fi
+
+if findmnt -n /dev/nvme0n1p1 >/dev/null 2>&1 || findmnt -n /dev/nvme0n1p2 >/dev/null 2>&1; then
+    echo "❌ Siguranță: /dev/nvme0n1p1 sau /dev/nvme0n1p2 este montată!"
+    exit 1
+fi
+
+cur_size="$(cat /sys/block/nvme1n1/nvme1n1p2/size)"
+new_size=$((cur_size - 2048))
+echo "📏 nvme1n1p2 sectoare actual: ${cur_size} -> după retragere -2048: ${new_size}"
+
+# Backup tabelă GPT actuală
+sgdisk -b /root/nvme1n1-gpt-before-fix.bin /dev/nvme1n1 >/dev/null 2>&1 || true
+
+echo ""
+echo "1️⃣ Micșorez temporar sistemul de fișiere Btrfs activ (-20M)..."
+btrfs filesystem resize -20M /
+
+echo "2️⃣ Retrag finalul partiției /dev/nvme1n1p2 cu 2048 sectoare..."
+tmp_dump="$(mktemp)"
+trap 'rm -f "${tmp_dump}"' EXIT
+sfdisk -d /dev/nvme1n1 | awk -v ns="${new_size}" '
+    /^last-lba:/ { next }
+    /^\/dev\/nvme1n1p2/ { sub(/size= *[0-9]+/, "size= " ns) }
+    { print }
+' > "${tmp_dump}"
+sfdisk --no-reread --force /dev/nvme1n1 < "${tmp_dump}"
+resizepart /dev/nvme1n1 2 "${new_size}"
+
+echo "3️⃣ Repar și verific tabela GPT secundară (sgdisk -e / -v)..."
+sgdisk -e /dev/nvme1n1
+sgdisk -v /dev/nvme1n1
+
+echo "4️⃣ Extind Btrfs la capacitatea maximă a partiției..."
+btrfs filesystem resize max /
+
+echo ""
+echo "5️⃣ Schimb UUID & PARTUUID pe SSD-ul intern nemontat (/dev/nvme0n1)..."
+btrfstune -f -u /dev/nvme0n1p2
+fatlabel -i -r /dev/nvme0n1p1
+sgdisk -G /dev/nvme0n1
+udevadm settle
+
+echo ""
+echo "✅ Operațiune completă reușită!"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+lsblk -f -o NAME,SIZE,TYPE,FSTYPE,LABEL,UUID,PARTUUID,MODEL,MOUNTPOINTS
+echo ""
+df -h / /boot

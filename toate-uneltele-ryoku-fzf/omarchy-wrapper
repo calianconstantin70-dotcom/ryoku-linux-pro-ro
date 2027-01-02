@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+
+export OMARCHY_PATH=${OMARCHY_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/ryoku/nomarchy}
+bin="$OMARCHY_PATH/bin"
+orig="$bin/omarchy"
+if [[ "$(readlink -f "$orig" 2>/dev/null || true)" == "$(readlink -f "$0" 2>/dev/null || true)" ]] || grep -q "orig=\"\$bin/omarchy\"" "$orig" 2>/dev/null; then
+  orig="/usr/share/ryostore/subshells/nomarchy/bin/omarchy"
+fi
+
+if (( $# > 0 )); then
+  case "$1" in
+    version|--version|-v)
+      echo "4.6.1"
+      exit 0
+      ;;
+    theme)
+      if [[ "${2:-}" == "bg" && "${3:-}" == "set" && -n "${4:-}" ]]; then
+        img="$4"
+        mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current" "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/current"
+        ln -sf "$img" "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/background"
+        ln -sf "$img" "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/current/background"
+        if command -v ryogami >/dev/null 2>&1; then
+          ryogami wallpaper set "$img" >/dev/null 2>&1 || true
+        fi
+        exit 0
+      fi
+      ;;
+    pkg|package|packages)
+      shift
+      exec "$HOME/.local/bin/omarchy-pkg" "$@"
+      ;;
+    add|adauga|adaugă|install|instaleaza|instalează|remove|rm|elimina|elimină|sterge|șterge|uninstall|delete|del|search|gaseste|găsește|cauta|căuta|info|detalii|update|upgrade|actualizeaza|actualizează|list|ls)
+      if [[ ${2:-} == pkg || ${2:-} == package || ${2:-} == packages ]]; then
+        cmd="$1"
+        shift 2
+        exec "$HOME/.local/bin/omarchy-pkg" "$cmd" "$@"
+      fi
+      ;;
+    plugin)
+      subcmd=${2:-list}
+      case "$subcmd" in
+        install) subcmd=add ;;
+        rm) subcmd=remove ;;
+      esac
+      helper="$HOME/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin-$subcmd"
+      shift 2 2>/dev/null || shift $#
+      set +e
+      if [[ -x "$helper" ]]; then
+        "$helper" "$@"
+      else
+        "$orig" plugin "$subcmd" "$@"
+      fi
+      rc=$?
+      set -e
+      case "$subcmd" in
+        add|enable|update|rescan)
+          if (( rc == 0 )) && [[ -x "$HOME/.local/bin/ryoku-aplica-romana" ]]; then
+            "$HOME/.local/bin/ryoku-aplica-romana" --quiet --no-restart || true
+          fi
+          ;;
+      esac
+      exit "$rc"
+      ;;
+    -h|--help|help)
+      "$orig" --help || true
+      echo ""
+      "$HOME/.local/bin/omarchy-pkg" --help
+      exit 0
+      ;;
+  esac
+fi
+
+"$orig" "$@"
+rc=$?
+
+if (( $# > 0 )); then
+  case "$1:${2:-}" in
+    update:*)
+      [[ -x "$HOME/.local/bin/ryoku-aplica-romana" ]] && "$HOME/.local/bin/ryoku-aplica-romana" --quiet || true
+      ;;
+    plugin:update|plugin:rescan|plugin:enable)
+      [[ -x "$HOME/.local/bin/ryoku-aplica-romana" ]] && "$HOME/.local/bin/ryoku-aplica-romana" --quiet --no-restart || true
+      ;;
+  esac
+fi
+
+exit "$rc"

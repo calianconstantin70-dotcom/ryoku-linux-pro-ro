@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-OUT_DIR="/home/andrei15/Documente/Ryoku Pro/scripts"
+OUT_DIR="${HOME}/Documente/Ryoku Pro/scripts"
 mkdir -p "${OUT_DIR}"
 
 read -r -p "Nume script (fără .sh): " name

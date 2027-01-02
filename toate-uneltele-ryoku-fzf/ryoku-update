@@ -1,1 +1,71 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-update.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ryoku Update: actualizare completă rapidă (verificare paralelă AUR + Flatpak, aspect curat în română).
+export LANG=ro_RO.UTF-8
+export LC_MESSAGES=ro_RO.UTF-8
+EXTRA_ARGS=("$@")
+
+aur_tmp="$(mktemp /tmp/ryoku-aur-XXXXXX)"
+fp_tmp="$(mktemp /tmp/ryoku-fp-XXXXXX)"
+trap 'rm -f "$aur_tmp" "$fp_tmp"' EXIT
+
+pids=()
+if command -v paru >/dev/null 2>&1; then
+  (timeout 5 paru -Qua > "$aur_tmp" 2>/dev/null || true) & pids+=($!)
+elif command -v yay >/dev/null 2>&1; then
+  (timeout 5 yay -Qua > "$aur_tmp" 2>/dev/null || true) & pids+=($!)
+fi
+if command -v flatpak >/dev/null 2>&1; then
+  (timeout 5 flatpak remote-ls --updates > "$fp_tmp" 2>/dev/null || true) & pids+=($!)
+fi
+
+/usr/bin/sudo find /var/cache/pacman/pkg/ -maxdepth 1 -type f -size 0 -delete 2>/dev/null || true
+/usr/bin/sudo pacman -Syu "${EXTRA_ARGS[@]}"
+
+for p in "${pids[@]}"; do wait "$p" 2>/dev/null || true; done
+
+if [ -s "$aur_tmp" ]; then
+  if command -v paru >/dev/null 2>&1; then
+    paru -Sua --noconfirm "${EXTRA_ARGS[@]}" >/dev/null 2>&1 || true
+  elif command -v yay >/dev/null 2>&1; then
+    yay -Sua --noconfirm "${EXTRA_ARGS[@]}" >/dev/null 2>&1 || true
+  fi
+fi
+
+if [ -s "$fp_tmp" ] && command -v flatpak >/dev/null 2>&1; then
+  flatpak update -y >/dev/null 2>&1 || true
+fi
+
+# Reaplică permanent limba română (inclusiv ~/.local/share/ryoku/i18n/, Nomarchy RO, Hikari, Ryo*, toate programele Oma)
+# după ce s-au încheiat TOATE actualizările (pacman + AUR + Flatpak), cu UN SINGUR reload curat.
+if [ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]; then
+  "${HOME}/.local/bin/ryoku-aplica-romana" --quiet --no-restart >/dev/null 2>&1 || true
+fi
+date +%s > /tmp/ryoku-romana-hook.stamp 2>/dev/null || true
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl --user reset-failed ryoku-shell.service >/dev/null 2>&1 || true
+  if systemctl --user is-active --quiet ryoku-shell.service 2>/dev/null && pgrep -x qs >/dev/null 2>&1; then
+    ryoku-shell reload >/dev/null 2>&1 || systemctl --user restart ryoku-shell.service >/dev/null 2>&1 || true
+  else
+    systemctl --user start ryoku-shell.service >/dev/null 2>&1 || true
+  fi
+fi
+if command -v hyprctl >/dev/null 2>&1; then
+  hyprctl reload >/dev/null 2>&1 || true
+  hyprctl eval 'hl.config({ input = { kb_options = "ryoku:f5_sterling,ryoku:f6_euro" } })' >/dev/null 2>&1 || true
+fi
+# Auto-reconstruiește pluginurile Hyprland construite local dacă există diferență de ABI față de headerele noi
+if command -v ryoku-hub >/dev/null 2>&1; then
+  ryoku-hub desktop plugins list 2>/dev/null | python3 -c '
+import json, sys, subprocess
+try:
+    d = json.load(sys.stdin)
+    hdr = d.get("compositor", {}).get("headers", "")
+    stale_built = [p["id"] for p in d.get("plugins", []) if p.get("source") == "built" and hdr and p.get("abi") != hdr]
+    if stale_built:
+        subprocess.run(["ryoku-hub", "desktop", "plugins", "rebuild"] + stale_built, check=False)
+except Exception:
+    pass
+' >/dev/null 2>&1 || true
+fi

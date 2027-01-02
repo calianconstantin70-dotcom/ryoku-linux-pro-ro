@@ -49,10 +49,10 @@ sel="$(printf '%s\n' "${CHOICES[@]}" | fzf --height=85% --layout=reverse --borde
 case "${sel}" in
   *"Antigravity Desktop"*) exec setsid antigravity >/dev/null 2>&1 & ;;
   *"Antigravity CLI"*) exec "${SHELL:-/bin/bash}" -lc 'agy || gemini' ;;
-  *"FreeHand Desktop"*) exec setsid /home/andrei15/.local/bin/freehand-desktop >/dev/null 2>&1 & ;;
-  *"FreeHand CLI"*) exec /home/andrei15/.local/bin/freehand ;;
-  *"RyokuCode Desktop"*) exec setsid /home/andrei15/.local/bin/ryokucode-desktop >/dev/null 2>&1 & ;;
-  *"RyokuCode CLI"*) exec /home/andrei15/.local/bin/ryokucode ;;
+  *"FreeHand Desktop"*) exec setsid ${HOME}/.local/bin/freehand-desktop >/dev/null 2>&1 & ;;
+  *"FreeHand CLI"*) exec ${HOME}/.local/bin/freehand ;;
+  *"RyokuCode Desktop"*) exec setsid ${HOME}/.local/bin/ryokucode-desktop >/dev/null 2>&1 & ;;
+  *"RyokuCode CLI"*) exec ${HOME}/.local/bin/ryokucode ;;
   *"Ryoni"*) exec setsid ryoni >/dev/null 2>&1 & ;;
   *"Amp CLI"*) exec "${SHELL:-/bin/bash}" -ic 'amp' ;;
   *"Claude Code"*) exec "${SHELL:-/bin/bash}" -ic 'claude' ;;

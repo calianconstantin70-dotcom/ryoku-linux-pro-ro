@@ -1,0 +1,17 @@
+{
+  "audioBitrate": 192,
+  "audioCodec": "aac",
+  "bitrate": 16000,
+  "bitrateMode": "quality",
+  "codec": "h264",
+  "colorRange": "limited",
+  "container": "mp4",
+  "cursor": true,
+  "directory": "",
+  "encoder": "gpu",
+  "fps": 60,
+  "framerateMode": "cfr",
+  "keyint": 2,
+  "maxResolution": "1080p",
+  "quality": "high"
+}

@@ -1,1 +1,38 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/aplica-romana-etcher-mediawriter.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+BAK_DIR="${HOME}/.local/state/ryoku-backups/20261212-flathub-i18n"
+ETCHER_SRC="${HOME}/.local/share/ryoku-i18n/etcher/app.asar"
+ETCHER_DST="/usr/lib/balena-etcher/resources/app.asar"
+MW_SRC="${HOME}/.local/share/ryoku-i18n/mediawriter/mediawriter"
+MW_DST="/var/lib/flatpak/app/org.fedoraproject.MediaWriter/current/active/files/bin/mediawriter"
+
+mkdir -p "${BAK_DIR}"
+
+reapply_etcher() {
+    python3 ${HOME}/.local/share/ryoku-i18n/patch_etcher.py
+    if [[ -f "${ETCHER_DST}" && ! -f "${BAK_DIR}/etcher-app.asar.bak" ]]; then
+        cp -a "${ETCHER_DST}" "${BAK_DIR}/etcher-app.asar.bak"
+    fi
+    sudo install -m 0644 "${ETCHER_SRC}" "${ETCHER_DST}"
+}
+
+reapply_mediawriter() {
+    cp -af "${MW_DST}" "${BAK_DIR}/mediawriter.bak" 2>/dev/null || true
+    python3 ${HOME}/.local/share/ryoku-i18n/patch_mediawriter.py
+    sudo install -m 0755 "${MW_SRC}" "${MW_DST}"
+}
+
+case "${1:-}" in
+    --reapply-mediawriter)
+        reapply_mediawriter
+        ;;
+    --reapply-etcher)
+        reapply_etcher
+        ;;
+    *)
+        reapply_etcher
+        reapply_mediawriter
+        update-desktop-database ${HOME}/.local/share/applications >/dev/null 2>&1 || true
+        ;;
+esac

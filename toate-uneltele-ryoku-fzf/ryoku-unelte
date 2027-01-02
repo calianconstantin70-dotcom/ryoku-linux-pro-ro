@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-source /home/andrei15/.local/share/ryoku/lib/ryoku_common.sh
+source ${HOME}/.local/share/ryoku/lib/ryoku_common.sh
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   cat <<'EOF'

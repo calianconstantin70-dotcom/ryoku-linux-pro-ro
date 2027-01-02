@@ -1,1 +1,192 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-imac-care.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY="${HOME}/.local/lib/ryoku_imac_care.py"
+case "${1:-}" in
+    --sample|--cli|--gui)
+        if [[ "${1:-}" == "--gui" ]]; then
+            shift
+        fi
+        exec python3 "${PY}" "$@"
+        ;;
+esac
+
+THEME_SH="${HOME}/.local/bin/_ryoku-pkg-theme.sh"
+[[ -f "${THEME_SH}" ]] || { echo "Lipsește ${THEME_SH}"; exit 1; }
+# shellcheck source=/dev/null
+source "${THEME_SH}"
+
+ryoku_ensure_single_tty "Ryoku • iMac Care & Thermal Guard" "${HOME}/.local/bin/ryoku-imac-care" "$@"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+apply_fan_rpm() {
+    local rpm="$1"
+    local pct warn_pct
+    pct="$(python3 -c "print(round(max(60.0, min(100.0, (${rpm}/4200.0)*100.0)), 1))")"
+    warn_pct="$(python3 -c "print(max(${pct}, 93.0))")"
+    clear
+    echo "🌀 APLICARE CURBĂ VENTILATOR AppleSMC -> ~${rpm} RPM (${pct}%)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    sudo sed -i -E \
+        "s/^IDLE_PCT=.*/IDLE_PCT=${pct}/; s/^WARN_PCT=.*/WARN_PCT=${warn_pct}/; s/^MAX_PCT=.*/MAX_PCT=100.0/" \
+        /etc/imac-fanctl70.conf
+    sudo systemctl restart imac-fanctl70
+    echo "✅ Profil aplicat cu succes: ~${rpm} RPM (${pct}% din 4200 RPM)."
+    ryoku_pkg_pause
+}
+
+set_custom_fan() {
+    clear
+    echo "🎚️  TURATIE PERSONALIZATĂ iMac19,1 (2700 – 4200 RPM)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    local rpm
+    read -r -p "Introdu turația țintă RPM (ex: 3750, 3900, 4200) [Enter = anulare]: " rpm || true
+    [[ -z "${rpm}" ]] && return 0
+    if [[ ! "${rpm}" =~ ^[0-9]+$ ]] || (( rpm < 2700 || rpm > 4200 )); then
+        echo "⚠️  Valoare invalidă! Alege între 2700 și 4200 RPM."
+        ryoku_pkg_pause
+        return 0
+    fi
+    apply_fan_rpm "${rpm}"
+}
+
+brightness_menu() {
+    local pick
+    pick="$(printf '%s\n' \
+        "100 │ ☀️  Maxim 100% (Retina 5K Luminos)" \
+        "85  │ 🌤️  Zi / Editare Foto 85%" \
+        "65  │ 🖥️  Birou Confortabil 65%" \
+        "40  │ 🌆 Seară Relaxat 40%" \
+        "20  │ 🌙 Noapte 20%" \
+        "custom │ 🎛️  Procent personalizat..." \
+        "Înapoi" | fzf --ansi --color="${FZF_COLORS}" --border=rounded --height=60% \
+        --prompt="Luminozitate 5K > " \
+        --header="🔆 Alege luminozitatea ecranului Retina 5K" || true)"
+    [[ -z "${pick}" || "${pick}" == "Înapoi" ]] && return 0
+    local val="${pick%% *}"
+    if [[ "${val}" == "custom" ]]; then
+        clear
+        read -r -p "Procent luminozitate (5–100): " val || true
+    fi
+    if [[ "${val}" =~ ^[0-9]+$ ]] && (( val >= 5 && val <= 100 )); then
+        brightnessctl set "${val}%" >/dev/null 2>&1 || true
+        notify-send -t 1500 "🔆 Retina 5K" "Luminozitate setată la ${val}%" >/dev/null 2>&1 || true
+    else
+        echo "⚠️  Valoare invalidă."
+        ryoku_pkg_pause
+    fi
+}
+
+toggle_telemetry() {
+    clear
+    if [[ "$(systemctl --user is-active ryoku-imac-telemetry.timer 2>/dev/null || true)" == "active" ]]; then
+        systemctl --user disable --now ryoku-imac-telemetry.timer || true
+        echo "⚪ Logger Telemetrie 24h a fost OPRIT."
+    else
+        systemctl --user enable --now ryoku-imac-telemetry.timer || true
+        python3 "${PY}" --sample || true
+        echo "🟢 Logger Telemetrie 24h a fost PORNIT (colectare continuă)."
+    fi
+    ryoku_pkg_pause
+}
+
+thermal_diagnostics() {
+    clear
+    echo "🩺 DIAGNOSTIC COMPLET iMac19,1 & SSD 4TB THUNDERBOLT"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    python3 "${PY}" --cli preview
+    echo ""
+    echo "🔥 Status servicii răcire:"
+    systemctl --no-pager status imac-fanctl70 2>/dev/null | head -n 5 || true
+    systemctl --user --no-pager status ryoku-thermal-guard.service 2>/dev/null | head -n 5 || true
+    echo ""
+    echo "🌡️  Senzori lm_sensors (applesmc / coretemp / amdgpu):"
+    sensors 2>/dev/null | head -n 32 || true
+    echo ""
+    if read -r -p "Vrei să repornești serviciile de protecție termică? [d/N]: " ans && [[ "${ans,,}" == "d" ]]; then
+        sudo systemctl restart imac-fanctl70 || true
+        systemctl --user restart ryoku-thermal-guard.service || true
+        echo "✅ Serviciile au fost repornite."
+    fi
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice="$(printf '%s\n' \
+        "📺 Monitor Live Senzori & Fan (Refresh 2s)" \
+        "📈 Grafic Corelat Ultima Oră (1h)" \
+        "📈 Grafic Corelat Ultimele 6 Ore (6h)" \
+        "📈 Grafic Corelat 24 Ore (24h)" \
+        "🌀 Ventilator AppleSMC: Normal (3600 RPM)" \
+        "🎮 Ventilator AppleSMC: Gaming (3900 RPM)" \
+        "🔥 Ventilator AppleSMC: Turbo Max (4200 RPM)" \
+        "🎚️  Ventilator AppleSMC: RPM Personalizat (2700–4200)" \
+        "🔆 Control Luminozitate Retina 5K" \
+        "📡 Pornește / Oprește Logger Telemetrie 24h" \
+        "🩺 Diagnostic Complet Termic & Servicii Răcire" \
+        "💾 Exportă Raport Telemetrie 24h (CSV)" \
+        "🎮 Deschide GameBar & FPS Overlay (ryoku-hud)" \
+        "🚪 Ieși" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=94% \
+        --prompt="iMac Care > " \
+        --header="🖥️ RYOKU iMac CARE & THERMAL GUARD • iMac19,1 • AppleSMC • Retina 5K | F5: Refresh Senzori" \
+        --preview="python3 '${PY}' --cli preview" \
+        --preview-window="right:55%:wrap" \
+        --bind="f5:refresh-preview" || true)"
+
+    [[ -z "${choice}" || "${choice}" == *"Ieși"* ]] && exit 0
+
+    case "${choice}" in
+        *"Monitor Live"*)
+            python3 "${PY}" --cli live
+            ;;
+        *"(1h)"*)
+            clear
+            python3 "${PY}" --cli chart 1
+            ryoku_pkg_pause
+            ;;
+        *"(6h)"*)
+            clear
+            python3 "${PY}" --cli chart 6
+            ryoku_pkg_pause
+            ;;
+        *"(24h)"*)
+            clear
+            python3 "${PY}" --cli chart 24
+            ryoku_pkg_pause
+            ;;
+        *"Normal (3600 RPM)"*)
+            apply_fan_rpm 3600
+            ;;
+        *"Gaming (3900 RPM)"*)
+            apply_fan_rpm 3900
+            ;;
+        *"Turbo Max (4200 RPM)"*)
+            apply_fan_rpm 4200
+            ;;
+        *"RPM Personalizat"*)
+            set_custom_fan
+            ;;
+        *"Luminozitate"*)
+            brightness_menu
+            ;;
+        *"Logger Telemetrie"*)
+            toggle_telemetry
+            ;;
+        *"Diagnostic Complet"*)
+            thermal_diagnostics
+            ;;
+        *"Exportă Raport"*)
+            clear
+            python3 "${PY}" --cli export
+            ryoku_pkg_pause
+            ;;
+        *"ryoku-hud"*)
+            exec "${HOME}/.local/bin/ryoku-hud"
+            ;;
+    esac
+done

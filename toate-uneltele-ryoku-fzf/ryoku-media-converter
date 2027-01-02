@@ -1,1 +1,1393 @@
-ryoku-media-convert
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/_ryoku-pkg-theme.sh"
+
+GUI_SCRIPT="${HOME}/.local/share/ryoku/media-convert/ryoku_convertor_gui.py"
+
+show_help() {
+    cat <<'HELP'
+Ryoku • ryoku-media-convert (Imagini, .HEIC, Video & Audio)
+
+Utilizare:
+  ryoku-media-convert                       Deschide meniul sau fereastra cu Drag & Drop
+  ryoku-media-convert --gui                 Deschide direct fereastra grafică Drag & Drop
+  ryoku-media-convert fișier1 [fișier2...]  Încarcă direct fișierele (inclusiv .heic/.mp4/.mp3)
+  ryoku-media-convert --cli                 Mod terminal cu FZF + Drag & Drop în terminal
+  ryoku-media-convert --help                Afișează acest ghid de ajutor
+
+Funcții incluse:
+  • Drag & Drop direct în fereastra grafică SAU tragi fișierele din Flea direct peste terminal
+  • Suport complet .HEIC / .HEIF (ImageMagick + fallback libheif heif-convert, plus export în .heic)
+  • Video blindat pentru clipuri 10-bit iPhone/Samsung și clipuri fără sunet (fallback automat libx264 yuv420p)
+  • Diagnostic automat & ajutor dacă un fișier nu poate fi convertit
+HELP
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    show_help
+    exit 0
+fi
+
+FORCE_CLI=0
+FORCE_GUI=0
+FORCE_TERM_DROP=0
+FORCE_BATCH_DROP=0
+PASS_ARGS=()
+for a in "$@"; do
+    case "$a" in
+        --cli|--fzf) FORCE_CLI=1 ;;
+        --gui|--drop) FORCE_GUI=1 ;;
+        --term-drop) FORCE_CLI=1; FORCE_TERM_DROP=1 ;;
+        --batch-drop|--folder) FORCE_CLI=1; FORCE_BATCH_DROP=1 ;;
+        --parse-drop-test) shift; python3 -c '
+import re, shlex, sys, urllib.parse, os
+from pathlib import Path
+raw = sys.argv[1]
+raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+tokens = []
+for line in raw.splitlines():
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        raw_toks = shlex.split(line)
+    except Exception:
+        raw_toks = line.split()
+    for rt in raw_toks:
+        if rt.count("file://") > 1:
+            parts = re.split(r"(?=file://)", rt)
+            tokens.extend([p.strip() for p in parts if p.strip()])
+        elif "file://" in rt and not rt.startswith("file://"):
+            parts = re.split(r"(?=file://)", rt)
+            tokens.extend([p.strip() for p in parts if p.strip()])
+        else:
+            tokens.append(rt)
+for t in tokens:
+    t = t.strip().strip("\"\x27")
+    if t.startswith("file://"):
+        u = t[7:]
+        if u.startswith("localhost/"):
+            u = u[9:]
+        t = urllib.parse.unquote(u)
+    p = Path(os.path.expanduser(t))
+    print(str(p))
+' "$@"; exit 0 ;;
+        *) PASS_ARGS+=("$a") ;;
+    esac
+done
+
+if (( FORCE_CLI == 0 )) && [[ -f "$GUI_SCRIPT" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ]]; }; then
+    if (( FORCE_GUI == 1 )) || [[ ${#PASS_ARGS[@]} -gt 0 ]] || [[ ! -t 0 ]]; then
+        if python3 -c "import PySide6" >/dev/null 2>&1; then
+            exec python3 "$GUI_SCRIPT" "${PASS_ARGS[@]}"
+        fi
+    fi
+fi
+set -- "${PASS_ARGS[@]}"
+
+# 1. Verificare & instalare automată a dependențelor necesare
+ensure_deps() {
+    local req_pkgs=(ffmpeg imagemagick libwebp libavif fzf)
+    local missing=()
+    local p
+    for p in "${req_pkgs[@]}"; do
+        if ! pacman -Q "$p" >/dev/null 2>&1; then
+            missing+=("$p")
+        fi
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        clear
+        echo "Se instalează dependențele lipsă pentru ryoku-media-convert:"
+        printf '  • %s\n' "${missing[@]}"
+        echo ""
+        sudo pacman -S --needed --noconfirm "${missing[@]}"
+    fi
+}
+
+ensure_deps
+
+# Viteză maximă pe toate nucleele CPU (păstrând desktopul fluid)
+CPU_TOTAL="$(nproc 2>/dev/null || echo 4)"
+MAX_THREADS="$CPU_TOTAL"
+(( MAX_THREADS < 2 )) && MAX_THREADS=2
+(( MAX_THREADS > 8 )) && MAX_THREADS=8
+export MAGICK_THREAD_LIMIT="$MAX_THREADS"
+export OMP_NUM_THREADS="$MAX_THREADS"
+
+run_low_cpu() {
+    nice -n 5 "$@"
+}
+
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+is_image() {
+    case "${1,,}" in
+        *.jpg|*.jpeg|*.png|*.webp|*.avif|*.heic|*.heif|*.bmp|*.tif|*.tiff|*.ico|*.svg|*.gif) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+is_video() {
+    case "${1,,}" in
+        *.mp4|*.mkv|*.mov|*.webm|*.avi|*.m4v|*.flv|*.wmv|*.ts|*.mts|*.3gp|*.ogv) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+is_audio() {
+    case "${1,,}" in
+        *.mp3|*.flac|*.wav|*.ogg|*.oga|*.aac|*.m4a|*.opus|*.wma|*.aiff|*.alac) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+human_size() {
+    local bytes="$1"
+    if command -v numfmt >/dev/null 2>&1; then
+        numfmt --to=iec-i --suffix=B "$bytes"
+    else
+        echo "${bytes} B"
+    fi
+}
+
+unique_out_path() {
+    local dir="$1" base="$2" ext="$3"
+    local candidate="${dir}/${base}.${ext}"
+    local i=1
+    while [[ -e "$candidate" ]]; do
+        candidate="${dir}/${base}_${i}.${ext}"
+        ((i++)) || true
+    done
+    printf '%s' "$candidate"
+}
+
+parse_dropped_paths() {
+    local raw="$1"
+    python3 -c '
+import re, shlex, sys, urllib.parse, os
+from pathlib import Path
+
+raw = sys.argv[1].replace("\r\n", "\n").replace("\r", "\n")
+seen = set()
+
+def emit(p):
+    rp = str(p.resolve())
+    if rp not in seen:
+        seen.add(rp)
+        print(rp)
+
+def normalize_one(s):
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("\"", "\x27"):
+        s = s[1:-1]
+    if s.startswith("file://"):
+        u = s[7:]
+        if u.startswith("localhost/"):
+            u = u[9:]
+        s = urllib.parse.unquote(u)
+    return os.path.expanduser(s)
+
+def unescape_spaces(s):
+    # Transformă \  (spațiu escapat), \&, \(, \) etc. în caractere reale
+    return re.sub(r"\\([^\\])", r"\1", s)
+
+def handle_candidate(p):
+    if p.is_file():
+        emit(p)
+        return True
+    if p.is_dir():
+        for c in sorted(p.rglob("*")):
+            if c.is_file() and "/converted/" not in str(c):
+                emit(c)
+        return True
+    return False
+
+for line in raw.splitlines():
+    line = line.strip()
+    if not line:
+        continue
+
+    # 1. Verifică întâi întreaga linie ca O SINGURĂ cale (păstrează spații duble, &, diacritice!)
+    direct_candidates = [
+        normalize_one(line),
+        normalize_one(unescape_spaces(line)),
+    ]
+    matched_whole = False
+    for cand in direct_candidates:
+        if cand and handle_candidate(Path(cand)):
+            matched_whole = True
+            break
+    if matched_whole:
+        continue
+
+    # 2. Altfel sparge pe file:// lipite sau token-uri multiple (ghilimele / spații escapate)
+    tokens = []
+    if "file://" in line and line.count("file://") >= 1:
+        # Dacă întreaga linie e formată din URI-uri file://
+        parts = re.split(r"(?=file://)", line)
+        for part in parts:
+            part = part.strip()
+            if part:
+                tokens.append(part)
+    else:
+        try:
+            tokens = shlex.split(line)
+        except Exception:
+            tokens = line.split()
+
+    for t in tokens:
+        cand = normalize_one(t)
+        if cand and handle_candidate(Path(cand)):
+            continue
+        # Fallback: încearcă și cu backslash-urile desfăcute
+        cand2 = normalize_one(unescape_spaces(t))
+        if cand2 and cand2 != cand:
+            handle_candidate(Path(cand2))
+' "$raw"
+}
+
+prompt_drag_and_drop() {
+    local batch_mode="${1:-0}"
+    if (( batch_mode == 1 )); then
+        # Interfață curată FZF pentru alegerea de foldere întregi (sau tragere cu mouse-ul)
+        local folder_list=""
+        folder_list=$(python3 -c '
+import os
+from pathlib import Path
+home = Path.home()
+roots = [home / "Poze", home / "Descărcări", home / "Video", home / "Muzică", home / "Documente", home / "Desktop"]
+seen = set()
+exts = {".jpg",".jpeg",".png",".webp",".avif",".heic",".heif",".bmp",".tif",".tiff",".mp4",".mkv",".mov",".webm",".avi",".mp3",".flac",".wav",".ogg",".m4a",".opus"}
+def count_media(d):
+    n = 0
+    try:
+        for e in os.scandir(d):
+            if e.is_file() and Path(e.name).suffix.lower() in exts:
+                n += 1
+    except Exception:
+        pass
+    return n
+rows = []
+for r in roots:
+    if not r.is_dir():
+        continue
+    candidates = [r]
+    try:
+        for sub in sorted(r.iterdir()):
+            if sub.is_dir() and not sub.name.startswith(".") and sub.name != "converted":
+                candidates.append(sub)
+                for sub2 in sorted(sub.iterdir()):
+                    if sub2.is_dir() and not sub2.name.startswith(".") and sub2.name != "converted":
+                        candidates.append(sub2)
+    except Exception:
+        pass
+    for c in candidates:
+        rc = str(c.resolve())
+        if rc in seen:
+            continue
+        seen.add(rc)
+        cnt = count_media(c)
+        if cnt > 0:
+            rel = rc.replace(str(home) + "/", "~/")
+            rows.append(f"📁 {rel}  ({cnt} fișiere)\t{rc}")
+for row in rows:
+    print(row)
+' 2>/dev/null || true)
+
+        local folder_sel
+        folder_sel=$(
+            {
+                echo -e "📥 Trage un fișier sau folder cu mouse-ul (cale personalizată)\t__MANUAL_DROP__"
+                [[ -n "${folder_list}" ]] && printf '%s\n' "${folder_list}"
+            } | fzf \
+                --multi \
+                --delimiter=$'\t' \
+                --with-nth=1 \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 📁 Ryoku Media Convert — Alege Folder / Lot (FZF) " \
+                --border-label-pos=3 \
+                --prompt="Alege folder ❯ " \
+                --pointer="▶" \
+                --marker="✓" \
+                --header="TAB: mai multe foldere │ ENTER: selectează │ ESC: anulare" \
+                --color="${FZF_COLORS}"
+        ) || return 0
+
+        if ! grep -q $'\t__MANUAL_DROP__$' <<<"${folder_sel}"; then
+            local _lbl fpath
+            while IFS=$'\t' read -r _lbl fpath; do
+                [[ -d "${fpath:-}" ]] || continue
+                local -a found_in_dir=()
+                mapfile -t found_in_dir < <(parse_dropped_paths "${fpath}")
+                local fd
+                for fd in "${found_in_dir[@]}"; do
+                    if is_image "$fd" || is_video "$fd" || is_audio "$fd"; then
+                        selected_paths+=("$fd")
+                    fi
+                done
+            done <<< "${folder_sel}"
+            return 0
+        fi
+    fi
+
+    clear || true
+    echo "═══════════════════════════════════════════════════════════════"
+    echo " 📥 ryoku-media-convert — Trage și lasă fișiere / folder"
+    echo "═══════════════════════════════════════════════════════════════"
+    echo "Trage cu mouse-ul unul sau mai multe fișiere (poze 200 MP, .heic, .jpg,"
+    echo "video, audio) sau un FOLDER întreg și apasă ENTER."
+    echo "(Acceptă spații duble, &, ghilimele '...', \\ spații și file://)"
+    echo ""
+    local line=""
+    read -e -r -p "Trage aici > " line || return 0
+    [[ -n "${line// /}" ]] || return 0
+
+    local -a parsed_drop=()
+    mapfile -t parsed_drop < <(parse_dropped_paths "$line")
+    local pd
+    for pd in "${parsed_drop[@]}"; do
+        if is_image "$pd" || is_video "$pd" || is_audio "$pd"; then
+            selected_paths+=("$pd")
+        fi
+    done
+    if [[ ${#selected_paths[@]} -gt 0 ]]; then
+        echo ""
+        echo "✓ Detectate ${#selected_paths[@]} fișiere media valide."
+        sleep 0.3
+    else
+        echo ""
+        echo "✗ Nu am găsit fișiere media valide în calea introdusă:"
+        echo "  ${line}"
+        ryoku_pkg_pause
+    fi
+}
+
+get_image_dims() {
+    local src="$1"
+    local out=""
+    if command -v vipsheader >/dev/null 2>&1; then
+        local vw vh vor
+        vw=$(vipsheader -f width "$src" 2>/dev/null || true)
+        vh=$(vipsheader -f height "$src" 2>/dev/null || true)
+        vor=$(vipsheader -f orientation "$src" 2>/dev/null || echo 1)
+        if [[ "$vw" =~ ^[0-9]+$ && "$vh" =~ ^[0-9]+$ && "$vw" -gt 0 && "$vh" -gt 0 ]]; then
+            if [[ "$vor" =~ ^[5-8]$ ]]; then
+                printf '%s %s' "$vh" "$vw"
+            else
+                printf '%s %s' "$vw" "$vh"
+            fi
+            return 0
+        fi
+    fi
+    out=$(magick identify -auto-orient -format "%w %h" "$src"[0] 2>/dev/null || true)
+    if [[ "$out" =~ ^[0-9]+\ [0-9]+$ ]]; then
+        printf '%s' "$out"
+        return 0
+    fi
+    return 1
+}
+
+calc_mp_dims() {
+    local orig_w="$1" orig_h="$2" target_mp="$3"
+    python3 -c '
+import math, sys
+ow, oh, mp = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
+if ow <= 0 or oh <= 0 or mp <= 0:
+    print(f"{ow} {oh}")
+    sys.exit(0)
+target_px = mp * 1_000_000.0
+scale = math.sqrt(target_px / (ow * oh))
+nw = max(1, int(round(ow * scale)))
+nh = max(1, int(round(oh * scale)))
+print(f"{nw} {nh}")
+' "$orig_w" "$orig_h" "$target_mp"
+}
+
+resize_image_mp() {
+    local src="$1" out="$2" target_w="$3" target_h="$4" quality="$5" orig_w="$6" orig_h="$7" out_ext="$8"
+    local is_upscale=0
+    if (( target_w > orig_w || target_h > orig_h )); then
+        is_upscale=1
+    fi
+    local ext_low="${out_ext,,}"
+    local -a magick_q=()
+    case "$ext_low" in
+        jpg|jpeg)
+            if [[ "$quality" == "100" ]]; then
+                magick_q=(-quality 100 -sampling-factor 4:4:4)
+            else
+                magick_q=(-quality "$quality" -interlace Plane)
+            fi
+            ;;
+        webp)
+            if [[ "$quality" == "100" ]]; then
+                magick_q=(-define webp:lossless=true -quality 100)
+            else
+                magick_q=(-quality "$quality")
+            fi
+            ;;
+        avif)
+            magick_q=(-quality "$quality")
+            ;;
+        png)
+            magick_q=(-define png:compression-level=6)
+            ;;
+        tiff|tif)
+            magick_q=(-compress lzw)
+            ;;
+        heic|heif)
+            magick_q=(-quality "$quality")
+            ;;
+    esac
+
+    # Pentru micșorare (ex. 200 / 123 MP → 108/50/24/12/8 MP), folosim libvips DIRECT (inclusiv pe .heic — de 8x mai rapid!)
+    if (( is_upscale == 0 )) && command -v vipsthumbnail >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.svg$ ]] && [[ "$ext_low" != "heic" && "$ext_low" != "heif" ]]; then
+        local vips_opts=""
+        case "$ext_low" in
+            jpg|jpeg)
+                if [[ "$quality" == "100" ]]; then
+                    vips_opts="[Q=100,optimize_coding=true,no_subsample=true]"
+                else
+                    vips_opts="[Q=${quality},optimize_coding=true,interlace=true]"
+                fi
+                ;;
+            webp)
+                if [[ "$quality" == "100" ]]; then
+                    vips_opts="[lossless=true,Q=100]"
+                else
+                    vips_opts="[Q=${quality}]"
+                fi
+                ;;
+            avif)
+                vips_opts="[Q=${quality}]"
+                ;;
+            tiff|tif)
+                vips_opts="[compression=lzw]"
+                ;;
+        esac
+        local vips_target="${out}${vips_opts}"
+        if vipsthumbnail "$src" \
+            --size="${target_w}x${target_h}" \
+            --vips-concurrency="$MAX_THREADS" \
+            -o "$vips_target" 2>/dev/null && [[ -s "$out" ]]; then
+            return 0
+        fi
+        rm -f "$out"
+    fi
+
+    # 2. Încercăm direct cu ImageMagick (multi-core, fără PNG intermediar gigant)
+    if [[ "$ext_low" != "heic" && "$ext_low" != "heif" ]]; then
+        if magick "$src"[0] -auto-orient -filter Lanczos -resize "${target_w}x${target_h}!" "${magick_q[@]}" "$out" 2>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+            return 0
+        fi
+        rm -f "$out"
+    fi
+
+    # 3. Fallback cu heif-convert / heif-enc (exclusiv dacă motorul direct nu a putut citi/scrie fișierul)
+    local src_in="$src"
+    local tmp_heic=""
+    if [[ "${src,,}" =~ \.(heic|heif)$ ]] && command -v heif-convert >/dev/null 2>&1; then
+        tmp_heic="$(mktemp /tmp/ryoku-mp-heic-XXXXXX.png)"
+        if run_low_cpu heif-convert -q 100 "$src" "$tmp_heic" >/dev/null 2>&1 && [[ -s "$tmp_heic" ]]; then
+            src_in="$tmp_heic"
+        else
+            rm -f "$tmp_heic"; tmp_heic=""
+        fi
+    fi
+
+    if [[ "$ext_low" == "heic" || "$ext_low" == "heif" ]] && command -v heif-enc >/dev/null 2>&1; then
+        local tmp_png
+        tmp_png="$(mktemp /tmp/ryoku-mp-out-XXXXXX.png)"
+        if magick "$src_in"[0] -auto-orient -filter Lanczos -resize "${target_w}x${target_h}!" "$tmp_png" 2>/tmp/ryoku-conv-last.err \
+            && heif-enc -q "$quality" "$tmp_png" -o "$out" 2>>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+            rm -f "$tmp_png" "$tmp_heic"
+            return 0
+        fi
+        rm -f "$tmp_png"
+    fi
+
+    if magick "$src_in"[0] -auto-orient -filter Lanczos -resize "${target_w}x${target_h}!" "${magick_q[@]}" "$out" 2>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+        rm -f "$tmp_heic"
+        return 0
+    fi
+    rm -f "$tmp_heic" "$out"
+    return 1
+}
+
+collect_media_files() {
+    local search_dirs=()
+    local d real
+    declare -A seen_dirs=()
+
+    add_dir() {
+        local candidate="$1"
+        [[ -d "$candidate" ]] || return 0
+        real="$(realpath "$candidate" 2>/dev/null || printf '%s' "$candidate")"
+        [[ -d "$real" ]] || return 0
+        [[ -z "${seen_dirs[$real]:-}" ]] || return 0
+        seen_dirs["$real"]=1
+        search_dirs+=("$real")
+    }
+
+    add_dir "$PWD"
+    add_dir "$HOME"
+    for d in "$HOME"/*; do
+        [[ -L "$d" && -d "$d" ]] && add_dir "$d"
+    done
+    for d in /mnt/* /run/media/"$USER"/* /run/media/* /media/"$USER"/* /media/*; do
+        [[ -d "$d" ]] && add_dir "$d"
+    done
+
+    [[ ${#search_dirs[@]} -gt 0 ]] || return 0
+
+    find "${search_dirs[@]}" -maxdepth 7 \
+        \( -type d \( \
+            -name '.*' -o -name 'converted' -o -name 'node_modules' \
+            -o -name 'SteamLibrary' -o -name 'steamapps' -o -name 'compatdata' \
+            -o -name 'lost+found' -o -name '$RECYCLE.BIN' \
+            -o -name 'System Volume Information' -o -name '_site' \
+            -o -name 'squashfs-root' -o -name 'pikaos-iso-work' -o -name 'build' -o -name 'target' \
+        \) -prune \) -o \
+        \( -type f \( \
+            -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \
+            -o -iname '*.avif' -o -iname '*.heic' -o -iname '*.heif' -o -iname '*.bmp' \
+            -o -iname '*.tif' -o -iname '*.tiff' -o -iname '*.ico' -o -iname '*.gif' \
+            -o -iname '*.mp4' -o -iname '*.mkv' -o -iname '*.mov' -o -iname '*.webm' \
+            -o -iname '*.avi' -o -iname '*.m4v' \
+            -o \( \( -iname '*.ts' -o -iname '*.mts' \) -size +256k \) \
+            -o -iname '*.3gp' -o -iname '*.ogv' -o -iname '*.flv' -o -iname '*.wmv' \
+            -o -iname '*.mp3' -o -iname '*.flac' -o -iname '*.wav' -o -iname '*.ogg' \
+            -o -iname '*.oga' -o -iname '*.aac' -o -iname '*.m4a' -o -iname '*.opus' \
+            -o -iname '*.wma' -o -iname '*.aiff' -o -iname '*.alac' \
+        \) -printf '%T@\t%s\t%p\n' \) 2>/dev/null \
+    | sort -rn -k1,1 \
+    | awk -F'\t' '
+        !seen[$3]++ {
+            path = $3
+            size = $2
+            if (size >= 1048576) {
+                sz = sprintf("%.1f MB", size / 1048576)
+            } else if (size >= 1024) {
+                sz = sprintf("%.0f KB", size / 1024)
+            } else {
+                sz = sprintf("%d B", size)
+            }
+            low = tolower(path)
+            if (low ~ /\.(mp4|mkv|mov|webm|avi|m4v|ts|mts|3gp|ogv|flv|wmv)$/) {
+                kind = "🎬 VIDEO"
+            } else if (low ~ /\.(mp3|flac|wav|ogg|oga|aac|m4a|opus|wma|aiff|alac)$/) {
+                kind = "🎵 AUDIO"
+            } else {
+                kind = "🖼️ IMG  "
+            }
+            n = split(path, parts, "/")
+            if (n >= 3) {
+                short = parts[n-2] "/" parts[n-1] "/" parts[n]
+            } else if (n == 2) {
+                short = parts[1] "/" parts[2]
+            } else {
+                short = path
+            }
+            printf "%s │ %-9s │ %s\t%s\n", kind, sz, short, path
+        }
+    '
+}
+
+selected_paths=()
+
+if (( FORCE_TERM_DROP == 1 )); then
+    prompt_drag_and_drop 0
+elif (( FORCE_BATCH_DROP == 1 )); then
+    prompt_drag_and_drop 1
+elif [[ $# -gt 0 ]]; then
+    for arg in "$@"; do
+        if [[ -f "$arg" ]]; then
+            selected_paths+=("$(realpath "$arg")")
+        elif [[ -d "$arg" ]]; then
+            mapfile -t dir_files < <(parse_dropped_paths "$arg")
+            for df in "${dir_files[@]}"; do
+                { is_image "$df" || is_video "$df" || is_audio "$df"; } && selected_paths+=("$df")
+            done
+        fi
+    done
+else
+    media_list="$(collect_media_files)"
+    file_preview='
+        p={2}
+        case "$p" in
+            __TERM_DROP__)
+                echo "📥 Trage și lasă (Drag & Drop) în terminal"
+                echo "────────────────────────────────────────"
+                echo "• Trage direct din managerul de fișiere peste terminal"
+                echo "• Curăță automat ghilimele '\''...'\'', \\ spații și file://"
+                echo "• Suportă poze uriașe de 200 MP, .heic, video și audio"
+                exit 0
+                ;;
+            __BATCH_DROP__)
+                echo "📁 Loturi / Foldere întregi (Drag & Drop)"
+                echo "────────────────────────────────────────"
+                echo "• Trage mai multe fișiere sau un folder întreg"
+                echo "• Convertește zeci de poze 200 MP dintr-o singură mișcare"
+                exit 0
+                ;;
+            __GUI__)
+                echo "🖥️  Deschide fereastra grafică cu Drag & Drop"
+                exit 0
+                ;;
+            __HELP__)
+                echo "❓ Ghid și funcții ryoku-media-convert"
+                exit 0
+                ;;
+        esac
+        echo "📄 Fișier: $(basename "$p")"
+        echo "📁 Cale:   $p"
+        if [[ -f "$p" ]]; then
+            bytes=$(stat -c%s "$p" 2>/dev/null || echo 0)
+            echo "💾 Mărime: $(numfmt --to=iec-i --suffix=B "$bytes" 2>/dev/null || echo "${bytes} B")"
+            echo "────────────────────────────────────────"
+            case "${p,,}" in
+                *.mp4|*.mkv|*.mov|*.webm|*.avi|*.m4v|*.ts|*.mts|*.3gp|*.ogv|*.flv|*.wmv|*.mp3|*.flac|*.wav|*.ogg|*.oga|*.aac|*.m4a|*.opus|*.wma|*.aiff|*.alac)
+                    ffprobe -v error -show_entries format=duration,bit_rate -show_entries stream=codec_type,codec_name,sample_rate,channels,width,height,r_frame_rate -of default=noprint_wrappers=1 "$p" 2>/dev/null || true
+                    ;;
+                *)
+                    magick identify -auto-orient -format "Format: %m\nRezoluție: %wx%h px\nMegapixeli: %[fx:w*h/1000000] MP\nSpațiu culoare: %[colorspace]\n" "$p"[0] 2>/dev/null || file -b "$p"
+                    ;;
+            esac
+        fi
+    '
+
+    fzf_raw=""
+    fzf_rc=0
+    fzf_raw=$(
+        {
+            echo -e "📥 Trage și lasă fișiere (Drag & Drop) direct aici în terminal\t__TERM_DROP__"
+            echo -e "📁 Trage mai multe fișiere / un întreg folder (loturi poze 200 MP)\t__BATCH_DROP__"
+            echo -e "🖥️  Deschide fereastra grafică Drag & Drop\t__GUI__"
+            echo -e "❓ Ajutor & Ghid Conversie (MP, .HEIC, Video, Audio)\t__HELP__"
+            [[ -n "${media_list}" ]] && printf '%s\n' "${media_list}"
+        } | fzf \
+            --ansi \
+            --multi \
+            --print-query \
+            --delimiter=$'\t' \
+            --with-nth=1 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🎬 Ryoku • ryoku-media-convert (MP, .HEIC, Video & Audio) " \
+            --border-label-pos=3 \
+            --prompt="Găsește / Trage fișier ❯ " \
+            --pointer="▶" \
+            --marker="✓" \
+            --header="TAB: multiplu │ Trage fișier direct aici + ENTER │ ESC: ieșire" \
+            --color="${FZF_COLORS}" \
+            --preview="${file_preview}" \
+            --preview-window="right:50%:wrap:border-rounded"
+    ) || fzf_rc=$?
+
+    # ESC / Ctrl+C
+    if (( fzf_rc == 130 )); then
+        exit 0
+    fi
+
+    query_line=""
+    query_line="$(head -n 1 <<< "${fzf_raw}")"
+    selections="$(tail -n +2 <<< "${fzf_raw}")"
+
+    # Dacă utilizatorul a tras direct cu mouse-ul o cale (fișier / folder) în bara de căutare fzf + ENTER
+    if [[ -z "${selections}" && -n "${query_line// /}" ]]; then
+        dropped_from_bar=()
+        mapfile -t dropped_from_bar < <(parse_dropped_paths "${query_line}")
+        for dfb in "${dropped_from_bar[@]}"; do
+            if is_image "$dfb" || is_video "$dfb" || is_audio "$dfb"; then
+                selected_paths+=("$dfb")
+            fi
+        done
+        if [[ ${#selected_paths[@]} -eq 0 ]]; then
+            echo ""
+            echo "✗ Nu am găsit fișiere media valide în calea introdusă:"
+            echo "  ${query_line}"
+            ryoku_pkg_pause
+            exit 0
+        fi
+    else
+        (( fzf_rc == 0 )) || exit 0
+        if grep -q $'\t__GUI__$' <<<"${selections}"; then
+            exec python3 "$GUI_SCRIPT"
+        fi
+        if grep -q $'\t__TERM_DROP__$' <<<"${selections}"; then
+            prompt_drag_and_drop 0
+        elif grep -q $'\t__BATCH_DROP__$' <<<"${selections}"; then
+            prompt_drag_and_drop 1
+        fi
+        if grep -q $'\t__HELP__$' <<<"${selections}"; then
+            clear || true
+            show_help
+            ryoku_pkg_pause
+            exec "$0" --cli
+        fi
+
+        if [[ ${#selected_paths[@]} -eq 0 ]]; then
+            while IFS=$'\t' read -r _ path; do
+                [[ -n "${path:-}" && -f "$path" ]] && selected_paths+=("$path")
+            done <<< "${selections}"
+        fi
+    fi
+fi
+
+[[ ${#selected_paths[@]} -gt 0 ]] || exit 0
+
+has_img=0
+has_vid=0
+has_aud=0
+for f in "${selected_paths[@]}"; do
+    if is_video "$f"; then
+        has_vid=1
+    elif is_audio "$f"; then
+        has_aud=1
+    else
+        has_img=1
+    fi
+done
+
+format_options=()
+if [[ $has_img -eq 1 && $has_vid -eq 1 ]]; then
+    format_options+=(
+        "🚀 Optimizat Web / Date Mobile (80% — Imagini → WebP 80%, Video → MP4 H.264)"
+    )
+fi
+if [[ $has_img -eq 1 ]]; then
+    format_options+=(
+        "📐 Schimbă Rezoluția / Megapixelii pozei (MP) — 200 / 108 / 64 / 50 / 24 / 12 / 8 MP"
+        "🌐 WebP — Optimizat Web / Date mobile (calitate 80%)"
+        "✨ WebP — Lossless (calitate 100%, fără pierderi)"
+        "⚡ AVIF — Compresie maximă Web (calitate 80%)"
+        "🖼️  PNG  — Fără pierderi (cu transparență)"
+        "📱 HEIC — Format Apple / Mobil (libheif)"
+        "📸 JPG  — Optimizat Web / Date mobile (calitate 80%)"
+        "📷 JPG  — Calitate ridicată (95%)"
+        "🔷 ICO  — Iconiță multi-rezoluție (16..256px)"
+        "🗂️  TIFF — Arhivare / print"
+        "🎨 BMP  — Bitmap necomprimat"
+    )
+fi
+if [[ $has_vid -eq 1 ]]; then
+    format_options+=(
+        "💬 WhatsApp — Compatibil 100% WhatsApp (MP4 H.264 Main yuv420p, 720p, AAC)"
+        "📱 MP4  — Optimizat Web / Date mobile (H.264 yuv420p CRF 24 + faststart)"
+        "🎥 MP4  — Calitate ridicată (H.264 yuv420p CRF 18 + faststart)"
+        "🌐 WebM — Optimizat Web (VP9 CRF 30 + Opus)"
+        "🎞️  MKV  — Matroska (H.264 + AAC)"
+        "🍏 MOV  — QuickTime (H.264 + AAC)"
+        "🔁 GIF  — Animație cu paletă optimizată (15 fps)"
+    )
+fi
+if [[ $has_vid -eq 1 || $has_aud -eq 1 ]]; then
+    format_options+=(
+        "🎵 MP3  — Audio universal (alegi bitrate: 128k / 192k / 320k)"
+        "🎼 FLAC — Audio Lossless (fără pierderi, compresie 100% fidelă)"
+        "🔊 WAV  — Audio Lossless (PCM 16-bit necomprimat)"
+        "🎶 OGG  — Audio Vorbis (alegi bitrate: 128k / 192k / 320k)"
+        "🍏 AAC  — Audio AAC (alegi bitrate: 128k / 192k / 320k)"
+        "📱 M4A  — Audio MPEG-4 AAC (alegi bitrate: 128k / 192k / 320k)"
+        "⚡ OPUS — Audio Ultra-Eficient (alegi bitrate: 128k / 192k / 320k)"
+        "🪟 WMA  — Windows Media Audio (alegi bitrate: 128k / 192k / 320k)"
+    )
+fi
+
+fmt_preview='
+case {} in
+    *"Schimbă Rezoluția / Megapixelii"*)
+        echo "📐 Convertor Megapixeli de Studio (libvips + ImageMagick)"
+        echo "• Arată rezoluția și MP reali ai pozei selectate"
+        echo "• 200 MP, 108 MP, 64 MP, 50 MP, 24 MP, 12 MP, 8 MP (4K) sau MP exact"
+        echo "• Păstrează exact proporția imaginii și profilul de culoare ICC"
+        echo "• Calitate: 100% fără pierderi / 95% Studio / 85% Echilibrat"
+        ;;
+    *"Optimizat Web / Date Mobile"*)
+        echo "🚀 Profil mixt Web / Date Mobile"
+        echo "• Imaginile → WebP calitate 80% (încărcare rapidă pe mobil)"
+        echo "• Videoclipurile → MP4 H.264 yuv420p CRF 24 + faststart (universal)"
+        ;;
+    *"WebP — Optimizat Web"*)
+        echo "🌐 WebP 80% (cwebp -q 80)"
+        echo "• Dimensiune cu 60-85% mai mică decât PNG/JPG"
+        echo "• Ideal pentru site-uri și date mobile"
+        ;;
+    *"WebP — Lossless"*)
+        echo "✨ WebP Lossless"
+        echo "• Păstrează fidel fiecare pixel (inclusiv transparența)"
+        ;;
+    *"AVIF"*)
+        echo "⚡ AVIF 80%"
+        echo "• Format modern cu compresie superioară WebP/JPG"
+        ;;
+    *"PNG"*)
+        echo "🖼️  PNG (Portable Network Graphics)"
+        echo "• Fără pierdere de calitate, păstrează canalul alpha"
+        ;;
+    *"JPG  — Optimizat Web"*)
+        echo "📸 JPEG 80% (progresiv, fără metadate EXIF)"
+        echo "• Compatibil cu absolut orice dispozitiv și browser"
+        ;;
+    *"JPG  — Calitate ridicată"*)
+        echo "📷 JPEG 95%"
+        echo "• Fidelitate vizuală foarte mare"
+        ;;
+    *"ICO"*)
+        echo "🔷 ICO multi-rezoluție"
+        echo "• Generează 256, 128, 64, 48, 32 și 16 px într-un singur .ico"
+        ;;
+    *"WhatsApp"*)
+        echo "💬 MP4 Compatibil 100% WhatsApp (Android, iPhone & WhatsApp Web)"
+        echo "• Video H.264 Main@L4.0, pixeli yuv420p, max 1280px (720p), max 30 fps"
+        echo "• Bitrate controlat (~max 2.5 Mbps) pentru trimitere rapidă pe WhatsApp"
+        echo "• Audio stereo AAC 128k @ 44.1 kHz, atom moov la început (faststart)"
+        ;;
+    *"MP4  — Optimizat Web"*)
+        echo "📱 MP4 Web / Mobil (H.264 High/Main, yuv420p, CRF 24, faststart)"
+        echo "• Redare instantă pe Android, iPhone, tablete și browsere"
+        echo "• Audio AAC 128k, atom moov mutat la început (faststart)"
+        ;;
+    *"MP4  — Calitate ridicată"*)
+        echo "🎥 MP4 Calitate Ridicată (H.264 yuv420p, CRF 18, faststart)"
+        echo "• Aproape identic vizual cu originalul, compatibil universal"
+        ;;
+    *"WebM"*)
+        echo "🌐 WebM (VP9 + Opus)"
+        echo "• Format web deschis cu fișiere compacte"
+        ;;
+    *"GIF"*)
+        echo "🔁 GIF Animat"
+        echo "• 15 fps, lățime max 720px, paletă optimizată per clip"
+        ;;
+    *"MP3"*)
+        echo "🎵 Audio MP3 (libmp3lame — bitrate 128k / 192k / 320k)"
+        ;;
+    *"FLAC"*)
+        echo "🎼 Audio FLAC (Lossless — 0 pierderi, ideal arhivare/Hi-Fi)"
+        ;;
+    *"WAV"*)
+        echo "🔊 Audio WAV (PCM 16-bit Lossless necomprimat)"
+        ;;
+    *"OGG"*|*"AAC"*|*"M4A"*|*"OPUS"*|*"WMA"*)
+        echo "🎶 Conversie Audio Profesională (bitrate 128k / 192k / 320k)"
+        echo "• Suportă atât fișiere audio cât și extragere din video"
+        ;;
+    *)
+        echo "• Conversie directă fără ștergerea originalului"
+        echo "• Salvare în subdirectoarele converted/"
+        ;;
+esac
+echo ""
+echo "📂 Originalele rămân neatinse; rezultatele se salvează în converted/"
+'
+
+chosen_fmt=$(
+    printf '%s\n' "${format_options[@]}" | fzf \
+        --layout=reverse \
+        --border=rounded \
+        --border-label=" ⚙️  Alege formatul de ieșire (${#selected_paths[@]} fișiere) " \
+        --border-label-pos=3 \
+        --prompt="Format țintă ❯ " \
+        --pointer="▶" \
+        --header="ENTER: pornește conversia │ ESC: anulare" \
+        --color="${FZF_COLORS}" \
+        --preview="${fmt_preview}" \
+        --preview-window="right:50%:wrap:border-rounded"
+) || exit 0
+
+# Flux dedicat: Schimbă Rezoluția / Megapixelii pozei (MP)
+if [[ "$chosen_fmt" == *"Schimbă Rezoluția / Megapixelii"* ]]; then
+    first_img=""
+    for f in "${selected_paths[@]}"; do
+        if is_image "$f"; then first_img="$f"; break; fi
+    done
+    cur_info="Rezoluție necunoscută"
+    cur_w=0; cur_h=0; cur_mp="?"
+    if [[ -n "$first_img" ]] && dims="$(get_image_dims "$first_img")"; then
+        read -r cur_w cur_h <<< "$dims"
+        cur_mp=$(python3 -c 'import sys; w,h=int(sys.argv[1]),int(sys.argv[2]); print(f"{w*h/1_000_000:.2f}")' "$cur_w" "$cur_h")
+        cur_info="$(basename "$first_img"): ${cur_w}×${cur_h} px (${cur_mp} MP)"
+    fi
+
+    mp_choice=$(
+        printf '%s\n' \
+            "200 MP (Original / Upscale)" \
+            "108 MP" \
+            "64 MP" \
+            "50 MP" \
+            "24 MP" \
+            "12 MP" \
+            "8 MP (4K)" \
+            "Alt număr exact de Megapixeli introdus de mine" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 📐 Megapixeli • ${cur_info} " \
+            --border-label-pos=3 \
+            --prompt="Alege MP țintă ❯ " \
+            --pointer="▶" \
+            --header="Păstrează proporția și profilul ICC │ ${#selected_paths[@]} fișier(e)" \
+            --color="${FZF_COLORS}"
+    ) || exit 0
+
+    mp_num=""
+    case "$mp_choice" in
+        "200 MP"*) mp_num="200" ;;
+        "108 MP"*) mp_num="108" ;;
+        "64 MP"*)  mp_num="64" ;;
+        "50 MP"*)  mp_num="50" ;;
+        "24 MP"*)  mp_num="24" ;;
+        "12 MP"*)  mp_num="12" ;;
+        "8 MP"*)   mp_num="8" ;;
+        *"Alt număr"*)
+            read -r -p "Introdu numărul exact de Megapixeli (ex: 36, 48, 15.5): " mp_num
+            mp_num="${mp_num//,/.}"
+            ;;
+    esac
+    if [[ ! "$mp_num" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        echo "✗ Valoare invalidă de Megapixeli: $mp_num"
+        ryoku_pkg_pause
+        exit 1
+    fi
+
+    q_choice=$(
+        printf '%s\n' \
+            "100% — Fără pierderi (Lossless / Studio Maxim)" \
+            "95% — Studio (Calitate superioară)" \
+            "85% — Echilibrat (Calitate excelentă, fișier mai mic)" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🎚️  Alege calitatea (${mp_num} MP) " \
+            --border-label-pos=3 \
+            --prompt="Calitate ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || exit 0
+    mp_quality="95"
+    case "$q_choice" in
+        "100%"*) mp_quality="100" ;;
+        "85%"*)  mp_quality="85" ;;
+        *)       mp_quality="95" ;;
+    esac
+
+    fmt_mp_choice=$(
+        printf '%s\n' \
+            "Păstrează formatul original" \
+            "JPG" \
+            "WebP" \
+            "PNG" \
+            "AVIF" \
+            "TIFF" \
+            "HEIC" | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 🖼️  Format de ieșire (${mp_num} MP • ${mp_quality}%) " \
+            --border-label-pos=3 \
+            --prompt="Format ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || exit 0
+
+    clear || true
+    echo "═══════════════════════════════════════════════════════════════"
+    echo " 📐 Ryoku Media Convert — Convertor Megapixeli (${mp_num} MP • ${mp_quality}%)"
+    echo "═══════════════════════════════════════════════════════════════"
+    echo ""
+
+    mp_ok=0; mp_fail=0
+    for src in "${selected_paths[@]}"; do
+        is_image "$src" || { echo "⏭️  Sărit (nu este poză): $(basename "$src")"; continue; }
+        if ! dims="$(get_image_dims "$src")"; then
+            echo "✗ Nu am putut citi rezoluția pentru: $(basename "$src")"
+            ((mp_fail++)) || true
+            continue
+        fi
+        read -r ow oh <<< "$dims"
+        read -r tw th <<< "$(calc_mp_dims "$ow" "$oh" "$mp_num")"
+        omp=$(python3 -c 'import sys; print(f"{int(sys.argv[1])*int(sys.argv[2])/1_000_000:.2f}")' "$ow" "$oh")
+        src_dir="$(dirname "$src")"
+        out_dir="${src_dir}/converted"
+        mkdir -p "$out_dir"
+        filename="$(basename "$src")"
+        stem="${filename%.*}"
+        orig_ext="${filename##*.}"
+        orig_ext="${orig_ext,,}"
+        case "$fmt_mp_choice" in
+            "JPG")  out_ext="jpg" ;;
+            "WebP") out_ext="webp" ;;
+            "PNG")  out_ext="png" ;;
+            "AVIF") out_ext="avif" ;;
+            "TIFF") out_ext="tiff" ;;
+            "HEIC") out_ext="heic" ;;
+            *)      out_ext="$orig_ext" ;;
+        esac
+        out="$(unique_out_path "$out_dir" "${stem}_${mp_num}MP" "$out_ext")"
+        in_bytes=$(stat -c%s "$src" 2>/dev/null || echo 0)
+        printf '▶ %s (%s×%s • %s MP) → %s×%s (%s MP)\n' "$filename" "$ow" "$oh" "$omp" "$tw" "$th" "$mp_num"
+        if resize_image_mp "$src" "$out" "$tw" "$th" "$mp_quality" "$ow" "$oh" "$out_ext"; then
+            out_bytes=$(stat -c%s "$out" 2>/dev/null || echo 0)
+            printf '  ✓ Gata: %s → %s (salvat în converted/%s)\n\n' "$(human_size "$in_bytes")" "$(human_size "$out_bytes")" "$(basename "$out")"
+            ((mp_ok++)) || true
+        else
+            printf '  ✗ Eroare la redimensionare: %s\n' "$filename"
+            [[ -s /tmp/ryoku-conv-last.err ]] && printf '    Motiv: %s\n' "$(tail -n 1 /tmp/ryoku-conv-last.err)"
+            echo ""
+            ((mp_fail++)) || true
+        fi
+    done
+    echo "───────────────────────────────────────────────────────────────"
+    echo "Rezultat Megapixeli: ${mp_ok} reușite, ${mp_fail} eșuate."
+    ryoku_pkg_pause
+    exit 0
+fi
+
+audio_bitrate="192k"
+case "$chosen_fmt" in
+    *"MP3"*|*"OGG"*|*"AAC"*|*"M4A"*|*"OPUS"*|*"WMA"*)
+        br_choice=$(
+            printf '%s\n' \
+                "🎧 320k — Calitate Maximă (Recomandat muzică)" \
+                "⚖️  192k — Echilibrat (Calitate / Dimensiune)" \
+                "📱 128k — Compact (Date mobile / Voce)" | fzf \
+                --layout=reverse \
+                --border=rounded \
+                --border-label=" 🎚️  Alege Bitrate Audio " \
+                --border-label-pos=3 \
+                --prompt="Bitrate ❯ " \
+                --pointer="▶" \
+                --color="${FZF_COLORS}"
+        ) || exit 0
+        case "$br_choice" in
+            *"320k"*) audio_bitrate="320k" ;;
+            *"128k"*) audio_bitrate="128k" ;;
+            *)        audio_bitrate="192k" ;;
+        esac
+        ;;
+esac
+
+target_mp_pixels=0
+if [[ $has_img -eq 1 ]] && [[ "$chosen_fmt" != *"ICO"* ]] && { [[ "$chosen_fmt" == *"Optimizat Web / Date Mobile"* ]] || [[ "$chosen_fmt" == *"WebP"* ]] || [[ "$chosen_fmt" == *"AVIF"* ]] || [[ "$chosen_fmt" == *"PNG"* ]] || [[ "$chosen_fmt" == *"HEIC"* ]] || [[ "$chosen_fmt" == *"JPG"* ]] || [[ "$chosen_fmt" == *"TIFF"* ]] || [[ "$chosen_fmt" == *"BMP"* ]]; }; then
+    mp_choice=$(
+        printf '%s\n' \
+            "🖼️  Original — Păstrează toți Megapixelii (ex. 200 MP)" \
+            "200 MP (Original / Upscale)" \
+            "108 MP" \
+            "64 MP" \
+            "50 MP" \
+            "24 MP" \
+            "12 MP" \
+            "8 MP (4K)" \
+            "⚡ 4 MP — Web / WhatsApp foarte rapid (~2560 px)" \
+            "📦 2 MP — Full HD compact (~1920 px)" \
+            "🔢 Alt număr exact de Megapixeli (introdu manual)..." | fzf \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" 📐 Megapixeli Poze (200 MP → oricâți MP vrei) " \
+            --border-label-pos=3 \
+            --prompt="Megapixeli ❯ " \
+            --pointer="▶" \
+            --color="${FZF_COLORS}"
+    ) || exit 0
+    mp_val="0"
+    case "$mp_choice" in
+        "200 MP"*) mp_val="200" ;;
+        "108 MP"*) mp_val="108" ;;
+        "64 MP"*)  mp_val="64" ;;
+        *"50 MP"*) mp_val="50" ;;
+        *"24 MP"*) mp_val="24" ;;
+        *"12 MP"*) mp_val="12" ;;
+        *"8 MP"*)  mp_val="8" ;;
+        *"4 MP"*)  mp_val="4" ;;
+        *"2 MP"*)  mp_val="2" ;;
+        *"Alt număr"*)
+            read -r -p "Câți Megapixeli să aibă poza (ex. 12, 16, 36, 108): " mp_val
+            mp_val="${mp_val//,/.}"
+            ;;
+    esac
+    target_mp_pixels=$(python3 -c '
+import sys
+try:
+    v = float(sys.argv[1])
+    print(max(100000, int(round(v * 1000000))) if v > 0 else 0)
+except Exception:
+    print(0)
+' "$mp_val")
+fi
+
+convert_image_raw() {
+    local src="$1" out="$2" mode="$3"
+    local -a rs_args=()
+    if (( ${target_mp_pixels:-0} > 0 )); then
+        rs_args=(-resize "${target_mp_pixels}@>")
+    fi
+    case "$mode" in
+        webp80)
+            if (( ${#rs_args[@]} == 0 )) && command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
+                run_low_cpu cwebp -quiet -m 6 -q 80 "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -quality 80 "$out"
+            else
+                run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -quality 80 "$out"
+            fi
+            ;;
+        webp100)
+            if (( ${#rs_args[@]} == 0 )) && command -v cwebp >/dev/null 2>&1 && [[ ! "${src,,}" =~ \.(svg|heic|heif|avif)$ ]]; then
+                run_low_cpu cwebp -quiet -lossless "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -define webp:lossless=true "$out"
+            else
+                run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -define webp:lossless=true "$out"
+            fi
+            ;;
+        avif80)
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -quality 80 "$out"
+            ;;
+        png)
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" "$out"
+            ;;
+        heic)
+            if command -v heif-enc >/dev/null 2>&1; then
+                if (( ${#rs_args[@]} == 0 )) && [[ "${src,,}" =~ \.(jpg|jpeg|png)$ ]]; then
+                    run_low_cpu heif-enc -q 85 "$src" -o "$out" || run_low_cpu magick "$src"[0] -auto-orient -quality 85 "$out"
+                elif (( ${#rs_args[@]} > 0 )); then
+                    local tmp_rs
+                    tmp_rs="$(mktemp /tmp/ryoku-rs-XXXXXX.png)"
+                    if run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" "$tmp_rs" && run_low_cpu heif-enc -q 85 "$tmp_rs" -o "$out"; then
+                        rm -f "$tmp_rs"
+                    else
+                        rm -f "$tmp_rs"
+                        run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -quality 85 "$out"
+                    fi
+                else
+                    run_low_cpu magick "$src"[0] -auto-orient -quality 85 "$out"
+                fi
+            else
+                run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -quality 85 "$out"
+            fi
+            ;;
+        jpg80)
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -strip -interlace Plane -quality 80 "$out"
+            ;;
+        jpg95)
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -quality 95 "$out"
+            ;;
+        ico)
+            run_low_cpu magick "$src"[0] -auto-orient -background none -define icon:auto-resize=256,128,64,48,32,16 "$out"
+            ;;
+        tiff)
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" -compress lzw "$out"
+            ;;
+        bmp)
+            run_low_cpu magick "$src"[0] -auto-orient "${rs_args[@]}" "$out"
+            ;;
+    esac
+}
+
+convert_image() {
+    local src="$1" out="$2" mode="$3"
+    if convert_image_raw "$src" "$out" "$mode" 2>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+        return 0
+    fi
+    if [[ "${src,,}" =~ \.(heic|heif)$ ]] && command -v heif-convert >/dev/null 2>&1; then
+        local tmp_png
+        tmp_png="$(mktemp /tmp/ryoku-heic-XXXXXX.png)"
+        if run_low_cpu heif-convert -q 100 "$src" "$tmp_png" >/dev/null 2>&1 && [[ -s "$tmp_png" ]]; then
+            if [[ "$mode" == "png" ]]; then
+                mv -f "$tmp_png" "$out"
+                return 0
+            fi
+            if convert_image_raw "$tmp_png" "$out" "$mode" 2>>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+                rm -f "$tmp_png"
+                return 0
+            fi
+        fi
+        rm -f "$tmp_png"
+    fi
+    return 1
+}
+
+run_ffmpeg() {
+    run_low_cpu ffmpeg -hide_banner -loglevel error -stats -threads "$MAX_THREADS" -filter_threads 2 -y "$@"
+}
+
+encode_h264_vaapi_or_cpu() {
+    local src="$1" out="$2" vf_scale="$3" fps_cap="$4" qp="$5" crf="$6" prof="$7" lvl_vaapi="$8" lvl_cpu="$9" abps="${10}" arate="${11}" faststart="${12}"
+    local fps_args=()
+    local aud_args=(-an)
+    local fs_args=()
+    [[ -n "$fps_cap" ]] && fps_args=(-fpsmax "$fps_cap")
+    if ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 "$src" 2>/dev/null | grep -q audio; then
+        aud_args=(-c:a aac -b:a "$abps")
+        [[ -n "$arate" ]] && aud_args+=(-ac 2 -ar "$arate")
+    fi
+    [[ "$faststart" == "1" ]] && fs_args=(-movflags +faststart)
+
+    if [[ -r /dev/dri/renderD128 ]]; then
+        if run_ffmpeg -vaapi_device /dev/dri/renderD128 -i "$src" \
+            -vf "${vf_scale},format=nv12,hwupload" \
+            "${fps_args[@]}" -c:v h264_vaapi -qp "$qp" -profile:v "$prof" -level "$lvl_vaapi" \
+            "${aud_args[@]}" "${fs_args[@]}" "$out" 2>/tmp/ryoku-conv-last.err && [[ -s "$out" ]]; then
+            return 0
+        fi
+    fi
+
+    run_ffmpeg -i "$src" \
+        -vf "${vf_scale},format=yuv420p" \
+        "${fps_args[@]}" -c:v libx264 -preset fast -crf "$crf" -profile:v "$prof" -level "$lvl_cpu" \
+        "${aud_args[@]}" "${fs_args[@]}" "$out" 2>/tmp/ryoku-conv-last.err
+}
+
+convert_video() {
+    local src="$1" out="$2" mode="$3"
+    case "$mode" in
+        whatsapp)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale='trunc(min(1280,iw)/2)*2':-2:flags=lanczos" "30" "25" "24" "main" "40" "4.0" "128k" "44100" "1"
+            ;;
+        mp4web)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale='trunc(min(1920,iw)/2)*2':-2:flags=lanczos" "" "24" "24" "high" "41" "4.1" "128k" "44100" "1"
+            ;;
+        mp4hq)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale=trunc(iw/2)*2:trunc(ih/2)*2" "" "18" "18" "high" "41" "4.1" "192k" "" "1"
+            ;;
+        webm)
+            run_ffmpeg -i "$src" \
+                -c:v libvpx-vp9 -crf 30 -b:v 0 -cpu-used 4 -row-mt 1 \
+                -c:a libopus -b:a 128k "$out"
+            ;;
+        mkv)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale=trunc(iw/2)*2:trunc(ih/2)*2" "" "20" "20" "high" "41" "4.1" "192k" "" "0"
+            ;;
+        mov)
+            encode_h264_vaapi_or_cpu "$src" "$out" "scale=trunc(iw/2)*2:trunc(ih/2)*2" "" "20" "20" "high" "41" "4.1" "192k" "" "1"
+            ;;
+        gif)
+            run_ffmpeg -i "$src" \
+                -vf "fps=15,scale='min(720,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" \
+                -loop 0 "$out"
+            ;;
+    esac
+}
+
+convert_audio() {
+    local src="$1" out="$2" mode="$3" bitrate="$4"
+    case "$mode" in
+        mp3)
+            run_ffmpeg -i "$src" -vn -c:a libmp3lame -b:a "$bitrate" "$out"
+            ;;
+        flac)
+            run_ffmpeg -i "$src" -vn -c:a flac -compression_level 5 "$out"
+            ;;
+        wav)
+            run_ffmpeg -i "$src" -vn -c:a pcm_s16le "$out"
+            ;;
+        ogg)
+            run_ffmpeg -i "$src" -vn -c:a libvorbis -b:a "$bitrate" "$out"
+            ;;
+        aac)
+            run_ffmpeg -i "$src" -vn -c:a aac -b:a "$bitrate" "$out"
+            ;;
+        m4a)
+            run_ffmpeg -i "$src" -vn -c:a aac -b:a "$bitrate" -movflags +faststart "$out"
+            ;;
+        opus)
+            run_ffmpeg -i "$src" -vn -c:a libopus -b:a "$bitrate" "$out"
+            ;;
+        wma)
+            run_ffmpeg -i "$src" -vn -c:a wmav2 -b:a "$bitrate" "$out"
+            ;;
+    esac
+}
+
+clear
+echo "═══════════════════════════════════════════════════════════════"
+echo " 🎬 Ryoku Media Convert — Procesare în converted/"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+ok_count=0
+fail_count=0
+
+for src in "${selected_paths[@]}"; do
+    src_dir="$(dirname "$src")"
+    out_dir="${src_dir}/converted"
+    mkdir -p "$out_dir"
+    filename="$(basename "$src")"
+    stem="${filename%.*}"
+
+    ext=""
+    kind=""
+    mode=""
+
+    case "$chosen_fmt" in
+        *"Optimizat Web / Date Mobile"*)
+            if is_video "$src"; then kind="video"; ext="mp4"; mode="mp4web"
+            else kind="image"; ext="webp"; mode="webp80"; fi
+            ;;
+        *"WebP — Optimizat Web"*) kind="image"; ext="webp"; mode="webp80" ;;
+        *"WebP — Lossless"*)      kind="image"; ext="webp"; mode="webp100" ;;
+        *"AVIF"*)                 kind="image"; ext="avif"; mode="avif80" ;;
+        *"PNG"*)                  kind="image"; ext="png";  mode="png" ;;
+        *"HEIC"*)                 kind="image"; ext="heic"; mode="heic" ;;
+        *"JPG  — Optimizat Web"*) kind="image"; ext="jpg";  mode="jpg80" ;;
+        *"JPG  — Calitate ridicată"*) kind="image"; ext="jpg"; mode="jpg95" ;;
+        *"ICO"*)                  kind="image"; ext="ico";  mode="ico" ;;
+        *"TIFF"*)                 kind="image"; ext="tiff"; mode="tiff" ;;
+        *"BMP"*)                  kind="image"; ext="bmp";  mode="bmp" ;;
+        *"WhatsApp"*)             kind="video"; ext="mp4";  mode="whatsapp" ;;
+        *"MP4  — Optimizat Web"*) kind="video"; ext="mp4";  mode="mp4web" ;;
+        *"MP4  — Calitate ridicată"*) kind="video"; ext="mp4"; mode="mp4hq" ;;
+        *"WebM"*)                 kind="video"; ext="webm"; mode="webm" ;;
+        *"MKV"*)                  kind="video"; ext="mkv";  mode="mkv" ;;
+        *"MOV"*)                  kind="video"; ext="mov";  mode="mov" ;;
+        *"GIF"*)                  kind="video"; ext="gif";  mode="gif" ;;
+        *"MP3"*)                  kind="audio"; ext="mp3";  mode="mp3" ;;
+        *"FLAC"*)                 kind="audio"; ext="flac"; mode="flac" ;;
+        *"WAV"*)                  kind="audio"; ext="wav";  mode="wav" ;;
+        *"OGG"*)                  kind="audio"; ext="ogg";  mode="ogg" ;;
+        *"AAC"*)                  kind="audio"; ext="aac";  mode="aac" ;;
+        *"M4A"*)                  kind="audio"; ext="m4a";  mode="m4a" ;;
+        *"OPUS"*)                 kind="audio"; ext="opus"; mode="opus" ;;
+        *"WMA"*)                  kind="audio"; ext="wma";  mode="wma" ;;
+    esac
+
+    if [[ "$kind" == "image" ]] && { is_video "$src" || is_audio "$src"; }; then
+        echo "⏭️  Sărit (format ales doar pentru imagine): $filename"
+        continue
+    fi
+    if [[ "$kind" == "video" ]] && ! is_video "$src"; then
+        echo "⏭️  Sărit (format ales doar pentru video): $filename"
+        continue
+    fi
+    if [[ "$kind" == "audio" ]] && ! { is_video "$src" || is_audio "$src"; }; then
+        echo "⏭️  Sărit (format audio indisponibil pentru imagine): $filename"
+        continue
+    fi
+
+    out="$(unique_out_path "$out_dir" "$stem" "$ext")"
+    in_bytes=$(stat -c%s "$src" 2>/dev/null || echo 0)
+
+    printf '▶ %s  →  %s\n' "$filename" "converted/$(basename "$out")"
+    if { [[ "$kind" == "image" ]] && convert_image "$src" "$out" "$mode"; } || \
+       { [[ "$kind" == "video" ]] && convert_video "$src" "$out" "$mode"; } || \
+       { [[ "$kind" == "audio" ]] && convert_audio "$src" "$out" "$mode" "$audio_bitrate"; }; then
+        out_bytes=$(stat -c%s "$out" 2>/dev/null || echo 0)
+        printf '  ✓ Gata: %s → %s\n\n' "$(human_size "$in_bytes")" "$(human_size "$out_bytes")"
+        ((ok_count++)) || true
+    else
+        printf '  ✗ Eroare la conversia: %s\n\n' "$filename"
+        rm -f "$out"
+        ((fail_count++)) || true
+    fi
+done
+
+echo "───────────────────────────────────────────────────────────────"
+echo "Rezultat: $ok_count convertite cu succes, $fail_count eșuate."
+if (( fail_count > 0 )); then
+    echo ""
+    echo "❓ AJUTOR PENTRU CONVERSIILE NEREUȘITE:"
+    [[ -s /tmp/ryoku-conv-last.err ]] && echo "  Ultima eroare tehnică: $(tail -n 1 /tmp/ryoku-conv-last.err)"
+    echo "  • Poze .HEIC: verifică să nu fie descărcate incomplet (motorul încearcă și heif-convert automat)."
+    echo "  • Video -> MP3/Audio: clipul trebuie să aibă pistă audio."
+    echo "  • Pentru fereastra grafică cu diagnostic detaliat și Drag & Drop, rulează: ryoku-media-convert --gui"
+fi
+ryoku_pkg_pause

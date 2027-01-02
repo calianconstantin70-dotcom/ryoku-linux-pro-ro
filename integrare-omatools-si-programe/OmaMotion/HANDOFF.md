@@ -1,7 +1,7 @@
 # HANDOFF.md — OmaMotion Pro v2.0.0 (Echipă: Agy + Subagenți + Microsoft FreeHand)
 
-- **Proiect:** `/home/andrei15/Proiecte/Programe-Sursa/OmaMotion/`
-- **Backup complet anterior:** `/home/andrei15/.ryoku-backup/studio-suite-20261229/OmaMotion/`
+- **Proiect:** `~/Proiecte/Programe-Sursa/OmaMotion/`
+- **Backup complet anterior:** `~/.ryoku-backup/studio-suite-20261229/OmaMotion/`
 - **Arhitectură modulară de studio (Regula 1 — C++20 + Qt6, CMake + Ninja + ccache + mold):**
   - `src/core/` — `model.hpp/.cpp`, `project_io.hpp/.cpp`, `undo_commands.hpp/.cpp` (`QUndoStack` extins: 12 tipuri de comenzi Undo/Redo!)
   - `src/gpu/` — `compositor.hpp/.cpp`, `effects_pipeline.hpp/.cpp` (6 efecte noi reale!), `video_exporter.hpp/.cpp` (FFmpeg VAAPI / CPU fallback)

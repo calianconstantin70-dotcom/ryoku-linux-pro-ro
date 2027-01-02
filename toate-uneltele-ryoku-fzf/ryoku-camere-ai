@@ -1,1 +1,232 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-camere-ai.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY="${HOME}/.local/lib/ryoku_camere_ai.py"
+case "${1:-}" in
+    --daemon|--cli|--gui)
+        if [[ "${1:-}" == "--gui" ]]; then
+            shift
+        fi
+        exec python3 "${PY}" "$@"
+        ;;
+esac
+
+THEME_SH="${HOME}/.local/bin/_ryoku-pkg-theme.sh"
+[[ -f "${THEME_SH}" ]] || { echo "Lipsește ${THEME_SH}"; exit 1; }
+# shellcheck source=/dev/null
+source "${THEME_SH}"
+
+ryoku_ensure_single_tty "Ryoku • Camere AI Guard (DDM's)" "${HOME}/.local/bin/ryoku-camere-ai" "$@"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+CLIP_DIR="${HOME}/Videos/Camere-DDMs/AI-Guard"
+EVENTS_FILE="${HOME}/.local/state/ryoku/camere-ai-events.json"
+
+toggle_service() {
+    clear
+    if [[ "$(systemctl --user is-active ryoku-camere-ai.service 2>/dev/null || true)" == "active" ]]; then
+        python3 "${PY}" --cli set-cfg armed false >/dev/null || true
+        systemctl --user stop ryoku-camere-ai.service || true
+        echo "⚪ Ryoku Camere AI Guard a fost OPRIT."
+    else
+        python3 "${PY}" --cli set-cfg armed true >/dev/null || true
+        systemctl --user enable --now ryoku-camere-ai.service || true
+        systemctl --user restart ryoku-camere-ai.service || true
+        echo "🟢 Ryoku Camere AI Guard a fost PORNIT (monitorizează fluxurile RTSP DDM's!)."
+    fi
+    ryoku_pkg_pause
+}
+
+select_cameras_flow() {
+    local list picked idxs
+    list="$(python3 "${PY}" --cli list-cams || true)"
+    if [[ -z "${list}" ]]; then
+        clear
+        echo "⚠️  Nicio cameră DDM's salvată încă. Scanează mai întâi din ryoku-camere!"
+        ryoku_pkg_pause
+        return 0
+    fi
+    picked="$(printf '%s\n' "${list}" | fzf \
+        --multi \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=88% \
+        --prompt="Camere Monitorizate > " \
+        --header="📹 BIFEAZĂ CU [TAB] CAMERELE MONITORIZATE DE AI GUARD, apoi apasă [ENTER]" \
+        --preview="python3 '${PY}' --cli preview" \
+        --preview-window="right:48%:wrap" || true)"
+    [[ -z "${picked}" ]] && return 0
+
+    idxs="$(printf '%s\n' "${picked}" | awk -F'│' '{gsub(/ /,"",$1); print $1}' | paste -sd, -)"
+    clear
+    python3 "${PY}" --cli set-watched "${idxs}"
+    if [[ "$(systemctl --user is-active ryoku-camere-ai.service 2>/dev/null || true)" == "active" ]]; then
+        systemctl --user restart ryoku-camere-ai.service || true
+        echo "🔄 Serviciul AI Guard a fost repornit cu noua listă de camere."
+    fi
+    ryoku_pkg_pause
+}
+
+configure_detection() {
+    local act
+    act="$(printf '%s\n' \
+        "🎯 Mod: Persoane + Mișcare (Recomandat)" \
+        "🚶 Mod: Doar Persoane (Filtru siluetă umană)" \
+        "🌊 Mod: Orice Mișcare" \
+        "🎚️  Setează Sensibilitatea (20–95%)" \
+        "⏱️  Setează Cooldown între Clipuri (16–120 sec)" \
+        "↩️  Înapoi" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=65% \
+        --prompt="Config AI > " \
+        --header="⚙️ CONFIGURARE DETECȚIE LOCALĂ AI GUARD" || true)"
+    [[ -z "${act}" || "${act}" == *"Înapoi"* ]] && return 0
+
+    case "${act}" in
+        *"Persoane + Mișcare"*)
+            python3 "${PY}" --cli set-cfg mode person_motion >/dev/null
+            notify-send -t 1500 "🛡️ AI Guard" "Mod setat: Persoane + Mișcare" >/dev/null 2>&1 || true
+            ;;
+        *"Doar Persoane"*)
+            python3 "${PY}" --cli set-cfg mode person_only >/dev/null
+            notify-send -t 1500 "🛡️ AI Guard" "Mod setat: Doar Persoane" >/dev/null 2>&1 || true
+            ;;
+        *"Orice Mișcare"*)
+            python3 "${PY}" --cli set-cfg mode any_motion >/dev/null
+            notify-send -t 1500 "🛡️ AI Guard" "Mod setat: Orice Mișcare" >/dev/null 2>&1 || true
+            ;;
+        *"Sensibilitatea"*)
+            clear
+            read -r -p "Introdu sensibilitatea (20–95, implicit 60): " val || true
+            if [[ "${val}" =~ ^[0-9]+$ ]] && (( val >= 20 && val <= 95 )); then
+                python3 "${PY}" --cli set-cfg sensitivity "${val}"
+            else
+                echo "⚠️  Valoare invalidă (20–95)."
+            fi
+            ryoku_pkg_pause
+            ;;
+        *"Cooldown"*)
+            clear
+            read -r -p "Cooldown minim în secunde (16–120, implicit 25): " val || true
+            if [[ "${val}" =~ ^[0-9]+$ ]] && (( val >= 16 && val <= 120 )); then
+                python3 "${PY}" --cli set-cfg cooldown_sec "${val}"
+            else
+                echo "⚠️  Valoare invalidă (16–120)."
+            fi
+            ryoku_pkg_pause
+            ;;
+    esac
+}
+
+browse_events() {
+    while true; do
+        local list
+        list="$(python3 "${PY}" --cli list-events || true)"
+        if [[ -z "${list}" ]]; then
+            clear
+            echo "ℹ️  Nu există alerte AI înregistrate momentan."
+            ryoku_pkg_pause
+            return 0
+        fi
+        local picked
+        picked="$(printf '%s\n' "${list}" | fzf \
+            --ansi \
+            --color="${FZF_COLORS}" \
+            --border=rounded \
+            --layout=reverse \
+            --height=92% \
+            --prompt="Alerte AI > " \
+            --header="🚨 ALERTE & CLIPURI 15s | ENTER: Redă clipul în mpv | CTRL+S: Deschide snapshot | ESC: Înapoi" \
+            --preview="python3 '${PY}' --cli event-preview {}" \
+            --preview-window="right:52%:wrap" \
+            --bind="ctrl-s:execute-silent(idx=\$(printf %s {} | awk -F'│' '{gsub(/ /,\"\",\$1); print \$1}'); snap=\$(python3 -c \"import json; evs=json.load(open('${EVENTS_FILE}')); print(evs[int('\$idx')-1].get('snapshot',''))\" 2>/dev/null); [ -f \"\$snap\" ] && omaview \"\$snap\" >/dev/null 2>&1 &)" || true)"
+        [[ -z "${picked}" ]] && break
+
+        local idx clip
+        idx="$(printf '%s' "${picked}" | awk -F'│' '{gsub(/ /,"",$1); print $1}')"
+        clip="$(python3 -c "import json; evs=json.load(open('${EVENTS_FILE}')); print(evs[int('${idx}')-1].get('clip',''))" 2>/dev/null || true)"
+        if [[ -n "${clip}" && -f "${clip}" ]]; then
+            nohup mpv --force-window=yes --title="AI Guard • Clip 15s" "${clip}" >/dev/null 2>&1 &
+        else
+            clear
+            echo "⚠️  Fișierul video al acestui eveniment nu mai există pe disc."
+            ryoku_pkg_pause
+        fi
+    done
+}
+
+purge_menu() {
+    local act
+    act="$(printf '%s\n' \
+        "🧹 Șterge clipurile mai vechi de 7 zile" \
+        "🧹 Șterge clipurile mai vechi de 30 zile" \
+        "🗑️  Golește jurnalul de alerte AI (events.json)" \
+        "↩️  Înapoi" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=55% \
+        --prompt="Curățenie AI > " \
+        --header="🧹 MENTENANȚĂ CLIPURI & JURNAL AI GUARD" || true)"
+    [[ -z "${act}" || "${act}" == *"Înapoi"* ]] && return 0
+    clear
+    case "${act}" in
+        *"7 zile"*) python3 "${PY}" --cli purge-old 7 ;;
+        *"30 zile"*) python3 "${PY}" --cli purge-old 30 ;;
+        *"Golește jurnalul"*) python3 "${PY}" --cli clear-events ;;
+    esac
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice="$(printf '%s\n' \
+        "🛡️  Pornește / Oprește AI Guard (Serviciu RTSP)" \
+        "🚨 Răsfoiește Alerte AI & Redă Clipuri 15s" \
+        "📹 Selectează Camerele DDM's Monitorizate AI" \
+        "⚙️  Configurează Mod Detecție, Sensibilitate & Cooldown" \
+        "📁 Deschide Folder Clipuri 15s (GNOME Files)" \
+        "🧹 Curățare Clipuri Vechi & Resetare Jurnal" \
+        "📺 Deschide Camere Live DVR/NVR (ryoku-camere)" \
+        "🚪 Ieși" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=94% \
+        --prompt="AI Guard > " \
+        --header="🛡️ RYOKU CAMERE AI GUARD • Detecție Persoane & Mișcare DDM's (Clip 15s) | F5: Refresh" \
+        --preview="python3 '${PY}' --cli preview" \
+        --preview-window="right:54%:wrap" \
+        --bind="f5:refresh-preview" || true)"
+
+    [[ -z "${choice}" || "${choice}" == *"Ieși"* ]] && exit 0
+
+    case "${choice}" in
+        *"Pornește / Oprește"*)
+            toggle_service
+            ;;
+        *"Răsfoiește Alerte"*)
+            browse_events
+            ;;
+        *"Selectează Camerele"*)
+            select_cameras_flow
+            ;;
+        *"Configurează Mod"*)
+            configure_detection
+            ;;
+        *"Folder Clipuri"*)
+            nohup nautilus "${CLIP_DIR}" >/dev/null 2>&1 &
+            ;;
+        *"Curățare Clipuri"*)
+            purge_menu
+            ;;
+        *"ryoku-camere"*)
+            exec "${HOME}/.local/bin/ryoku-camere"
+            ;;
+    esac
+done

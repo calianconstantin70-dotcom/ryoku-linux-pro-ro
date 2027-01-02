@@ -1,1 +1,338 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-vector.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+THEME_SH="${HOME}/.local/bin/_ryoku-pkg-theme.sh"
+[[ -f "${THEME_SH}" ]] || { echo "Lipsește ${THEME_SH}"; exit 1; }
+# shellcheck source=/dev/null
+source "${THEME_SH}"
+
+ryoku_ensure_single_tty "Ryoku • Studio Vectorial OmaVector" "${HOME}/.local/bin/ryoku-vector" "$@"
+
+CORE="${HOME}/.local/lib/ryoku_vector_core.py"
+OMA_GUI="${HOME}/.local/bin/omavector"
+OMA_BIN="${HOME}/.local/libexec/omavector-custom/omavector"
+[[ -x "${OMA_BIN}" ]] || OMA_BIN="/usr/bin/omavector"
+PROJ_DIR="${HOME}/Pictures/OmaVector"
+EXPORT_DIR="${PROJ_DIR}/Exporturi"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+open_in_omavector() {
+    local target="${1:-}"
+    if [[ -n "${target}" ]]; then
+        nohup "${OMA_GUI}" "${target}" >/dev/null 2>&1 &
+    else
+        nohup "${OMA_GUI}" >/dev/null 2>&1 &
+    fi
+}
+
+pick_canvas_size() {
+    local cur_w cur_h cur_p pick custom
+    read -r cur_w cur_h cur_p < <(python3 "${CORE}" get-cfg)
+    pick="$(printf '%s\n' \
+        "${cur_w}x${cur_h} │ 📐 Implicit (${cur_w} × ${cur_h} px • ${cur_p})" \
+        "1920x1080 │ 🖥️  Full HD (1920 × 1080 px)" \
+        "1500x1500 │ 🟦 Pătrat Pro (1500 × 1500 px)" \
+        "1080x1080 │ 📱 Social / Instagram (1080 × 1080 px)" \
+        "512x512   │ 🎯 Iconiță / Logo (512 × 512 px)" \
+        "2480x3508 │ 📄 A4 Tipar 300 DPI (2480 × 3508 px)" \
+        "custom    │ 🎛️  Dimensiune Personalizată (Lățime × Înălțime)" | fzf \
+        --ansi --layout=reverse --border=rounded --height=65% \
+        --border-label=" 📐 Alege Dimensiunea Planșei " \
+        --header="ENTER: selectează dimensiunea │ ESC: anulare" \
+        --color="${FZF_COLORS}" || true)"
+    [[ -z "${pick}" ]] && return 1
+    local code="${pick%%│*}"
+    code="${code// /}"
+    if [[ "${code}" == "custom" ]]; then
+        clear
+        read -r -p "Introdu Lățimea × Înălțimea (ex: 1600x900): " custom || return 1
+        custom="${custom// /}"
+        if [[ "${custom}" =~ ^([0-9]+)[xX×]([0-9]+)$ ]]; then
+            echo "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+            return 0
+        fi
+        echo "1920 1080"
+    else
+        echo "${code/x/ }"
+    fi
+}
+
+shape_builder_menu() {
+    local wh w h shape_pick kind text_val="#00e5ff" fill_col="#00e5ff" stroke_col="#ff2bd6" label_txt="Ryoku Vector"
+    wh="$(pick_canvas_size || true)"
+    [[ -z "${wh}" ]] && return 0
+    read -r w h <<< "${wh}"
+
+    shape_pick="$(printf '%s\n' \
+        "rect    │ 🟦 Pătrat / Dreptunghi colorat (colțuri rotunjite)" \
+        "circle  │ ⚪ Cerc / Sferă cu gradient radial" \
+        "star    │ ⭐ Stea vectorială cu contur neon" \
+        "polygon │ ⬡ Poligon hexagonal simetric" \
+        "text    │ 🔤 Text / Titlu mare vectorial" \
+        "grid    │ 🧱 Grilă / Pattern geometric 4×4" \
+        "3d      │ 🧊 Obiect 3D Extrude / Inflate (GPU)" \
+        "Înapoi" | fzf \
+        --ansi --layout=reverse --border=rounded --height=70% \
+        --border-label=" ✏️ Constructor Interactiv de Forme (${w}×${h}) " \
+        --header="Generează JSON -> omavector new + apply -> Deschide OmaVector" \
+        --color="${FZF_COLORS}" || true)"
+    [[ -z "${shape_pick}" || "${shape_pick}" == "Înapoi" ]] && return 0
+    kind="${shape_pick%%│*}"
+    kind="${kind// /}"
+
+    if [[ "${kind}" == "text" ]]; then
+        clear
+        read -r -p "Scrie textul / titlul dorit pe planșă [Ryoku Vector Pro]: " label_txt || true
+        label_txt="${label_txt:-Ryoku Vector Pro}"
+    fi
+
+    clear
+    echo "🎨 Generez planșa ${w}×${h} și forma «${kind}» prin OmaVector CLI..."
+    local res ok svg msg
+    res="$(python3 "${CORE}" create-shape "${w}" "${h}" "${kind}" "${label_txt}" "${fill_col}" "${stroke_col}")"
+    read -r ok svg msg < <(printf '%s' "${res}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if d.get("ok") else "0", d.get("svg",""), d.get("msg",""))')
+    if [[ "${ok}" == "1" && -f "${svg}" ]]; then
+        echo "✅ Creat cu succes: ${svg}"
+        echo "📝 Operații JSON: ${msg}"
+        echo "🚀 Deschid în OmaVector (Română)..."
+        open_in_omavector "${svg}"
+    else
+        echo "❌ Eroare OmaVector: ${msg}"
+    fi
+    ryoku_pkg_pause
+}
+
+prompt_canvas_menu() {
+    clear
+    echo "✨ GENERATOR GRAFICĂ DIN DESCRIERE (ROMÂNĂ → GPU VULKAN + SKIA)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "Exemple: „Un logo neon cu un vapor”, „Un poster retro cu mașină”, „Un banner pentru site”"
+    echo ""
+    local prompt
+    read -r -p "Descrie ce vrei să deseneze OmaVector: " prompt || true
+    [[ -z "${prompt}" ]] && return 0
+
+    local cur_w cur_h cur_p
+    read -r cur_w cur_h cur_p < <(python3 "${CORE}" get-cfg)
+    echo ""
+    echo "⏳ Generez compoziția vectorială (${cur_w}×${cur_h}, ${cur_p})..."
+    local res ok svg msg
+    res="$(python3 "${CORE}" gen-prompt "${prompt}" "${cur_w}" "${cur_h}")"
+    read -r ok svg msg < <(printf '%s' "${res}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if d.get("ok") else "0", d.get("svg",""), d.get("msg",""))')
+    if [[ "${ok}" == "1" && -f "${svg}" ]]; then
+        echo "✅ Grafică vectorială creată: ${svg}"
+        echo "📝 Fișier operații JSON: ${msg}"
+        echo "🚀 Deschid rezultatul în OmaVector..."
+        open_in_omavector "${svg}"
+    else
+        echo "❌ Eroare generare: ${msg}"
+    fi
+    ryoku_pkg_pause
+}
+
+open_existing_project() {
+    local list sel fp
+    list="$(python3 "${CORE}" find-vectors || true)"
+    if [[ -z "${list}" ]]; then
+        clear
+        echo "ℹ️  Nu am găsit proiecte .svg/.ai/.eps/.pdf în ~/Pictures, ~/Desktop sau ~/Documents."
+        ryoku_pkg_pause
+        return 0
+    fi
+    sel="$(printf '%s\n' "${list}" | fzf \
+        --delimiter=$'\t' --with-nth=1 \
+        --ansi --layout=reverse --border=rounded --height=92% \
+        --border-label=" 📂 Proiecte Vectoriale (.svg / .ai / .eps / .pdf) " \
+        --header="ENTER: deschide în OmaVector (Română) │ ESC: înapoi" \
+        --color="${FZF_COLORS}" \
+        --preview="python3 '${CORE}' inspect-preview {2}" \
+        --preview-window="right:52%:wrap:border-rounded" || true)"
+    [[ -z "${sel}" ]] && return 0
+    fp="$(printf '%s' "${sel}" | awk -F'\t' '{print $2}')"
+    [[ -n "${fp}" ]] && open_in_omavector "${fp}"
+}
+
+cli_catalog_menu() {
+    while true; do
+        local sel verb cmd desc act
+        sel="$(python3 "${CORE}" cli-catalog | fzf \
+            --delimiter=$'\t' --with-nth=1 \
+            --ansi --layout=reverse --border=rounded --height=90% \
+            --border-label=" 🧰 Catalog Complet Comenzi CLI OmaVector " \
+            --header="ENTER: execută / copiază comanda │ ESC: înapoi" \
+            --color="${FZF_COLORS}" \
+            --preview="echo -e '\033[1;36mComandă:\033[0m {1}\n\n\033[1;33mDescriere în Română:\033[0m\n{2}'" \
+            --preview-window="right:50%:wrap:border-rounded" || true)"
+        [[ -z "${sel}" ]] && break
+
+        verb="$(printf '%s' "${sel}" | awk -F'│' '{gsub(/ /,"",$1); print $1}')"
+        cmd="$(printf '%s' "${sel}" | awk -F'\t' '{print $1}' | awk -F'│' '{gsub(/^ +| +$/,"",$2); print $2}')"
+
+        act="$(printf '%s\n' \
+            "📋 Copiază comanda în Clipboard" \
+            "▶️  Rulează «omavector ${verb} --help» în terminal" \
+            "🧪 Afișează toate operațiile JSON («omavector ops»)" \
+            "↩️  Înapoi" | fzf \
+            --ansi --layout=reverse --border=rounded --height=50% \
+            --border-label=" 🧰 Acțiune Comandă: ${verb} " \
+            --color="${FZF_COLORS}" || true)"
+        case "${act}" in
+            *"Copiază"*)
+                printf '%s' "${cmd}" | wl-copy
+                notify-send -t 1500 "📋 Ryoku Vector" "Copiat: ${cmd}" >/dev/null 2>&1 || true
+                ;;
+            *"--help"*)
+                clear
+                "${OMA_BIN}" "${verb}" --help 2>&1 || true
+                ryoku_pkg_pause
+                ;;
+            *"omavector ops"*)
+                clear
+                "${OMA_BIN}" ops 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin).get("result", {})
+for c in d.get("commands", [])[:60]:
+    print(" •", c["signature"])
+'
+                ryoku_pkg_pause
+                ;;
+        esac
+    done
+}
+
+vectorize_menu() {
+    local list sel fp
+    list="$(python3 "${CORE}" find-images || true)"
+    if [[ -z "${list}" ]]; then
+        clear
+        echo "ℹ️  Nicio imagine .png/.jpg/.webp găsită în Pictures / Desktop / Downloads."
+        ryoku_pkg_pause
+        return 0
+    fi
+    sel="$(printf '%s\n' "${list}" | fzf \
+        --delimiter=$'\t' --with-nth=1 \
+        --ansi --layout=reverse --border=rounded --height=92% \
+        --border-label=" 🖼️ Alege Imaginea pentru Vectorizare (PNG/JPG → SVG) " \
+        --header="ENTER: vectorizează automat în OmaVector │ ESC: înapoi" \
+        --color="${FZF_COLORS}" || true)"
+    [[ -z "${sel}" ]] && return 0
+    fp="$(printf '%s' "${sel}" | awk -F'\t' '{print $2}')"
+    [[ -z "${fp}" ]] && return 0
+
+    clear
+    echo "⏳ Vectorizez imaginea: ${fp}..."
+    local res ok svg msg
+    res="$(python3 "${CORE}" vectorize "${fp}")"
+    read -r ok svg msg < <(printf '%s' "${res}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if d.get("ok") else "0", d.get("svg",""), d.get("msg",""))')
+    if [[ "${ok}" == "1" && -f "${svg}" ]]; then
+        echo "✅ Vector SVG creat: ${svg}"
+        open_in_omavector "${svg}"
+    else
+        echo "❌ Eroare vectorizare: ${msg}"
+    fi
+    ryoku_pkg_pause
+}
+
+export_menu() {
+    local list sel fp fmt_pick ext
+    list="$(python3 "${CORE}" find-vectors || true)"
+    if [[ -z "${list}" ]]; then
+        clear
+        echo "ℹ️  Niciun proiect vectorial găsit."
+        ryoku_pkg_pause
+        return 0
+    fi
+    sel="$(printf '%s\n' "${list}" | fzf \
+        --delimiter=$'\t' --with-nth=1 \
+        --ansi --layout=reverse --border=rounded --height=90% \
+        --border-label=" 📤 Alege Proiectul pentru Export " \
+        --header="ENTER: alege formatul de export │ ESC: înapoi" \
+        --color="${FZF_COLORS}" \
+        --preview="python3 '${CORE}' inspect-preview {2}" \
+        --preview-window="right:52%:wrap:border-rounded" || true)"
+    [[ -z "${sel}" ]] && return 0
+    fp="$(printf '%s' "${sel}" | awk -F'\t' '{print $2}')"
+    [[ -z "${fp}" ]] && return 0
+
+    fmt_pick="$(printf '%s\n' \
+        "png  │ 🖼️  PNG Înaltă Rezoluție (16-bit / Web & Desktop)" \
+        "pdf  │ 🖨️  PDF/X-4 Tipar Profesional (CMYK)" \
+        "eps  │ 📜 EPS Vectorial Clasic" \
+        "svgz │ 📦 SVGZ Arhivat Compact" \
+        "jpg  │ 📷 JPEG Optimizat" \
+        "webp │ 🌐 WebP Modern" \
+        "Înapoi" | fzf \
+        --ansi --layout=reverse --border=rounded --height=60% \
+        --border-label=" 📦 Format Export OmaVector " \
+        --color="${FZF_COLORS}" || true)"
+    [[ -z "${fmt_pick}" || "${fmt_pick}" == "Înapoi" ]] && return 0
+    ext="${fmt_pick%%│*}"
+    ext="${ext// /}"
+
+    clear
+    echo "⏳ Export «$(basename "${fp}")» în format ${ext^^}..."
+    local res ok outf msg
+    res="$(python3 "${CORE}" export "${fp}" "${ext}")"
+    read -r ok outf msg < <(printf '%s' "${res}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if d.get("ok") else "0", d.get("file",""), d.get("out",""))')
+    if [[ "${ok}" == "1" && -f "${outf}" ]]; then
+        echo "✅ Export finalizat: ${outf}"
+        nautilus "${EXPORT_DIR}" >/dev/null 2>&1 &
+    else
+        echo "❌ Eroare export: ${msg}"
+    fi
+    ryoku_pkg_pause
+}
+
+settings_menu() {
+    local wh w h prof_pick prof
+    wh="$(pick_canvas_size || true)"
+    [[ -z "${wh}" ]] && return 0
+    read -r w h <<< "${wh}"
+    prof_pick="$(printf '%s\n' \
+        "Display P3 │ 🎨 Display P3 (Culori vii Ecran Retina 5K & Web)" \
+        "CMYK       │ 🖨️  CMYK Tipografie Profesională (Separări Cerneală)" | fzf \
+        --ansi --layout=reverse --border=rounded --height=45% \
+        --border-label=" 🎨 Profil Culoare Implicit " \
+        --color="${FZF_COLORS}" || true)"
+    [[ -z "${prof_pick}" ]] && return 0
+    prof="${prof_pick%%│*}"
+    prof="$(printf '%s' "${prof}" | xargs)"
+    python3 "${CORE}" set-cfg "${w}" "${h}" "${prof}" >/dev/null
+    notify-send -t 1500 "📐 Ryoku Vector" "Planșă: ${w}×${h} px (${prof})" >/dev/null 2>&1 || true
+}
+
+while true; do
+    choice=$(
+        printf '%s\n' \
+            "🎨 Deschide OmaVector (Studio Grafic Complet în Română)" \
+            "📂 Deschide un Proiect Existent (.svg, .ai, .eps, .pdf)" \
+            "📐 Creează Planșă Nouă & Desenează Forme Instant (Shape Builder)" \
+            "✨ Pictează / Generează Grafică din Descriere (AI / Script Canvas)" \
+            "🧰 Toate Comenzile CLI OmaVector (Catalog Complet & Execuție)" \
+            "🖼️  Vectorizează o Poză (Imagine PNG/JPG → Vector SVG)" \
+            "📤 Exportă Proiectul (SVG → PNG 16-bit / PDF/X-4 / EPS)" \
+            "⚙️  Setări Planșă & Profil Culoare (Display P3 / CMYK)" \
+            "📁 Deschide Folder Proiecte (~/Pictures/OmaVector)" \
+            "🚪 Ieși" | fzf \
+            --ansi --layout=reverse --border=rounded \
+            --border-label=" 🎨 Ryoku Vector • OmaVector Studio Pro (Română) " \
+            --border-label-pos=3 --prompt="Alege unealta ❯ " --pointer="▶" \
+            --header="SUPER+O: OmaVector │ SUPER+ALT+V: Ryoku Vector │ ENTER: Execută │ ESC: Ieși" \
+            --color="${FZF_COLORS}" \
+            --preview="python3 '${CORE}' preview-main {}" \
+            --preview-window="right:55%:wrap:border-rounded"
+    ) || exit 0
+
+    case "${choice}" in
+        *"Deschide OmaVector"*) open_in_omavector ;;
+        *"Proiect Existent"*) open_existing_project ;;
+        *"Creează Planșă"*) shape_builder_menu ;;
+        *"Pictează / Generează"*) prompt_canvas_menu ;;
+        *"Toate Comenzile"*) cli_catalog_menu ;;
+        *"Vectorizează o Poză"*) vectorize_menu ;;
+        *"Exportă Proiectul"*) export_menu ;;
+        *"Setări Planșă"*) settings_menu ;;
+        *"Folder Proiecte"*) nautilus "${PROJ_DIR}" >/dev/null 2>&1 & ;;
+        *"Ieși"*) exit 0 ;;
+    esac
+done

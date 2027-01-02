@@ -1,1 +1,165 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-thunderbolt-boost.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ryoku Thunderbolt & Storage Boost (Editia Max Speed NVMe + Enclosure USB4 ASM2464PD)
+# Aplică boost maxim și constant pentru unitățile Thunderbolt / USB4 / NVMe / USB SSD:
+# - Dezactivează Thunderbolt CLx low-power (thunderbolt.clx=0) și PCIe AER overhead (pci=noaer)
+# - Dezactivează PCIe ASPM (pcie_aspm=off) & NVMe APST sleep (default_ps_max_latency_us=0)
+# - Activează Intel IOMMU Passthrough DMA (intel_iommu=on iommu=pt) & cozi dedicate NVMe polling (nvme.poll_queues=4)
+# - Dezactivează USB autosuspend (usbcore.autosuspend=-1) & xHCI/ASM2464PD runtime PM (d3cold_allowed=0)
+# - Optimizează cozile NVMe (scheduler=none, nr_requests=1023, rq_affinity=1, read_ahead_kb=512, add_random=0, wbt_lat_usec=0)
+# - Optimizează VM dirty writeback pentru transferuri mari fără sacadări (/etc/sysctl.d/99-ryoku-nvme-throughput.conf)
+# - Activează fstrim.timer + rulează TRIM imediat și verifică serviciul Stay-Awake.
+
+if [[ ${EUID} -ne 0 ]]; then
+    exec sudo "$0" "$@"
+fi
+
+TS="$(date +%Y%m%d-%H%M%S)"
+DEFAULT_LIMINE="/etc/default/limine"
+UDEV_RULE="/etc/udev/rules.d/60-nvme-thunderbolt-perf.rules"
+UDEV_GAMING_RULE="/etc/udev/rules.d/99-ryoku-thunderbolt-nvme-gaming.rules"
+SYSCTL_NVME="/etc/sysctl.d/99-ryoku-nvme-throughput.conf"
+
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  ⚡ Ryoku • Thunderbolt & NVMe 4TB Max Speed Boost"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+# 1. Activare TRIM săptămânal + TRIM imediat pentru viteza maximă de scriere pe SSD
+systemctl enable --now fstrim.timer >/dev/null 2>&1 || true
+fstrim -av || true
+echo "✅ fstrim.timer: $(systemctl is-enabled fstrim.timer 2>/dev/null || echo 'verificat')"
+
+# 2. Profil sysctl pentru rafale mari de scriere & citire NVMe fără throttling
+if [[ -f "${SYSCTL_NVME}" ]]; then
+    cp -a "${SYSCTL_NVME}" "${SYSCTL_NVME}.bak-${TS}"
+fi
+cat > "${SYSCTL_NVME}" << 'EOF'
+# Ryoku NVMe 4TB USB4/Thunderbolt Max Throughput Tuning
+vm.dirty_background_ratio = 5
+vm.dirty_ratio = 20
+vm.vfs_cache_pressure = 50
+vm.page-cluster = 0
+EOF
+sysctl -p "${SYSCTL_NVME}" >/dev/null 2>&1 || true
+echo "✅ Sysctl NVMe throughput aplicat (${SYSCTL_NVME})"
+
+# 3. Reguli udev complete pentru Thunderbolt, ASM2464PD, xHCI USB, NVMe și SSD USB
+if [[ -f "${UDEV_RULE}" ]]; then
+    cp -a "${UDEV_RULE}" "${UDEV_RULE}.bak-${TS}"
+fi
+cat > "${UDEV_RULE}" << 'EOF'
+# Dezactivează runtime power management & D3cold pe punțile Thunderbolt (Alpine/Titan Ridge / ASM2464PD), xHCI și NVMe
+ACTION=="add|change", SUBSYSTEM=="thunderbolt", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="nvme", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x1b21|0x174c", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{class}=="0x060400", ATTR{device}=="0x1578|0x15ea|0x15eb|0x15ec|0x15d3|0x15da", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x010802|0x0c0330|0x0c0340", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{power/control}="on", ATTR{power/autosuspend}="-1"
+
+# Cozi performanță maximă & latență minimă pe discurile NVMe (ex. Predator SSD GM9 4TB)
+ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/rotational}=="0", \
+  ATTR{queue/scheduler}="none", \
+  ATTR{queue/nr_requests}="1023", \
+  ATTR{queue/rq_affinity}="1", \
+  ATTR{queue/read_ahead_kb}="512", \
+  ATTR{queue/wbt_lat_usec}="0", \
+  ATTR{queue/add_random}="0", \
+  ATTR{queue/nomerges}="0"
+
+# Cozi optimizate pe SSD-urile externe USB / SATA
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", \
+  ATTR{queue/rq_affinity}="1", \
+  ATTR{queue/nr_requests}="64", \
+  ATTR{queue/read_ahead_kb}="4096"
+EOF
+
+if [[ -f "${UDEV_GAMING_RULE}" ]]; then
+    cp -a "${UDEV_GAMING_RULE}" "${UDEV_GAMING_RULE}.bak-${TS}"
+    sed -i 's/ATTR{queue\/read_ahead_kb}="2048"/ATTR{queue\/read_ahead_kb}="512"/g' "${UDEV_GAMING_RULE}"
+    sed -i 's/ATTR{queue\/read_ahead_kb}="256"/ATTR{queue\/read_ahead_kb}="512"/g' "${UDEV_GAMING_RULE}"
+    sed -i 's/ATTR{queue\/rq_affinity}="2"/ATTR{queue\/rq_affinity}="1"/g' "${UDEV_GAMING_RULE}"
+fi
+
+udevadm control --reload-rules
+udevadm trigger --subsystem-match=thunderbolt --subsystem-match=nvme --subsystem-match=pci --subsystem-match=usb --subsystem-match=block || true
+
+# Aplică imediat pe dispozitivele active
+for pdev in /sys/bus/pci/devices/*; do
+    [[ -d "${pdev}" ]] || continue
+    cls="$(cat "${pdev}/class" 2>/dev/null || true)"
+    vnd="$(cat "${pdev}/vendor" 2>/dev/null || true)"
+    if [[ "${vnd}" == "0x1b21" ]] || [[ "${vnd}" == "0x174c" ]] || [[ "${cls}" == "0x010802" ]] || [[ "${cls}" == "0x0c0330" ]] || [[ "${cls}" == "0x0c0340" ]]; then
+        [[ -w "${pdev}/power/control" ]] && echo on > "${pdev}/power/control" 2>/dev/null || true
+        [[ -w "${pdev}/d3cold_allowed" ]] && echo 0 > "${pdev}/d3cold_allowed" 2>/dev/null || true
+    fi
+done
+for tb in /sys/bus/thunderbolt/devices/*/power/control /sys/class/nvme/*/device/power/control /sys/bus/usb/devices/*/power/control; do
+    [[ -w "${tb}" ]] && echo on > "${tb}" 2>/dev/null || true
+done
+for nvmeq in /sys/block/nvme*n*/queue; do
+    [[ -d "${nvmeq}" ]] || continue
+    [[ -w "${nvmeq}/scheduler" ]] && echo none > "${nvmeq}/scheduler" 2>/dev/null || true
+    [[ -w "${nvmeq}/nr_requests" ]] && echo 1023 > "${nvmeq}/nr_requests" 2>/dev/null || true
+    [[ -w "${nvmeq}/rq_affinity" ]] && echo 1 > "${nvmeq}/rq_affinity" 2>/dev/null || true
+    [[ -w "${nvmeq}/read_ahead_kb" ]] && echo 512 > "${nvmeq}/read_ahead_kb" 2>/dev/null || true
+    [[ -w "${nvmeq}/wbt_lat_usec" ]] && echo 0 > "${nvmeq}/wbt_lat_usec" 2>/dev/null || true
+    [[ -w "${nvmeq}/add_random" ]] && echo 0 > "${nvmeq}/add_random" 2>/dev/null || true
+    [[ -w "${nvmeq}/nomerges" ]] && echo 0 > "${nvmeq}/nomerges" 2>/dev/null || true
+done
+for sddev in /sys/block/sd*/queue; do
+    [[ -d "${sddev}" ]] || continue
+    rot="$(cat "${sddev}/rotational" 2>/dev/null || echo 1)"
+    if [[ "${rot}" == "0" ]]; then
+        [[ -w "${sddev}/rq_affinity" ]] && echo 1 > "${sddev}/rq_affinity" 2>/dev/null || true
+        [[ -w "${sddev}/nr_requests" ]] && echo 64 > "${sddev}/nr_requests" 2>/dev/null || true
+        [[ -w "${sddev}/read_ahead_kb" ]] && echo 4096 > "${sddev}/read_ahead_kb" 2>/dev/null || true
+    fi
+done
+
+# 4. Parametri kernel pentru boost permanent Thunderbolt + NVMe DMA
+if [[ -f "${DEFAULT_LIMINE}" ]]; then
+    cp -a "${DEFAULT_LIMINE}" "${DEFAULT_LIMINE}.bak-${TS}"
+    sed -i 's/pcie_aspm\.policy=performance/pcie_aspm=off/g' "${DEFAULT_LIMINE}"
+
+    added=0
+    for param in \
+        "pcie_aspm=off" \
+        "thunderbolt.clx=0" \
+        "intel_iommu=on" \
+        "iommu=pt" \
+        "pci=noaer" \
+        "nvme_core.default_ps_max_latency_us=0" \
+        "nvme.poll_queues=4" \
+        "usbcore.autosuspend=-1"
+    do
+        if ! grep -qF "${param}" "${DEFAULT_LIMINE}"; then
+            echo "KERNEL_CMDLINE[default]+=\" ${param}\"" >> "${DEFAULT_LIMINE}"
+            added=1
+        fi
+    done
+
+    if (( added == 1 )); then
+        echo "🔄 Regenerez imaginile de boot Limine cu noii parametri Thunderbolt Boost..."
+        if command -v limine-update >/dev/null 2>&1; then
+            limine-update
+        fi
+    fi
+fi
+
+if [[ -x /usr/local/sbin/ryoku-limine-nvram-sync ]]; then
+    /usr/local/sbin/ryoku-limine-nvram-sync || true
+fi
+
+echo ""
+echo "✅ Boost Thunderbolt & NVMe aplicat complet!"
+if [[ -d /sys/block/nvme1n1/queue ]]; then
+    echo "   Coada nvme1n1 acum:"
+    for k in scheduler nr_requests rq_affinity read_ahead_kb wbt_lat_usec add_random max_sectors_kb; do
+        printf '   • %-14s = %s\n' "$k" "$(cat "/sys/block/nvme1n1/queue/$k" 2>/dev/null || echo '?')"
+    done
+fi
+command -v boltctl >/dev/null 2>&1 && boltctl list | grep -E "ASMedia|speed|status" | sed 's/^/   /' || true
+echo ""
+echo "   Parametri configurați în ${DEFAULT_LIMINE}:"
+grep "KERNEL_CMDLINE" "${DEFAULT_LIMINE}" | sed 's/^/   • /' || true

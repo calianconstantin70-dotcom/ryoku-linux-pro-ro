@@ -1,69 +1,273 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Instalator universal Ryoku Linux Andrei & Agy Edition (compatibil 100% Ryoku Linux 2 & Omarchy 4.6.1)
+# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.0)
+# Compatibil cu Ryoku Linux 2 (CachyOS + Arch) și Omarchy 4.6.x.
+# NU atinge opencl-amd, /boot/limine.conf și NU include camere private!
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="${HOME}/.ryoku-backup/install-$(date +%Y%m%d-%H%M%S)"
+MODE="menu"
 DRY_RUN=0
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
+SKIP_PLUGINS_CLONE=0
+INSTALL_DEPS=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --all) MODE="all" ;;
+    --ro) MODE="ro" ;;
+    --tools) MODE="tools" ;;
+    --plugins) MODE="plugins" ;;
+    --gaming) MODE="gaming" ;;
+    --no-clone) SKIP_PLUGINS_CLONE=1 ;;
+    --install-deps) INSTALL_DEPS=1 ;;
+    -h|--help)
+      echo "Utilizare: $0 [--all|--ro|--tools|--plugins|--gaming|--dry-run|--no-clone|--install-deps]"
+      exit 0
+      ;;
+  esac
+done
+
+check_deps() {
+  local missing_pkgs=()
+  local check_pairs=(
+    "fzf:fzf"
+    "rsync:rsync"
+    "mpv:mpv"
+    "ffmpeg:ffmpeg"
+    "magick:imagemagick"
+    "vips:libvips"
+    "jq:jq"
+    "git:git"
+    "python3:python"
+    "curl:curl"
+  )
+  for pair in "${check_pairs[@]}"; do
+    local bin="${pair%%:*}"
+    local pkg="${pair##*:}"
+    if ! command -v "${bin}" >/dev/null 2>&1; then
+      missing_pkgs+=("${pkg}")
+    fi
+  done
+  if (( ${#missing_pkgs[@]} > 0 )); then
+    echo "  [INFO] Pachete opționale/recomandate lipsă: ${missing_pkgs[*]}"
+    if [[ "${INSTALL_DEPS}" == "1" ]]; then
+      if [[ "${EUID}" -eq 0 ]]; then
+        pacman -S --needed --noconfirm "${missing_pkgs[@]}" || true
+      elif sudo -n true 2>/dev/null; then
+        sudo pacman -S --needed --noconfirm "${missing_pkgs[@]}" || true
+      else
+        echo "         Rulează manual: sudo pacman -S --needed ${missing_pkgs[*]}"
+      fi
+    else
+      echo "         Pentru funcții complete (fzf, media, camere, capturi), rulează:"
+      echo "         sudo pacman -S --needed ${missing_pkgs[*]}"
+    fi
+  else
+    echo "  [OK] Toate dependențele recomandate sunt instalate!"
+  fi
+}
 
 if pacman -Q ryoku-shell >/dev/null 2>&1; then
   PLATFORM="Ryoku Linux 2"
 elif [[ -d "${HOME}/.local/share/omarchy" ]] || command -v omarchy >/dev/null 2>&1; then
-  PLATFORM="Omarchy 4.6.1"
+  PLATFORM="Omarchy 4.6.x"
 else
   PLATFORM="Arch / CachyOS"
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO (Andrei & Agy Edition) — Platformă: ${PLATFORM}"
+echo "  RYOKU LINUX PRO RO v3.5.0 (Andrei & Agy Edition)"
+echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
 if [[ "${DRY_RUN}" == "1" ]]; then
   echo "[DRY-RUN] Backup -> ${BACKUP_DIR}"
-  echo "[DRY-RUN] Instalare modulară detectată corect pentru ${PLATFORM}."
+  echo "[DRY-RUN] Verificare pachete repo:"
+  echo "  • Unelte ryoku-* fzf: $(find "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf" -maxdepth 1 -type f | wc -l) fișiere"
+  echo "  • Traduceri i18n:     $(find "${SCRIPT_DIR}/traduceri-romana-i18n" -maxdepth 1 -type f | wc -l) fișiere"
+  echo "  • Pluginuri Omarchy:  $(grep -vc '^#' "${SCRIPT_DIR}/pluginuri-omarchy/plugins.txt" 2>/dev/null || echo 0) intrări"
+  echo "  • Configs/keybinds:   $(find "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming" -maxdepth 1 -type f | wc -l) fișiere"
+  check_deps
   exit 0
 fi
 
-OPTS=(
-  "1) Instalare Completă (Unelte + Traducere RO + Bare + Config Gaming + OmaTools)"
-  "2) Doar Traducere 100% Română (i18n)"
-  "3) Doar Unelte ryoku-* & AI Skill OS"
-  "4) Doar Configurări Hyprland, vkBasalt & Gaming"
-  "5) Restaurare din ~/.ryoku-backup/"
-)
-if command -v fzf >/dev/null 2>&1; then
-  CHOICE="$(printf '%s\n' "${OPTS[@]}" | fzf --height=55% --layout=reverse --border=rounded --prompt="Ryoku Pro RO > ")"
-else
-  printf '%s\n' "${OPTS[@]}"
-  read -rp "Alege [1-5]: " idx
-  CHOICE="${OPTS[$((idx-1))]}"
+if [[ "${MODE}" == "menu" ]]; then
+  OPTS=(
+    "1) Instalare Completă (RO + Hook pacman/ryoku + Unelte fzf + Keybinds + Pluginuri Omarchy + Gaming)"
+    "2) Doar Traducere 100% Română (Găsește / Program) + Protecție sudo pacman -Syu & ryoku update"
+    "3) Doar Unelte ryoku-* (fzf: webprog, media-convert MP, camere generic, zen-watch, stop-record)"
+    "4) Doar Pluginuri Omarchy/Nomarchy + Desktop Icons Drag & Drop"
+    "5) Doar Keybinds + Gaming (Steam Vulkan, OmaEdit software, recording 1080p@60, vkBasalt)"
+    "6) Restaurare / Info Backup (~/.ryoku-backup/)"
+  )
+  if command -v fzf >/dev/null 2>&1 && [[ -t 0 ]]; then
+    CHOICE="$(printf '%s\n' "${OPTS[@]}" | fzf --height=55% --layout=reverse --border=rounded --prompt="Ryoku Pro RO > ")" || exit 0
+  else
+    printf '%s\n' "${OPTS[@]}"
+    read -rp "Alege [1-6]: " idx
+    CHOICE="${OPTS[$((idx-1))]}"
+  fi
+  case "${CHOICE}" in
+    1*) MODE="all" ;;
+    2*) MODE="ro" ;;
+    3*) MODE="tools" ;;
+    4*) MODE="plugins" ;;
+    5*) MODE="gaming" ;;
+    6*) echo "Backup-urile sunt în ${HOME}/.ryoku-backup/"; exit 0 ;;
+  esac
 fi
 
-mkdir -p "${BACKUP_DIR}" "${HOME}/.local/bin" "${HOME}/.config/ryoku/i18n" "${HOME}/.ryoku" "${HOME}/.config/vkBasalt"
-cp -a "${HOME}/.config/hypr" "${BACKUP_DIR}/" 2>/dev/null || true
-cp -a "${HOME}/.config/ryoku/i18n" "${BACKUP_DIR}/" 2>/dev/null || true
+mkdir -p "${BACKUP_DIR}" \
+  "${HOME}/.local/bin" \
+  "${HOME}/.local/lib" \
+  "${HOME}/.config/ryoku/i18n" \
+  "${HOME}/.config/quickshell/keys" \
+  "${HOME}/.config/systemd/user" \
+  "${HOME}/.config/fish" \
+  "${HOME}/.config/vkBasalt" \
+  "${HOME}/.config/hypr" \
+  "${HOME}/.ryoku"
 
-case "${CHOICE}" in
-  1*)
-    cp -a "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf"/ryoku* "${HOME}/.local/bin/" 2>/dev/null || true
-    chmod +x "${HOME}/.local/bin"/ryoku* 2>/dev/null || true
-    cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/ro.json" "${HOME}/.config/ryoku/i18n/ro.json" 2>/dev/null || true
-    cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/vkBasalt.conf" "${HOME}/.config/vkBasalt/" 2>/dev/null || true
-    [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]] && "${HOME}/.local/bin/ryoku-aplica-romana" --quiet || true
+[[ -d "${HOME}/.config/hypr" ]] && cp -a "${HOME}/.config/hypr" "${BACKUP_DIR}/" 2>/dev/null || true
+[[ -d "${HOME}/.config/ryoku/i18n" ]] && cp -a "${HOME}/.config/ryoku/i18n" "${BACKUP_DIR}/" 2>/dev/null || true
+[[ -f "${HOME}/.config/quickshell/keys/user-binds.json" ]] && cp -a "${HOME}/.config/quickshell/keys/user-binds.json" "${BACKUP_DIR}/" 2>/dev/null || true
+
+install_ro_and_hooks() {
+  echo "→ Instalez traducerile 100% RO (Program / Găsește) și protecția la update..."
+  cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/ro.json" "${HOME}/.config/ryoku/i18n/ro.json"
+  mkdir -p "${HOME}/.local/share/ryoku/i18n"
+  cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/ro.json" "${HOME}/.local/share/ryoku/i18n/ro.json"
+  if [[ -f "${SCRIPT_DIR}/traduceri-romana-i18n/ryoku-aplica-romana" ]]; then
+    cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/ryoku-aplica-romana" "${HOME}/.local/bin/ryoku-aplica-romana"
+    chmod +x "${HOME}/.local/bin/ryoku-aplica-romana"
+  fi
+  for unit in ryoku-ro-guard.path ryoku-ro-guard.service; do
+    [[ -f "${SCRIPT_DIR}/traduceri-romana-i18n/${unit}" ]] && cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/${unit}" "${HOME}/.config/systemd/user/${unit}"
+  done
+  if [[ -f "${SCRIPT_DIR}/traduceri-romana-i18n/user.fish" ]]; then
+    cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/user.fish" "${HOME}/.config/fish/user.fish"
+  fi
+  # Instalează wrapper-ul omarchy (--no-restart la operații plugin)
+  if [[ -f "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf/omarchy-wrapper" ]]; then
+    mkdir -p "${HOME}/.local/share/ryoku/nomarchy-user/bin"
+    cp -a "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf/omarchy-wrapper" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy"
+    chmod +x "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy"
+    ln -sf "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/bin/omarchy"
+  fi
+  # Hook pacman (doar dacă avem sudo fără parolă sau interactiv; altfel afișează comanda exactă)
+  if [[ -f "${SCRIPT_DIR}/traduceri-romana-i18n/ryoku-romana-pacman-hook" && -f "${SCRIPT_DIR}/traduceri-romana-i18n/99-ryoku-romana.hook" ]]; then
+    if [[ "${EUID}" -eq 0 ]]; then
+      install -m755 "${SCRIPT_DIR}/traduceri-romana-i18n/ryoku-romana-pacman-hook" /usr/local/bin/ryoku-romana-pacman-hook
+      install -Dm644 "${SCRIPT_DIR}/traduceri-romana-i18n/99-ryoku-romana.hook" /etc/pacman.d/hooks/99-ryoku-romana.hook
+      echo "  [OK] Hook pacman instalat în /etc/pacman.d/hooks/99-ryoku-romana.hook"
+    elif sudo -n true 2>/dev/null; then
+      sudo install -m755 "${SCRIPT_DIR}/traduceri-romana-i18n/ryoku-romana-pacman-hook" /usr/local/bin/ryoku-romana-pacman-hook
+      sudo install -Dm644 "${SCRIPT_DIR}/traduceri-romana-i18n/99-ryoku-romana.hook" /etc/pacman.d/hooks/99-ryoku-romana.hook
+      echo "  [OK] Hook pacman instalat cu sudo!"
+    else
+      echo "  [INFO] Pentru protecție automată la sudo pacman -Syu, rulează o dată:"
+      echo "         sudo install -m755 '${SCRIPT_DIR}/traduceri-romana-i18n/ryoku-romana-pacman-hook' /usr/local/bin/ryoku-romana-pacman-hook"
+      echo "         sudo install -Dm644 '${SCRIPT_DIR}/traduceri-romana-i18n/99-ryoku-romana.hook' /etc/pacman.d/hooks/99-ryoku-romana.hook"
+    fi
+  fi
+  # Activează guard-ul systemd user (dacă rulează sesiunea grafică)
+  if systemctl --user daemon-reload >/dev/null 2>&1; then
+    systemctl --user enable --now ryoku-ro-guard.path >/dev/null 2>&1 || true
+    echo "  [OK] ryoku-ro-guard.path activat"
+  fi
+}
+
+install_tools() {
+  echo "→ Instalez toate uneltele ryoku-* (fzf), ryoku-webprog, ryoku-media-convert, ryoku-camere generic..."
+  for f in "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf"/ryoku* "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf"/_ryoku*; do
+    [[ -f "$f" ]] || continue
+    base="$(basename "$f")"
+    if [[ "$base" == "ryoku-camere-core.py" ]]; then
+      cp -a "$f" "${HOME}/.local/lib/ryoku-camere-core.py"
+      chmod +x "${HOME}/.local/lib/ryoku-camere-core.py"
+    else
+      cp -a "$f" "${HOME}/.local/bin/${base}"
+      chmod +x "${HOME}/.local/bin/${base}"
+    fi
+  done
+  [[ -f "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf/RYOKU-SKILL.md" ]] && cp -a "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf/RYOKU-SKILL.md" "${HOME}/.ryoku/RYOKU-SKILL.md"
+  # Wrapper OmaEdit software decode + Steam Vulkan
+  for pair in "omaedit-wrapper:omaedit" "steam-wrapper:steam"; do
+    src="${SCRIPT_DIR}/toate-uneltele-ryoku-fzf/${pair%%:*}"
+    dst="${HOME}/.local/bin/${pair##*:}"
+    if [[ -f "$src" ]]; then
+      cp -a "$src" "$dst"
+      chmod +x "$dst"
+    fi
+  done
+  echo "  [OK] $(find "${HOME}/.local/bin" -maxdepth 1 -name 'ryoku*' | wc -l) unelte instalate în ~/.local/bin/"
+}
+
+install_plugins() {
+  echo "→ Instalez pluginurile Omarchy/Nomarchy + desktop-icons (Drag & Drop)..."
+  if [[ "${SKIP_PLUGINS_CLONE}" == "1" ]]; then
+    local targets=()
+    [[ -d "${HOME}/.config/ryoku/subshells/nomarchy" ]] && targets+=("${HOME}/.config/ryoku/subshells/nomarchy/plugins")
+    if [[ -d "${HOME}/.config/omarchy" || ${#targets[@]} -eq 0 ]]; then
+      targets+=("${HOME}/.config/omarchy/plugins")
+    fi
+    for pd in "${targets[@]}"; do
+      mkdir -p "${pd}/io.github.linuts.desktop-icons"
+      cp -a "${SCRIPT_DIR}/pluginuri-omarchy/io.github.linuts.desktop-icons/"* "${pd}/io.github.linuts.desktop-icons/"
+      echo "  [OK] aplicat io.github.linuts.desktop-icons în ${pd} (mod --no-clone)"
+    done
+  else
+    bash "${SCRIPT_DIR}/pluginuri-omarchy/install-plugins.sh"
+  fi
+}
+
+install_gaming_and_binds() {
+  echo "→ Instalez keybinds (user-binds.json), reguli Hyprland, vkBasalt și profilul gaming de înregistrare..."
+  for fn in user-binds.json; do
+    src="${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/${fn}"
+    if [[ -f "$src" ]]; then
+      sed "s|__RYOKU_HOME__|${HOME}|g" "$src" > "${HOME}/.config/quickshell/keys/${fn}"
+    fi
+  done
+  if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/vkBasalt.conf" ]]; then
+    sed "s|__RYOKU_HOME__|${HOME}|g" "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/vkBasalt.conf" > "${HOME}/.config/vkBasalt/vkBasalt.conf"
+  fi
+  if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/recording.json" && ! -f "${HOME}/.config/ryoku/recording.json" ]]; then
+    cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/recording.json" "${HOME}/.config/ryoku/recording.json"
+  fi
+  if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-game-launch" ]]; then
+    cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-game-launch" "${HOME}/.local/bin/ryoku-game-launch"
+    chmod +x "${HOME}/.local/bin/ryoku-game-launch"
+  fi
+  # NU suprascriem orbește user.lua pe o mașină diferită — oferim backup + referință!
+  if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/user.lua" ]]; then
+    sed "s|__RYOKU_HOME__|${HOME}|g" "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/user.lua" > "${HOME}/.config/hypr/user-ryoku-pro-ro.lua.ref"
+    echo "  [OK] referință Hyprland salvată în ~/.config/hypr/user-ryoku-pro-ro.lua.ref (user.lua existent păstrat intact)"
+  fi
+  if [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]]; then
+    "${HOME}/.local/bin/ryoku-aplica-romana" --quiet --no-restart || true
+  fi
+}
+
+case "${MODE}" in
+  all)
+    check_deps
+    install_tools
+    install_ro_and_hooks
+    install_gaming_and_binds
+    install_plugins
     ;;
-  2*)
-    cp -a "${SCRIPT_DIR}/traduceri-romana-i18n/ro.json" "${HOME}/.config/ryoku/i18n/ro.json" 2>/dev/null || true
+  ro) install_ro_and_hooks ;;
+  tools)
+    check_deps
+    install_tools
     ;;
-  3*)
-    cp -a "${SCRIPT_DIR}/toate-uneltele-ryoku-fzf"/ryoku* "${HOME}/.local/bin/" 2>/dev/null || true
-    chmod +x "${HOME}/.local/bin"/ryoku* 2>/dev/null || true
-    ;;
-  4*)
-    cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/vkBasalt.conf" "${HOME}/.config/vkBasalt/" 2>/dev/null || true
-    ;;
-  5*)
-    echo "Backup-urile disponibile sunt în ~/.ryoku-backup/."
-    ;;
+  plugins) install_plugins ;;
+  gaming) install_gaming_and_binds ;;
 esac
-echo "✅ Operațiune finalizată!"
+
+echo ""
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.0 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."

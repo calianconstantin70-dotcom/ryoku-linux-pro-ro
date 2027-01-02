@@ -1,1 +1,280 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-backup.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY="${HOME}/.local/lib/ryoku_backup.py"
+if [[ "${1:-}" == "--gui" ]]; then
+    shift
+    exec python3 "${PY}" "$@"
+fi
+
+THEME_SH="${HOME}/.local/bin/_ryoku-pkg-theme.sh"
+[[ -f "${THEME_SH}" ]] || { echo "Lipsește ${THEME_SH}"; exit 1; }
+# shellcheck source=/dev/null
+source "${THEME_SH}"
+
+ryoku_ensure_single_tty "Ryoku • Snap & Timemachine (4 TB)" "${HOME}/.local/bin/ryoku-backup" "$@"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+ensure_sudo() {
+    if ! sudo -n true 2>/dev/null; then
+        clear
+        echo "🔐 Autorizare necesară pentru accesarea snapshot-urilor Btrfs / Snapper:"
+        sudo -v
+    fi
+}
+
+create_snapshot_flow() {
+    clear
+    echo "➕ CREEAZĂ SNAPSHOT DE SIGURANȚĂ (TIME MACHINE BTRFS)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    local desc
+    read -r -p "Descriere snapshot [Enter = Snapshot manual Ryoku]: " desc || true
+    [[ -z "${desc}" ]] && desc="Snapshot manual Ryoku"
+    ensure_sudo
+    echo "⏳ Creez snapshot-ul Btrfs și sincronizez bootloader-ul Limine..."
+    if sudo snapper --no-dbus -c root create -t single -d "${desc}"; then
+        sudo limine-snapper-sync || true
+        sudo snapper --no-dbus --csvout -c root list | python3 "${PY}" --cli format-csv >/dev/null || true
+        echo "✅ Snapshot creat și sincronizat în Limine!"
+    else
+        echo "❌ Nu s-a putut crea snapshot-ul."
+    fi
+    ryoku_pkg_pause
+}
+
+restore_single_file_flow() {
+    local sid="$1"
+    local fpath="${2:-}"
+    if [[ -z "${fpath}" ]]; then
+        clear
+        echo "📥 RESTAURARE FIȘIER INDIVIDUAL DIN SNAPSHOT #${sid}"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        read -r -p "Introdu calea absolută (ex: /etc/fstab): " fpath || true
+    fi
+    [[ -z "${fpath}" || "${fpath}" != /* ]] && return 0
+    local src_in_snap="/.snapshots/${sid}/snapshot${fpath}"
+    ensure_sudo
+    if sudo test -e "${src_in_snap}"; then
+        local confirm
+        read -r -p "Restaurezi '${fpath}' din snapshot #${sid}? [d/N]: " confirm || true
+        if [[ "${confirm,,}" == "d" ]]; then
+            sudo cp -a "${src_in_snap}" "${fpath}"
+            echo "✅ Fișier restaurat: ${fpath}"
+        fi
+    else
+        echo "❌ Fișierul nu există în snapshot #${sid}: ${src_in_snap}"
+    fi
+    ryoku_pkg_pause
+}
+
+compare_snapshot_flow() {
+    local sid="$1"
+    ensure_sudo
+    clear
+    echo "⏳ Compar fișierele dintre snapshot #${sid} și sistemul curent (#0)..."
+    local diff_out
+    diff_out="$(sudo snapper --no-dbus -c root status "${sid}..0" 2>&1 || true)"
+    if [[ -z "${diff_out}" ]]; then
+        echo "ℹ️  Nicio diferență între snapshot #${sid} și sistemul curent."
+        ryoku_pkg_pause
+        return 0
+    fi
+    while true; do
+        local pick
+        pick="$(printf '%s\n' "${diff_out}" | fzf \
+            --ansi \
+            --color="${FZF_COLORS}" \
+            --border=rounded \
+            --layout=reverse \
+            --height=90% \
+            --prompt="Diff #${sid}..0 > " \
+            --header="📄 DIFERENȚE SNAPSHOT #${sid} ↔ SISTEM CURENT | ENTER: Restaurează fișierul selectat | SUPER+C: Copiază" || true)"
+        [[ -z "${pick}" ]] && break
+        local fpath
+        fpath="$(printf '%s' "${pick}" | awk '{print $2}')"
+        if [[ -n "${fpath}" && "${fpath}" == /* ]]; then
+            restore_single_file_flow "${sid}" "${fpath}"
+        fi
+    done
+}
+
+rollback_snapshot_flow() {
+    local sid="$1"
+    clear
+    echo "⏪ RESTAURARE COMPLETĂ SISTEM (ROLLBACK LA SNAPSHOT #${sid})"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "⚠️  ATENȚIE: Această acțiune pregătește subvolumul Btrfs pentru revenire la #${sid}"
+    echo "    și actualizează meniul Limine. Va fi necesară o repornire după aplicare."
+    echo ""
+    local confirm
+    read -r -p "Scrie EXACT 'ROLLBACK' pentru a confirma restaurarea la #${sid}: " confirm || true
+    if [[ "${confirm}" != "ROLLBACK" ]]; then
+        echo "ℹ️  Rollback anulat."
+        ryoku_pkg_pause
+        return 0
+    fi
+    ensure_sudo
+    if sudo snapper --no-dbus -c root rollback "${sid}"; then
+        sudo limine-snapper-sync || true
+        echo "✅ Rollback pregătit la #${sid}! Repornește calculatorul pentru a intra în starea restaurată."
+    else
+        echo "❌ Eroare la snapper rollback."
+    fi
+    ryoku_pkg_pause
+}
+
+delete_snapshot_flow() {
+    local sid="$1"
+    clear
+    read -r -p "🗑️  Ștergi definitiv snapshot-ul #${sid}? [d/N]: " confirm || true
+    [[ "${confirm,,}" != "d" ]] && return 0
+    ensure_sudo
+    if sudo snapper --no-dbus -c root delete "${sid}"; then
+        sudo limine-snapper-sync || true
+        echo "✅ Snapshot #${sid} șters."
+    else
+        echo "❌ Nu s-a putut șterge snapshot-ul #${sid}."
+    fi
+    ryoku_pkg_pause
+}
+
+snapshot_actions_menu() {
+    local sid="$1"
+    while true; do
+        local act
+        act="$(printf '%s\n' \
+            "📄 Compară cu Sistemul Curent (snapper status ${sid}..0)" \
+            "📥 Restaurează un Fișier Individual (introducere cale)" \
+            "⏪ Restaurează Sistemul Complet (Rollback la #${sid})" \
+            "🗑️  Șterge Snapshot #${sid}" \
+            "↩️  Înapoi la Cronologie" | fzf \
+            --ansi \
+            --color="${FZF_COLORS}" \
+            --border=rounded \
+            --layout=reverse \
+            --height=70% \
+            --prompt="Snapshot #${sid} > " \
+            --header="🕒 ACȚIUNI SNAPSHOT #${sid} — Apple Time Machine Btrfs" \
+            --preview="python3 '${PY}' --cli snap-preview '${sid}'" \
+            --preview-window="right:55%:wrap" || true)"
+        [[ -z "${act}" || "${act}" == *"Înapoi"* ]] && break
+        case "${act}" in
+            *"Compară"*) compare_snapshot_flow "${sid}" ;;
+            *"Fișier Individual"*) restore_single_file_flow "${sid}" ;;
+            *"Rollback"*) rollback_snapshot_flow "${sid}" ;;
+            *"Șterge"*) delete_snapshot_flow "${sid}"; break ;;
+        esac
+    done
+}
+
+timeline_flow() {
+    ensure_sudo
+    while true; do
+        local formatted
+        formatted="$(sudo snapper --no-dbus --csvout -c root list 2>/dev/null | python3 "${PY}" --cli format-csv || true)"
+        if [[ -z "${formatted}" ]]; then
+            clear
+            echo "⚠️  Nu s-au putut citi snapshot-urile Snapper."
+            ryoku_pkg_pause
+            return 0
+        fi
+        local picked
+        picked="$(printf '%s\n' "${formatted}" | fzf \
+            --ansi \
+            --color="${FZF_COLORS}" \
+            --border=rounded \
+            --layout=reverse \
+            --height=92% \
+            --prompt="Cronologie Time Machine > " \
+            --header="🕒 CRONOLOGIE SNAPSHOT-URI BTRFS (SSD 4 TB) | ENTER: Acțiuni Snapshot | ESC: Meniu" \
+            --preview="python3 '${PY}' --cli snap-preview {}" \
+            --preview-window="right:52%:wrap" || true)"
+        [[ -z "${picked}" ]] && break
+        local sid
+        sid="$(printf '%s' "${picked}" | awk -F'│' '{gsub(/ /,"",$1); print $1}')"
+        if [[ "${sid}" =~ ^[0-9]+$ ]] && (( sid > 0 )); then
+            snapshot_actions_menu "${sid}"
+        elif [[ "${sid}" == "0" ]]; then
+            notify-send -t 1500 "🛡️ Time Machine" "Snapshot #0 este sistemul curent activ." >/dev/null 2>&1 || true
+        fi
+    done
+}
+
+btrfs_space_menu() {
+    clear
+    echo "💽 ANALIZĂ SPAȚIU BTRFS SSD 4 TB & CURĂȚARE"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    ensure_sudo
+    sudo btrfs filesystem usage / 2>/dev/null | head -n 26 || df -h /
+    echo ""
+    read -r -p "Rulezi snapper cleanup number (curățare automată snapshot-uri expirate)? [d/N]: " ans || true
+    if [[ "${ans,,}" == "d" ]]; then
+        sudo snapper --no-dbus -c root cleanup number || true
+        sudo limine-snapper-sync || true
+        echo "✅ Curățare și sincronizare Limine finalizate."
+    fi
+    ryoku_pkg_pause
+}
+
+view_limine_entries() {
+    clear
+    echo "📜 INTRĂRI LIMINE BOOT & SNAPSHOT WATCHER"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    ensure_sudo
+    sudo grep -nE "^/|kernel_path:|cmdline:" /boot/limine.conf 2>/dev/null | head -n 45 || echo "Fișierul /boot/limine.conf nu a fost găsit."
+    echo ""
+    systemctl --no-pager status limine-snapper-watcher.service 2>/dev/null | head -n 8 || true
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice="$(printf '%s\n' \
+        "🕒 Cronologie Apple Time Machine (Browse / Compară / Rollback)" \
+        "➕ Creează Snapshot de Siguranță Acum" \
+        "🔄 Sincronizează Bootloader Limine (limine-snapper-sync)" \
+        "🛡️  Activează / Verifică Limine Snapshot Watcher" \
+        "💽 Analiză Spațiu Btrfs 4 TB & Curățare Snapshot-uri" \
+        "📜 Vezi Intrările Limine de Boot (/boot/limine.conf)" \
+        "🚪 Ieși" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=92% \
+        --prompt="Time Machine > " \
+        --header="🕰️ RYOKU SNAP & TIMEMACHINE • Btrfs / Snapper / Limine (SSD 4 TB)" \
+        --preview="python3 '${PY}' --cli summary" \
+        --preview-window="right:54%:wrap" \
+        --bind="f5:refresh-preview" || true)"
+
+    [[ -z "${choice}" || "${choice}" == *"Ieși"* ]] && exit 0
+
+    case "${choice}" in
+        *"Cronologie"*)
+            timeline_flow
+            ;;
+        *"Creează Snapshot"*)
+            create_snapshot_flow
+            ;;
+        *"Sincronizează Bootloader"*)
+            clear
+            ensure_sudo
+            sudo limine-snapper-sync
+            echo "✅ Limine sincronizat cu snapshot-urile Btrfs!"
+            ryoku_pkg_pause
+            ;;
+        *"Limine Snapshot Watcher"*)
+            clear
+            ensure_sudo
+            sudo systemctl enable --now limine-snapper-watcher.service
+            systemctl --no-pager status limine-snapper-watcher.service | head -n 10
+            ryoku_pkg_pause
+            ;;
+        *"Analiză Spațiu"*)
+            btrfs_space_menu
+            ;;
+        *"Intrările Limine"*)
+            view_limine_entries
+            ;;
+    esac
+done

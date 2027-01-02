@@ -1,1 +1,199 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-hud.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY="${HOME}/.local/lib/ryoku_hud.py"
+case "${1:-}" in
+    --preset|--cli|--gui)
+        if [[ "${1:-}" == "--gui" ]]; then
+            shift
+        fi
+        exec python3 "${PY}" "$@"
+        ;;
+esac
+
+THEME_SH="${HOME}/.local/bin/_ryoku-pkg-theme.sh"
+[[ -f "${THEME_SH}" ]] || { echo "Lipsește ${THEME_SH}"; exit 1; }
+# shellcheck source=/dev/null
+source "${THEME_SH}"
+
+ryoku_ensure_single_tty "Ryoku • GameBar & FPS Overlay" "${HOME}/.local/bin/ryoku-hud" "$@"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+apply_fan_rpm() {
+    local rpm="$1"
+    local pct
+    pct="$(python3 -c "print(round(max(60.0, min(100.0, (${rpm}/4200.0)*100.0)), 1))")"
+    local warn_pct
+    warn_pct="$(python3 -c "print(max(${pct}, 93.0))")"
+    echo "⏳ Aplic ținta AppleSMC ~${rpm} RPM (${pct}%)..."
+    sudo sed -i -E \
+        "s/^IDLE_PCT=.*/IDLE_PCT=${pct}/; s/^WARN_PCT=.*/WARN_PCT=${warn_pct}/; s/^MAX_PCT=.*/MAX_PCT=100.0/" \
+        /etc/imac-fanctl70.conf
+    sudo systemctl restart imac-fanctl70
+    echo "✅ Ventilator iMac19,1 setat la ~${rpm} RPM (${pct}%)."
+    ryoku_pkg_pause
+}
+
+boost_games() {
+    local pids count=0
+    pids="$(pgrep -f 'WorldOfWarships|Modern Warships|\.exe|wineserver' || true)"
+    for pid in ${pids}; do
+        [[ "${pid}" =~ ^[0-9]+$ ]] || continue
+        renice -n -10 -p "${pid}" >/dev/null 2>&1 || true
+        ionice -c 2 -n 0 -p "${pid}" >/dev/null 2>&1 || true
+        count=$((count + 1))
+    done
+    echo "⚡ Prioritate CPU (renice -10) și I/O (Best-Effort 0) aplicată pe ${count} procese de joc."
+    ryoku_pkg_pause
+}
+
+choose_mangohud_pos() {
+    local pos
+    pos="$(printf '%s\n' \
+        "top-left       │ Stânga Sus (Implicit)" \
+        "top-right      │ Dreapta Sus" \
+        "bottom-left    │ Stânga Jos" \
+        "bottom-right   │ Dreapta Jos" \
+        "top-center     │ Centru Sus" \
+        "Înapoi" | fzf --ansi --color="${FZF_COLORS}" --border=rounded --height=55% \
+        --prompt="Poziție MangoHud > " \
+        --header="📍 Alege colțul ecranului pentru OSD-ul MangoHud (F12 în joc)" || true)"
+    [[ -z "${pos}" || "${pos}" == "Înapoi" ]] && return 0
+    local code="${pos%% *}"
+    local cur_mode
+    cur_mode="$(python3 -c "import sys; sys.path.insert(0, '${HOME}/.local/lib'); import ryoku_hud as h; print(h.current_mangohud_mode())")"
+    [[ "${cur_mode}" == "necunoscut" || "${cur_mode}" == "off" ]] && cur_mode="minimal"
+    python3 "${PY}" --preset "${cur_mode}" "${code}"
+    echo "✅ Poziția MangoHud a fost mutată la: ${code} (preset: ${cur_mode})"
+    ryoku_pkg_pause
+}
+
+set_custom_fan() {
+    clear
+    echo "🎚️  TURATIE PERSONALIZATĂ VENTILATOR iMac19,1 (2700 – 4200 RPM)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    local rpm
+    read -r -p "Introdu RPM dorit (ex: 3800, 3950, 4100) [Enter = anulare]: " rpm || true
+    [[ -z "${rpm}" ]] && return 0
+    if [[ ! "${rpm}" =~ ^[0-9]+$ ]] || (( rpm < 2700 || rpm > 4200 )); then
+        echo "⚠️  Valoare invalidă! Introdu un număr între 2700 și 4200."
+        ryoku_pkg_pause
+        return 0
+    fi
+    apply_fan_rpm "${rpm}"
+}
+
+pregame_cleanup() {
+    clear
+    echo "🧹 PREGĂTIRE SISTEM PRE-MECI (SSD 4 TB & RAM)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    sync
+    sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches' || true
+    systemctl --user restart gamemoded.service 2>/dev/null || true
+    echo "✅ Cache RAM eliberat (drop_caches=3)."
+    echo "✅ GameMode verificat:"
+    systemctl --user --no-pager status gamemoded.service 2>/dev/null | head -n 6 || true
+    free -h
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice="$(printf '%s\n' \
+        "📺 Monitor Live FPS / GPU / Temp (Refresh 1s)" \
+        "📊 MangoHud: Minimal (FPS + Temp CPU/GPU)" \
+        "📈 MangoHud: Complet Pro (Frametime, VRAM, RAM, Fan)" \
+        "🎯 MangoHud: E-Sports Ultra-Curat (Bară compactă)" \
+        "🚫 MangoHud: Dezactivat (Off)" \
+        "📍 MangoHud: Schimbă Poziția pe Ecran" \
+        "🔥 GPU AMD: Forțează HIGH + 3D_FULL_SCREEN (FPS Maxim)" \
+        "⚖️  GPU AMD: Revenire AUTO (Desktop silențios)" \
+        "⚡ Boost Prioritate CPU/I-O pe Jocurile Active" \
+        "🌀 Ventilator AppleSMC: Gaming (3900 RPM)" \
+        "❄️  Ventilator AppleSMC: Turbo Max (4200 RPM)" \
+        "🤫 Ventilator AppleSMC: Silențios (3600 RPM)" \
+        "🎚️  Ventilator AppleSMC: RPM Personalizat (2700–4200)" \
+        "🧹 Eliberare Cache RAM Pre-Meci & GameMode" \
+        "🎨 Deschide Ryoku AMD Adrenalin (ryoku-amd)" \
+        "🖥️  Deschide Ryoku iMac Care (ryoku-imac-care)" \
+        "🚪 Ieși" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=94% \
+        --prompt="GameBar HUD > " \
+        --header="🎮 RYOKU GAMEBAR & FPS OVERLAY • MangoHud (F12) • RADV Pro • AppleSMC | F5: Refresh | CTRL+R: Boost" \
+        --preview="python3 '${PY}' --cli preview" \
+        --preview-window="right:54%:wrap" \
+        --bind="f5:refresh-preview" \
+        --bind="ctrl-r:execute(for p in \$(pgrep -f 'WorldOfWarships|Modern Warships|\.exe|wineserver'); do renice -n -10 -p \$p >/dev/null 2>&1 || true; done; notify-send -t 1500 '⚡ GameBar HUD' 'Boost prioritate aplicat!')+refresh-preview" || true)"
+
+    [[ -z "${choice}" || "${choice}" == *"Ieși"* ]] && exit 0
+
+    case "${choice}" in
+        *"Monitor Live"*)
+            python3 "${PY}" --cli live
+            ;;
+        *"Minimal"*)
+            python3 "${PY}" --preset minimal
+            notify-send -t 1500 "📊 MangoHud" "Preset Minimal activat (F12 în joc)" >/dev/null 2>&1 || true
+            ;;
+        *"Complet Pro"*)
+            python3 "${PY}" --preset full
+            notify-send -t 1500 "📈 MangoHud" "Preset Complet Pro activat" >/dev/null 2>&1 || true
+            ;;
+        *"E-Sports"*)
+            python3 "${PY}" --preset esports
+            notify-send -t 1500 "🎯 MangoHud" "Preset E-Sports activat" >/dev/null 2>&1 || true
+            ;;
+        *"Dezactivat"*)
+            python3 "${PY}" --preset off
+            notify-send -t 1500 "🚫 MangoHud" "Overlay dezactivat" >/dev/null 2>&1 || true
+            ;;
+        *"Schimbă Poziția"*)
+            choose_mangohud_pos
+            ;;
+        *"HIGH + 3D_FULL_SCREEN"*)
+            clear
+            sudo /usr/bin/ryoku-game-tune apply || true
+            sudo /usr/lib/gamemode/gpuclockctl 1 set high || true
+            echo "✅ Radeon Pro 580X blocat pe HIGH + 3D_FULL_SCREEN!"
+            ryoku_pkg_pause
+            ;;
+        *"Revenire AUTO"*)
+            clear
+            sudo /usr/lib/gamemode/gpuclockctl 1 set auto || true
+            sudo /usr/bin/ryoku-game-tune restore || true
+            echo "✅ Radeon Pro 580X readus pe profil AUTO."
+            ryoku_pkg_pause
+            ;;
+        *"Boost Prioritate"*)
+            clear
+            boost_games
+            ;;
+        *"Gaming (3900 RPM)"*)
+            clear
+            apply_fan_rpm 3900
+            ;;
+        *"Turbo Max (4200 RPM)"*)
+            clear
+            apply_fan_rpm 4200
+            ;;
+        *"Silențios (3600 RPM)"*)
+            clear
+            apply_fan_rpm 3600
+            ;;
+        *"RPM Personalizat"*)
+            set_custom_fan
+            ;;
+        *"Eliberare Cache RAM"*)
+            pregame_cleanup
+            ;;
+        *"ryoku-amd"*)
+            exec "${HOME}/.local/bin/ryoku-amd"
+            ;;
+        *"ryoku-imac-care"*)
+            exec "${HOME}/.local/bin/ryoku-imac-care"
+            ;;
+    esac
+done

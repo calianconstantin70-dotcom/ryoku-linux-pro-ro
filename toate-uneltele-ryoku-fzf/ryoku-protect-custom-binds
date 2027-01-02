@@ -30,13 +30,13 @@ if [[ ! -f "${USER_LUA}" ]] && [[ -f "${STATE_DIR}/user.lua.golden" ]]; then
     changed=1
 elif [[ -f "${USER_LUA}" ]]; then
     if ! grep -q "SUPER + ALT + N" "${USER_LUA}" || ! grep -q "ryoku-camere" "${USER_LUA}"; then
-        cat >> "${USER_LUA}" <<'EOF'
+        cat >> "${USER_LUA}" <<EOF
 
 -- Protecție automată SUPER + ALT + N -> ryoku-camere
 hl.unbind("SUPER + ALT + N")
-hl.bind("SUPER + ALT + N",  hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-open 'Ryoku • Camere Supraveghere DDMs' /home/andrei15/.local/bin/ryoku-camere"))
+hl.bind("SUPER + ALT + N",  hl.dsp.exec_cmd("${HOME}/.local/bin/ryoku-open 'Ryoku • Camere Supraveghere DDMs' ${HOME}/.local/bin/ryoku-camere"))
 hl.unbind("SUPER + MOD5 + N")
-hl.bind("SUPER + MOD5 + N", hl.dsp.exec_cmd("/home/andrei15/.local/bin/ryoku-open 'Ryoku • Camere Supraveghere DDMs' /home/andrei15/.local/bin/ryoku-camere"))
+hl.bind("SUPER + MOD5 + N", hl.dsp.exec_cmd("${HOME}/.local/bin/ryoku-open 'Ryoku • Camere Supraveghere DDMs' ${HOME}/.local/bin/ryoku-camere"))
 EOF
         changed=1
     fi

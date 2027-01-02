@@ -1,1 +1,194 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-nikon-pro.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY="${HOME}/.local/lib/ryoku_nikon_pro.py"
+if [[ "${1:-}" == "--gui" ]]; then
+    shift
+    exec python3 "${PY}" "$@"
+fi
+
+THEME_SH="${HOME}/.local/bin/_ryoku-pkg-theme.sh"
+[[ -f "${THEME_SH}" ]] || { echo "Lipsește ${THEME_SH}"; exit 1; }
+# shellcheck source=/dev/null
+source "${THEME_SH}"
+
+ryoku_ensure_single_tty "Ryoku • Studio Nikon D7500 & OmaRAW" "${HOME}/.local/bin/ryoku-nikon-pro" "$@"
+FZF_COLORS="$(ryoku_pkg_fzf_colors)"
+
+NIKON_DEST="${HOME}/Poze/Nikon-D7500"
+EXPORT_DEST="${HOME}/Poze/Export-WhatsApp-Web"
+OMARAW_CATALOG="${HOME}/.local/share/omaraw/catalog.db"
+mkdir -p "${NIKON_DEST}" "${EXPORT_DEST}"
+
+CURRENT_SOURCE="$(python3 "${PY}" --cli list-sources | head -n 1 || true)"
+[[ -z "${CURRENT_SOURCE}" || ! -d "${CURRENT_SOURCE}" ]] && CURRENT_SOURCE="${NIKON_DEST}"
+
+choose_source() {
+    local sources pick custom
+    sources="$(python3 "${PY}" --cli list-sources || true)"
+    pick="$(printf '%s\n📂 Introdu altă cale manual...\n↩️  Înapoi\n' "${sources}" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=65% \
+        --prompt="Sursă Foto > " \
+        --header="💾 Alege cardul SD Nikon D7500 sau folderul foto activ" || true)"
+    [[ -z "${pick}" || "${pick}" == *"Înapoi"* ]] && return 0
+    if [[ "${pick}" == *"altă cale"* ]]; then
+        clear
+        read -r -p "Cale completă folder (ex: /run/media/${USER}/NIKON/DCIM): " custom || true
+        [[ -d "${custom}" ]] && CURRENT_SOURCE="${custom}" || { echo "⚠️ Folder inexistent."; ryoku_pkg_pause; }
+    elif [[ -d "${pick}" ]]; then
+        CURRENT_SOURCE="${pick}"
+    fi
+}
+
+browse_photos() {
+    while true; do
+        local list
+        list="$(python3 "${PY}" --cli list-photos "${CURRENT_SOURCE}" || true)"
+        if [[ -z "${list}" ]]; then
+            clear
+            echo "⚠️  Nicio fotografie .NEF/.JPG/.PNG găsită în: ${CURRENT_SOURCE}"
+            ryoku_pkg_pause
+            return 0
+        fi
+        local picked
+        picked="$(printf '%s\n' "${list}" | fzf \
+            --multi \
+            --ansi \
+            --color="${FZF_COLORS}" \
+            --border=rounded \
+            --layout=reverse \
+            --height=94% \
+            --prompt="Foto D7500 > " \
+            --header="📷 ${CURRENT_SOURCE} | TAB: Selectează multiple | ENTER: Export/Acțiuni | CTRL+V: Omaview" \
+            --preview="python3 '${PY}' --cli photo-preview {}" \
+            --preview-window="right:52%:wrap" \
+            --bind="ctrl-v:execute-silent(p=\$(printf %s {} | awk -F'│' '{print \$NF}' | xargs); omaview \"\$p\" >/dev/null 2>&1 &)" || true)"
+        [[ -z "${picked}" ]] && break
+
+        local paths=()
+        while IFS= read -r line; do
+            local p
+            p="$(printf '%s' "${line}" | awk -F'│' '{print $NF}' | xargs)"
+            [[ -n "${p}" && -f "${p}" ]] && paths+=("${p}")
+        done <<< "${picked}"
+        [[ ${#paths[@]} -eq 0 ]] && continue
+
+        local act
+        act="$(printf '%s\n' \
+            "📱 Export WhatsApp (1600px JPEG) — ${#paths[@]} fișier(e)" \
+            "🌐 Export Web HD (2048px JPEG) — ${#paths[@]} fișier(e)" \
+            "🖼️  Deschide în Omaview (Media Viewer)" \
+            "🎞️  Convertește cu Ryoku Media Convert" \
+            "📂 Deschide Folderul Exporturi" \
+            "↩️  Înapoi la Lista Foto" | fzf \
+            --ansi \
+            --color="${FZF_COLORS}" \
+            --border=rounded \
+            --layout=reverse \
+            --height=60% \
+            --prompt="Acțiune (${#paths[@]}) > " \
+            --header="⚡ Acțiuni pentru selecția curentă (${#paths[@]} fotografii)" || true)"
+        [[ -z "${act}" || "${act}" == *"Înapoi"* ]] && continue
+
+        case "${act}" in
+            *"WhatsApp"*)
+                clear
+                python3 "${PY}" --cli export 1600 "${paths[@]}"
+                ryoku_pkg_pause
+                ;;
+            *"Web HD"*)
+                clear
+                python3 "${PY}" --cli export 2048 "${paths[@]}"
+                ryoku_pkg_pause
+                ;;
+            *"Omaview"*)
+                nohup omaview "${paths[0]}" >/dev/null 2>&1 &
+                ;;
+            *"Media Convert"*)
+                exec "${HOME}/.local/bin/ryoku-media-convert" "${paths[0]}"
+                ;;
+            *"Folderul Exporturi"*)
+                nohup nautilus "${EXPORT_DEST}" >/dev/null 2>&1 &
+                ;;
+        esac
+    done
+}
+
+import_to_omaraw() {
+    clear
+    echo "🗂️  IMPORT ÎN CATALOGUL OMARAW"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    if pgrep -x "omaraw" >/dev/null 2>&1; then
+        echo "⚠️  OmaRAW rulează deja. Închide fereastra OmaRAW înainte de importul automat în catalog."
+        ryoku_pkg_pause
+        return 0
+    fi
+    echo "⏳ Import folderul: ${CURRENT_SOURCE}"
+    "${HOME}/.local/bin/omaraw" --catalog "${OMARAW_CATALOG}" import "${CURRENT_SOURCE}" --mode add || true
+    ryoku_pkg_pause
+}
+
+while true; do
+    choice="$(printf '%s\n' \
+        "🖼️  Răsfoiește Fotografii RAW/JPG (${CURRENT_SOURCE})" \
+        "📂 Alege / Scanează Sursă Card SD Nikon D7500" \
+        "📥 Importă de pe Card SD cu Verificare SHA-256" \
+        "📦 Exportă Tot Folderul Curent (WhatsApp 1600px)" \
+        "🗂️  Importă Folderul Curent în Catalogul OmaRAW" \
+        "🎨 Deschide OmaRAW Studio" \
+        "🎞️  Deschide Ryoku Media Convert" \
+        "📁 Deschide Folderul Exporturi (GNOME Files)" \
+        "🚪 Ieși" | fzf \
+        --ansi \
+        --color="${FZF_COLORS}" \
+        --border=rounded \
+        --layout=reverse \
+        --height=94% \
+        --prompt="Nikon Pro > " \
+        --header="📷 RYOKU STUDIO NIKON D7500 & OMARAW • Sursă: ${CURRENT_SOURCE} | F5: Refresh" \
+        --preview="python3 '${PY}' --cli summary" \
+        --preview-window="right:52%:wrap" \
+        --bind="f5:refresh-preview" || true)"
+
+    [[ -z "${choice}" || "${choice}" == *"Ieși"* ]] && exit 0
+
+    case "${choice}" in
+        *"Răsfoiește"*)
+            browse_photos
+            ;;
+        *"Alege / Scanează"*)
+            choose_source
+            ;;
+        *"Importă de pe Card"*)
+            clear
+            python3 "${PY}" --cli import-sd "${CURRENT_SOURCE}"
+            ryoku_pkg_pause
+            ;;
+        *"Exportă Tot Folderul"*)
+            clear
+            mapfile -t all_imgs < <(python3 "${PY}" --cli list-photos "${CURRENT_SOURCE}" | head -n 60 | awk -F'│' '{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $NF); print $NF}')
+            if [[ ${#all_imgs[@]} -gt 0 ]]; then
+                python3 "${PY}" --cli export 1600 "${all_imgs[@]}"
+            else
+                echo "⚠️  Nicio imagine de exportat."
+            fi
+            ryoku_pkg_pause
+            ;;
+        *"Catalogul OmaRAW"*)
+            import_to_omaraw
+            ;;
+        *"OmaRAW Studio"*)
+            nohup omaraw >/dev/null 2>&1 &
+            ;;
+        *"Media Convert"*)
+            exec "${HOME}/.local/bin/ryoku-media-convert" "${CURRENT_SOURCE}"
+            ;;
+        *"Folderul Exporturi"*)
+            nohup nautilus "${EXPORT_DEST}" >/dev/null 2>&1 &
+            ;;
+    esac
+done

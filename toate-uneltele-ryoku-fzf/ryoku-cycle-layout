@@ -134,7 +134,7 @@ PY
 
 printf '%s\n' "${next}" > "${STATE_FILE}"
 if [[ "${next}" == "floating" ]]; then
-    nohup setsid -f /home/andrei15/.local/bin/ryoku-floating-watcher >/dev/null 2>&1 </dev/null &
+    nohup setsid -f ${HOME}/.local/bin/ryoku-floating-watcher >/dev/null 2>&1 </dev/null &
 fi
 
 case "${next}" in

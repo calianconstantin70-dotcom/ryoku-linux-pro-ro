@@ -1,1 +1,72 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-prep-thunderbolt-boot.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pregătire sistem Ryoku Linux pentru boot de pe SSD extern NVMe Thunderbolt/USB
+# Rulează cu: sudo ~/.local/bin/ryoku-prep-thunderbolt-boot
+
+if [[ ${EUID} -ne 0 ]]; then
+    exec sudo "$0" "$@"
+fi
+
+TS="$(date +%Y%m%d-%H%M%S)"
+echo "⚡ Pregătire boot Thunderbolt / USB NVMe pe Ryoku Linux..."
+
+# 1. Pachete necesare (gptfdisk pentru sgdisk, cloud-guest-utils pentru growpart, bolt pentru Thunderbolt)
+pacman -S --needed --noconfirm gptfdisk cloud-guest-utils bolt || pacman -S --needed gptfdisk cloud-guest-utils bolt
+systemctl enable --now bolt >/dev/null 2>&1 || true
+
+# 2. Regulă udev de autorizare automată Thunderbolt (inclusă și în initramfs!)
+UDEV_RULE="/etc/udev/rules.d/99-thunderbolt-auto.rules"
+if [[ -f "${UDEV_RULE}" ]]; then
+    cp -a "${UDEV_RULE}" "${UDEV_RULE}.bak-${TS}"
+fi
+cat > "${UDEV_RULE}" << 'EOF'
+# Autorizare automată dispozitive Thunderbolt / USB4 (necesară pentru boot și rack NVMe pe iMac19,1)
+ACTION=="add", SUBSYSTEM=="thunderbolt", ATTR{authorized}=="0", ATTR{authorized}="1"
+EOF
+
+# 3. Drop-in mkinitcpio pentru module Thunderbolt/NVMe/USB + regula udev în initramfs
+DROPIN="/etc/mkinitcpio.conf.d/99-thunderbolt-boot.conf"
+if [[ -f "${DROPIN}" ]]; then
+    cp -a "${DROPIN}" "${DROPIN}.bak-${TS}"
+fi
+cat > "${DROPIN}" << 'EOF'
+# Module obligatorii pentru boot de pe SSD NVMe extern Thunderbolt / USB4 / USB 3.2
+MODULES+=(thunderbolt nvme nvme_core xhci_pci xhci_hcd uas usb_storage btrfs)
+FILES+=(/etc/udev/rules.d/99-thunderbolt-auto.rules)
+EOF
+
+# 4. Verificare hook block înainte de filesystems
+if grep -qE '^HOOKS=.*\bblock\b.*\bfilesystems\b' /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null; then
+    echo "✅ Hook-ul 'block' este configurat înainte de 'filesystems'."
+else
+    echo "⚠️  Atenție: verifică ordinea HOOKS=(... block ... filesystems ...) în /etc/mkinitcpio.conf!"
+fi
+
+# 5. Regenerare imagini initramfs / UKI + fallback EFI (EFI/BOOT/BOOTX64.EFI)
+echo "🔄 Regenerez imaginile de boot și bootloader-ul Limine (EFI/BOOT/BOOTX64.EFI)..."
+if command -v limine-update >/dev/null 2>&1; then
+    limine-update
+else
+    mkinitcpio -P
+    if command -v limine-install >/dev/null 2>&1; then
+        limine-install --no-efi-register
+    fi
+fi
+
+# 6. Verificare finală BOOTX64.EFI și module în initramfs
+if [[ -f /boot/EFI/BOOT/BOOTX64.EFI ]]; then
+    echo "✅ Bootloader fallback EFI prezent: /boot/EFI/BOOT/BOOTX64.EFI"
+else
+    echo "❌ Lipsește /boot/EFI/BOOT/BOOTX64.EFI! Verifică /boot/EFI/."
+fi
+
+for uki in /boot/EFI/Linux/*.efi /boot/initramfs-*.img; do
+    [[ -f "${uki}" ]] || continue
+    echo "🔍 Verific module în: $(basename "${uki}")"
+    lsinitcpio "${uki}" 2>/dev/null | grep -E '(thunderbolt|nvme|xhci|uas|usb-storage|99-thunderbolt-auto)' | head -n 15 || true
+done
+
+echo ""
+echo "🎉 Gata! Sistemul este pregătit pentru clonare cu FoxClone și boot de pe rack-ul Thunderbolt 4TB."
+echo "👉 După ce bootezi de pe noul SSD de 4TB, rulează: ryoku-extinde-4tb"

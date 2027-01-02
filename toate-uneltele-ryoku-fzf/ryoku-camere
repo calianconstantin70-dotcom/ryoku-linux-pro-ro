@@ -588,6 +588,98 @@ selective_grid_menu() {
     fi
 }
 
+remote_access_menu() {
+    while true; do
+        local pick
+        pick="$(
+            printf '%s\n' \
+                "📊 Stare Acces LAN vs Distanță (verificare live)" \
+                "🔄 Mod: AUTOMAT (LAN acasă → Distanță când ești plecat)" \
+                "🏠 Mod: Doar LAN (rețeaua locală)" \
+                "🌍 Mod: Doar Distanță (VPN / Tailscale / DDNS)" \
+                "⚙️  Configurează adresă de la distanță pentru un DVR" \
+                "🗑️  Șterge adresa de la distanță a unui DVR" \
+                "🔒 Ghid & Instalare Tailscale (Recomandat — fără porturi deschise)" \
+                "⬅️  Înapoi în meniu" | fzf \
+                --layout=reverse --border=rounded \
+                --border-label=" 🌍 Acces Camere de la Distanță (VPN / Tailscale / DDNS) " \
+                --prompt="Alege ❯ " --color="${FZF_COLORS}"
+        )" || return 0
+        case "${pick}" in
+            *"Stare Acces"*)
+                clear
+                python3 "${CORE}" remote-status
+                ryoku_pkg_pause
+                ;;
+            *"Mod: AUTOMAT"*)
+                python3 "${CORE}" remote-set-mode auto
+                ryoku_pkg_pause
+                ;;
+            *"Doar LAN"*)
+                python3 "${CORE}" remote-set-mode lan
+                ryoku_pkg_pause
+                ;;
+            *"Doar Distanță"*)
+                python3 "${CORE}" remote-set-mode remote
+                ryoku_pkg_pause
+                ;;
+            *"Configurează adresă"*)
+                local dvr_line lan_ip def_port rem_host rem_port
+                dvr_line="$(python3 "${CORE}" remote-list-dvrs | fzf --layout=reverse --border=rounded --border-label=" Alege DVR-ul " --color="${FZF_COLORS}" || true)"
+                [[ -n "${dvr_line}" ]] || continue
+                lan_ip="$(printf '%s' "${dvr_line}" | awk -F'\t' '{print $1}')"
+                def_port="$(printf '%s' "${dvr_line}" | awk -F'\t' '{print $2}')"
+                clear
+                echo "🌍 Configurare acces de la distanță pentru DVR ${lan_ip}"
+                echo "   (Poate fi IP Tailscale, domeniu DDNS sau IP public prin VPN/router)"
+                echo "   NOTA: Datele se salvează strict local în ~/.config/ryoku-camere/remote.json (0600)."
+                echo ""
+                read -r -p "Adresă / domeniu de la distanță: " rem_host || true
+                [[ -n "${rem_host}" ]] || continue
+                read -r -p "Port RTSP la distanță [${def_port:-554}]: " rem_port || true
+                rem_port="${rem_port:-${def_port:-554}}"
+                python3 "${CORE}" remote-set-host "${lan_ip}" "${rem_host}" "${rem_port}"
+                ryoku_pkg_pause
+                ;;
+            *"Șterge adresa"*)
+                local dvr_line lan_ip
+                dvr_line="$(python3 "${CORE}" remote-list-dvrs | fzf --layout=reverse --border=rounded --border-label=" Alege DVR-ul de șters " --color="${FZF_COLORS}" || true)"
+                [[ -n "${dvr_line}" ]] || continue
+                lan_ip="$(printf '%s' "${dvr_line}" | awk -F'\t' '{print $1}')"
+                python3 "${CORE}" remote-clear-host "${lan_ip}"
+                ryoku_pkg_pause
+                ;;
+            *"Tailscale"*)
+                clear
+                echo "🔒 ACCES SIGUR DE LA DISTANȚĂ CU TAILSCALE (RECOMANDAT)"
+                echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                echo "Când iei iMac-ul cu tine și ești plecat de acasă/magazin,"
+                echo "camerele din LAN nu pot fi văzute direct de pe internet decât"
+                echo "dacă există un tunel sigur la locația camerelor:"
+                echo "  1) Varianta CEA MAI SIGURĂ (fără porturi deschise):"
+                echo "     • Instalează Tailscale pe iMac ȘI pe un PC mic / Raspberry Pi /"
+                echo "       router care rămâne pornit acasă/la magazin (subnet router)."
+                echo "     • Pe dispozitivul de acasă: sudo tailscale up --advertise-routes=<subrețea_LAN>/24"
+                echo "     • După aprobare în consola Tailscale, camerele merg direct și din"
+                echo "       celălalt capăt al lumii!"
+                echo "  2) Varianta ALTERNATIVĂ: WireGuard VPN pe routerul de acasă/magazin."
+                echo "  3) Varianta DDNS/Port-Forward RTSP: setezi aici domeniul DDNS și portul."
+                echo ""
+                if ! command -v tailscale >/dev/null 2>&1; then
+                    read -r -p "Vrei să instalezi Tailscale pe iMac acum? [d/N] " yn || true
+                    if [[ "${yn}" == [dDyY]* ]]; then
+                        sudo pacman -S --needed tailscale && sudo systemctl enable --now tailscaled && sudo tailscale up || true
+                    fi
+                else
+                    tailscale status 2>&1 || true
+                fi
+                ryoku_pkg_pause
+                ;;
+            *"Înapoi"*) return 0 ;;
+        esac
+    done
+}
+
 has_saved_cams() {
     python3 - "${CONF}" <<'PY'
 import json, os, sys
@@ -615,6 +707,7 @@ while true; do
             "🧩 Mod Multi-Cameră Grid (TOATE 7 camerele online • Clic → Ecran mare cu ‹ / ›)" \
             "🎛️  Mod Multi-Cameră Grid Selectiv (Alegi cu TAB ce camere vezi)" \
             "🔎 Scanare Automată Rețea (Găsește singur DVR & camere DDM's)" \
+            "🌍 Acces de la Distanță (Vezi camerele și când ești plecat • Tailscale/VPN/DDNS)" \
             "🎤 Detectează Microfoane Camere (Refresh Audio ON)" \
             "📂 Deschide Capturi & Înregistrări DDM's" \
             "📦 Verifică / Instalează Dependențe (mpv, ffmpeg, nmap...)" \
@@ -650,6 +743,7 @@ while true; do
             ryoku_pkg_pause
             ;;
         *"Scanare Automată"*) scan_and_add ;;
+        *"Acces de la Distanță"*) remote_access_menu ;;
         *"Detectează Microfoane"*)
             clear
             echo "🎤 Detectez microfoanele active pe toate camerele salvate..."

@@ -1,0 +1,19 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = ryoku*
+Target = omarchy*
+Target = ryostore*
+Target = omaimage
+Target = omapdf*
+Target = quickshell*
+Target = hyprland*
+Target = corectrl*
+Target = vkbasalt*
+Target = steam*
+
+[Action]
+Description = Păstrare traduceri română, setări gaming și pornire unică a shell-ului...
+When = PostTransaction
+Exec = /usr/local/bin/ryoku-romana-pacman-hook

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.linuts.desktop-icons",
+  "name": "Iconițe Desktop",
+  "version": "1.0.0",
+  "author": "Alexander Libby",
+  "license": "MIT",
+  "entryPoints": {
+    "service": "DesktopIcons.qml"
+  },
+  "kinds": [
+    "service"
+  ],
+  "description": "Afișează fișierele, discurile și dosarele de pe Desktop cu meniu clic dreapta."
+}

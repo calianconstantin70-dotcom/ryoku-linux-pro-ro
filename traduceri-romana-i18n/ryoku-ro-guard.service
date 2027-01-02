@@ -1,0 +1,14 @@
+[Unit]
+Description=Reaplică traducerile și patch-urile Ryoku în română
+After=ryoku-shell.service
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=best-effort
+MemoryMax=160M
+CPUQuota=40%
+ExecStart=%h/.local/bin/ryoku-aplica-romana --wait --quiet
+
+[Install]
+WantedBy=default.target

@@ -100,7 +100,7 @@ WRAP
 fi
 
 # 3. Restaurează rețetele GPU 8 GB pentru omarchy-local-ai
-REC_SRC="/home/andrei15/Documente/Ryoku Pro/configs/omarchy-local-ai-recipes"
+REC_SRC="${HOME}/Documente/Ryoku Pro/configs/omarchy-local-ai-recipes"
 REC_DST="/usr/share/omarchy-local-ai/recipes"
 if [[ -d "${REC_SRC}" && -d "${REC_DST}" ]]; then
   for fn in ace-step-1.5-turbo-acestep.toml flux2-klein-4b-sdcpp.toml z-image-turbo-sdcpp.toml; do
@@ -113,8 +113,8 @@ fi
 # 4. Păstrează sysctl & ram-trim & omapdf nou după update-uri de pachete
 sysctl --system >/dev/null 2>&1 || true
 systemctl enable --now ryoku-ram-trim.timer >/dev/null 2>&1 || true
-if [[ -x /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf ]]; then
-  install -Dm755 /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
+if [[ -x ${HOME}/Proiecte/Programe-Sursa/OmaPDF/build/omapdf ]]; then
+  install -Dm755 ${HOME}/Proiecte/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
 fi
 
 # 5. Aplică imediat toate traducerile RO + setările gaming fără restart intermediar
@@ -149,21 +149,21 @@ if pacman -Q ryoku-rashin >/dev/null 2>&1; then
 fi
 
 echo "=== 5. Ventilatoare iMac 19,1 țintă 4000-4200 RPM ==="
-if [[ -f /home/andrei15/.local/bin/ventilatoare-imac19-1-ryoku.sh ]]; then
-  bash /home/andrei15/.local/bin/ventilatoare-imac19-1-ryoku.sh --4200 || true
+if [[ -f ${HOME}/.local/bin/ventilatoare-imac19-1-ryoku.sh ]]; then
+  bash ${HOME}/.local/bin/ventilatoare-imac19-1-ryoku.sh --4200 || true
   systemctl restart imac-fanctl70 2>/dev/null || true
 fi
 
 echo "=== 6. vkBasalt, lib32-vkbasalt, GOverlay și curățare ReShade Modern Warships ==="
-if [[ -x "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh" ]]; then
-  bash "/home/andrei15/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh" || true
+if [[ -x "${HOME}/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh" ]]; then
+  bash "${HOME}/Documente/Ryoku Pro/scripts/modern-warships-vkbasalt.sh" || true
 fi
 
-ln -sf /home/andrei15/.local/bin/ryoku /usr/local/bin/ryoku
-chmod +x /home/andrei15/.local/bin/ryoku /home/andrei15/.local/bin/localsend /home/andrei15/.local/bin/ryoku-type-euro /home/andrei15/.local/bin/omapdf 2>/dev/null || true
+ln -sf ${HOME}/.local/bin/ryoku /usr/local/bin/ryoku
+chmod +x ${HOME}/.local/bin/ryoku ${HOME}/.local/bin/localsend ${HOME}/.local/bin/ryoku-type-euro ${HOME}/.local/bin/omapdf 2>/dev/null || true
 
-if [[ -x /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf ]]; then
-  install -Dm755 /home/andrei15/Proiecte/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
+if [[ -x ${HOME}/Proiecte/Programe-Sursa/OmaPDF/build/omapdf ]]; then
+  install -Dm755 ${HOME}/Proiecte/Programe-Sursa/OmaPDF/build/omapdf /usr/local/bin/omapdf
 fi
 pacman -S --needed --noconfirm tesseract-data-ron >/dev/null 2>&1 || true
 

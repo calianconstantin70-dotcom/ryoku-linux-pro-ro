@@ -8,4 +8,4 @@ if [[ -z "${url}" ]]; then
     exit 1
 fi
 domain=$(printf '%s' "${url}" | sed -E 's|^https?://(www\.)?([^/]+).*|\2|')
-exec /home/andrei15/.local/bin/ryoku-webapp-launch "${domain:-app}" "${url}"
+exec ${HOME}/.local/bin/ryoku-webapp-launch "${domain:-app}" "${url}"

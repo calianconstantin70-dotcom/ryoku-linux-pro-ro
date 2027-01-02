@@ -36,9 +36,9 @@ check_critical_ok() {
   grep -q 'ryoku.user.webprog' "${ub}" 2>/dev/null || return 1
   grep -q 'ryoku.user.euroF6' "${ub}" 2>/dev/null || return 1
   local st="${HOME}/.local/bin/steam"
-  [[ -f "${st}" ]] && grep -q 'OZONE_PLATFORM' "${st}" 2>/dev/null || return 1
+  [[ -f "${st}" ]] && grep -q 'OZONE_PLATFORM' "${st}" 2>/dev/null && grep -q -- '-cef-use-vulkan' "${st}" 2>/dev/null && grep -q -- '-cef-force-gpu' "${st}" 2>/dev/null && grep -q 'STEAM_OVERLAY_DISABLE_WAIT_FOR_CEF_FRAME=1' "${st}" 2>/dev/null || return 1
   local ul="${HOME}/.config/hypr/user.lua"
-  [[ -f "${ul}" ]] && grep -q 'steam-overlay-zero-lag' "${ul}" 2>/dev/null || return 1
+  [[ -f "${ul}" ]] && grep -q 'steam-overlay-zero-lag' "${ul}" 2>/dev/null && grep -q 'wows-overlay-smooth' "${ul}" 2>/dev/null || return 1
   local nj
   for nj in "${HOME}"/.local/state/ryoku/store/unpacked/subshells/nomarchy/*/data/default/i18n/ro/shell.json; do
     [[ -f "${nj}" ]] || continue
@@ -156,7 +156,7 @@ sync_backup() {
   fi
   [[ -f "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" ]] && cp -a "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper" || { [[ -f "${HOME}/.local/bin/omarchy" ]] && cp -a "${HOME}/.local/bin/omarchy" "${PERSIST_DIR}/configs/omarchy-wrapper"; }
 
-  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/ryoku-type-euro" "${HOME}/.local/bin/ryoku-fastfetch" "${HOME}/.local/bin/ryoku-camere" "${HOME}/.local/bin/ryoku-camere-viewer" "${HOME}/.local/bin/agy-sync-core.py" "${HOME}/.local/bin/agy-sync-daemon" "${HOME}/.local/bin/agy-sync-status" "${HOME}/.local/bin/blender" "${HOME}/.local/bin/ryoku-3d" "${HOME}/.local/bin/ryoku-ai-agents" "${HOME}/.local/bin/omamotion" "${HOME}/.local/bin/omasynth" "${HOME}/.local/bin/omapaint" "${HOME}/.local/bin/omaencode" "${HOME}/.local/bin/omaedit-ai-studio" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omawrite" "${HOME}/.local/bin/ryoku-zen-watch" "${HOME}/.local/bin/ryoku-sync-github"; do
+  for bf in "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-models" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore" "${HOME}/.local/share/ryoku/nomarchy-user/bin/ryostore-app" "${HOME}/.local/share/ryoku/nomarchy-user/bin/omarchy-plugin" "${HOME}/.local/bin/ryoport" "${HOME}/.local/bin/ryomanager" "${HOME}/.local/bin/hikari-ui" "${HOME}/.local/bin/hikari-app" "${HOME}/.local/bin/omamesh" "${HOME}/.local/bin/omamesh-setup" "${HOME}/.local/bin/img2mesh" "${HOME}/.local/bin/ryoku-pkg-remove" "${HOME}/.local/bin/ryoku" "${HOME}/.local/bin/ryoku-amd" "${HOME}/.local/bin/ryoku-type-euro" "${HOME}/.local/bin/ryoku-fastfetch" "${HOME}/.local/bin/ryoku-camere" "${HOME}/.local/bin/ryoku-camere-viewer" "${HOME}/.local/bin/agy-sync-core.py" "${HOME}/.local/bin/agy-sync-daemon" "${HOME}/.local/bin/agy-sync-status" "${HOME}/.local/bin/blender" "${HOME}/.local/bin/ryoku-3d" "${HOME}/.local/bin/ryoku-ai-agents" "${HOME}/.local/bin/omamotion" "${HOME}/.local/bin/omasynth" "${HOME}/.local/bin/omapaint" "${HOME}/.local/bin/omaencode" "${HOME}/.local/bin/omaedit-ai-studio" "${HOME}/.local/bin/steam" "${HOME}/.local/bin/ryoku-game-launch" "${HOME}/.local/bin/omapdf" "${HOME}/.local/bin/omawrite" "${HOME}/.local/bin/ryoku-zen-watch" "${HOME}/.local/bin/ryoku-sync-github" "${HOME}/.local/bin/ryoku-stop-record" "${HOME}/.local/bin/omaedit"; do
     if [[ -f "${bf}" ]]; then
       _b_dst="${PERSIST_DIR}/bin-ref/$(basename "${bf}")"
       rm -f "${_b_dst}"
@@ -268,6 +268,13 @@ def read_text(p):
 
 def write_text(p, txt):
     global core_changed
+    if os.path.isfile(p):
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                if f.read() == txt:
+                    return
+        except OSError:
+            pass
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as f:
         f.write(txt)
@@ -675,7 +682,7 @@ if _is_v2:
         ])
     patch_file(os.path.join(shell_dir, "modules/desktop/DesktopContextMenu.qml"), [
         ('import QtQuick\nimport Ryoku.Ui.Singletons', 'import QtQuick\nimport Quickshell\nimport Ryoku.Ui.Singletons'),
-        ('            { label: I18n.tr("New folder"), glyph: "create_new_folder", run: () => d.newDesktopFolder(x, y) },\n            { label: I18n.tr("Add app…")', '            { label: I18n.tr("New folder"), glyph: "create_new_folder", run: () => d.newDesktopFolder(x, y) },\n            { label: I18n.tr("Open Home (andrei15)"), glyph: "home",\n              run: () => Quickshell.execDetached(["xdg-open", "/home/andrei15"]) },\n            { label: I18n.tr("Add app…")'),
+        ('            { label: I18n.tr("New folder"), glyph: "create_new_folder", run: () => d.newDesktopFolder(x, y) },\n            { label: I18n.tr("Add app…")', '            { label: I18n.tr("New folder"), glyph: "create_new_folder", run: () => d.newDesktopFolder(x, y) },\n            { label: I18n.tr("Open Home"), glyph: "home",\n              run: () => Quickshell.execDetached(["xdg-open", Quickshell.env("HOME")]) },\n            { label: I18n.tr("Add app…")'),
     ])
     patch_file(os.path.join(shell_dir, "modules/kit/lib/sections.js"), [
         ('var ORDER = ["downloads", "bots", "keys", "commands", "phone", "devtools", "typing", "tools"];', 'var ORDER = ["downloads", "keys", "devtools", "tools"];'),
@@ -763,6 +770,8 @@ if os.path.isdir(bin_ref):
         "ryoku-game-launch": os.path.expanduser("~/.local/bin/ryoku-game-launch"),
         "ryoku-zen-watch": os.path.expanduser("~/.local/bin/ryoku-zen-watch"),
         "ryoku-sync-github": os.path.expanduser("~/.local/bin/ryoku-sync-github"),
+        "ryoku-stop-record": os.path.expanduser("~/.local/bin/ryoku-stop-record"),
+        "omaedit": os.path.expanduser("~/.local/bin/omaedit"),
         "ryostore-app": os.path.expanduser("~/.local/share/ryoku/nomarchy-user/bin/ryostore-app"),
     }
     for name, dp in bin_map.items():
@@ -900,7 +909,7 @@ forced_ro = {
     "Connect your phone": "Conectează telefonul",
     "Mirror screen": "Oglindire ecran",
     "Phone settings": "Setări telefon",
-    "Get Android app": "Descarcă aplicația Android",
+    "Get Android app": "Descarcă programul Android",
     "Scan with Ryoku Hub": "Scanează cu Ryoku Hub",
     "Connect your phone in Settings": "Conectează telefonul în Setări",
     "Ready over USB or Wi-Fi": "Pregătit prin USB sau Wi-Fi",
@@ -1053,16 +1062,14 @@ if os.path.isfile(bak_ro):
     else:
         try:
             cur_d = json.loads(read_text(i18n_ro))
+            orig_d = dict(cur_d)
             bak_d = json.loads(read_text(bak_ro))
-            updated = False
             for k, v in bak_d.items():
                 if cur_d.get(k) != v:
                     cur_d[k] = v
-                    updated = True
             for k, v in forced_ro.items():
                 if cur_d.get(k) != v:
                     cur_d[k] = v
-                    updated = True
             for k, v in list(cur_d.items()):
                 if isinstance(v, str) and any(w in v for w in ("Aplicația ", "aplicația ", "Aplicații", "aplicații")):
                     nv = (v.replace("Aplicația ", "Programul ")
@@ -1073,8 +1080,7 @@ if os.path.isfile(bak_ro):
                            .replace("aplicații", "programe"))
                     if nv != v:
                         cur_d[k] = nv
-                        updated = True
-            if updated:
+            if cur_d != orig_d:
                 write_text(i18n_ro, json.dumps(cur_d, ensure_ascii=False, indent=2) + "\n")
         except Exception:
             pass
@@ -1301,15 +1307,43 @@ Categories=System;FileManager;
 RYOFILES_DESKTOP
 fi
 
-if [[ -f "/home/andrei15/Documente/Ryoku Pro/scripts/patch_mailcraft_ro.py" ]]; then
-  python3 "/home/andrei15/Documente/Ryoku Pro/scripts/patch_mailcraft_ro.py" >/dev/null 2>&1 || true
+if [[ -f "${HOME}/Documente/Ryoku Pro/scripts/patch_mailcraft_ro.py" ]]; then
+  python3 "${HOME}/Documente/Ryoku Pro/scripts/patch_mailcraft_ro.py" >/dev/null 2>&1 || true
 fi
-if [[ -f "/home/andrei15/Documente/Ryoku Pro/scripts/patch_bars_ro.py" ]]; then
-  python3 "/home/andrei15/Documente/Ryoku Pro/scripts/patch_bars_ro.py" >/dev/null 2>&1 || true
+if [[ -f "${HOME}/Documente/Ryoku Pro/scripts/patch_bars_ro.py" ]]; then
+  python3 "${HOME}/Documente/Ryoku Pro/scripts/patch_bars_ro.py" >/dev/null 2>&1 || true
 fi
 
 if [[ "${CORE_CHANGED}" == "1" ]]; then
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${HOME}/.local/share/applications" >/dev/null 2>&1 || true
+fi
+
+# Asigură permanent setările Steam Overlay (Shift+Tab) rapide & cursive CU GPU PORNIT (doar când Steam nu rulează!)
+if ! pgrep -x steam >/dev/null 2>&1; then
+  python3 - <<'PYSTEAM' >/dev/null 2>&1 || true
+import glob, re
+from pathlib import Path
+for lc in glob.glob(str(Path.home() / ".local/share/Steam/userdata/*/config/localconfig.vdf")):
+    p = Path(lc)
+    txt = p.read_text(encoding="utf-8", errors="ignore")
+    orig = txt
+    def upsert(t, k, v):
+        pat = rf'(\t\t"{re.escape(k)}"\s+")[^"]*(")'
+        if re.search(pat, t):
+            return re.sub(pat, rf'\g<1>{v}\g<2>', t, count=1)
+        return re.sub(r'(\t\t"SmoothScrollWebViews"\s+"[^"]*"\n)', rf'\g<1>\t\t"{k}"\t\t"{v}"\n', t, count=1)
+    for k, v in (
+        ("SmoothScrollWebViews", "0"),
+        ("GPUAccelWebViewsV3", "1"),
+        ("LibraryLowPerfMode", "1"),
+        ("LibraryDisableCommunityContent", "1"),
+        ("InGameOverlayRestoreBrowserTabs", "0"),
+        ("InGameOverlayShowFPSDetailLevel", "1"),
+    ):
+        txt = upsert(txt, k, v)
+    if txt != orig and txt.count("{") == txt.count("}"):
+        p.write_text(txt, encoding="utf-8")
+PYSTEAM
 fi
 
 RECENT_HOOK=0

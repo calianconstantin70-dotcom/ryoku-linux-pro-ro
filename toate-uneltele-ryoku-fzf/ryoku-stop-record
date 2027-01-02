@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# Oprește curat orice înregistrare de ecran Ryoku / ryoshot (GPU Screen Recorder)
+stopped=0
+saved_path=""
+
+if command -v ryoku-cmd-record >/dev/null 2>&1; then
+  st="$(ryoku-cmd-record status 2>/dev/null || echo idle)"
+  if [[ "$st" == "recording" || "$st" == "paused" ]]; then
+    saved_path="$(ryoku-cmd-record stop 2>/dev/null || true)"
+    stopped=1
+  fi
+fi
+
+# Fallback dacă gpu-screen-recorder a fost pornit separat (ex. din omarchy-capture-screenrecording)
+if [[ "$stopped" -eq 0 ]] && pgrep -x gpu-screen-recorder >/dev/null 2>&1; then
+  pkill -INT -x gpu-screen-recorder >/dev/null 2>&1 || true
+  stopped=1
+fi
+
+if [[ "$stopped" -eq 1 ]]; then
+  if [[ -n "$saved_path" ]]; then
+    notify-send -u normal -t 4500 "Înregistrare oprită și salvată" "$saved_path" 2>/dev/null || true
+  else
+    notify-send -u normal -t 3500 "Înregistrare oprită" "Videoclipul se finalizează și se salvează în folderul de înregistrări." 2>/dev/null || true
+  fi
+else
+  notify-send -u low -t 2500 "Ryoku Înregistrare" "Nu există nicio înregistrare activă." 2>/dev/null || true
+fi

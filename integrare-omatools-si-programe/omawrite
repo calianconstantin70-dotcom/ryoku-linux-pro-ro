@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-RO_BIN="/home/andrei15/Proiecte/Programe-Sursa/Omawrite-RO/build/omawrite"
+RO_BIN="${HOME}/Proiecte/Programe-Sursa/Omawrite-RO/build/omawrite"
 if [ -x "$RO_BIN" ]; then
     exec "$RO_BIN" "$@"
 fi

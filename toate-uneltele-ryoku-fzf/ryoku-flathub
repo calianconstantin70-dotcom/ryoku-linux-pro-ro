@@ -297,7 +297,7 @@ update_flow() {
 
     if command -v ryoku-i18n-aplica >/dev/null 2>&1 \
         && [[ -f /var/lib/flatpak/app/org.fedoraproject.MediaWriter/current/active/files/bin/mediawriter ]] \
-        && ! cmp -s /home/andrei15/.local/share/ryoku-i18n/mediawriter/mediawriter /var/lib/flatpak/app/org.fedoraproject.MediaWriter/current/active/files/bin/mediawriter; then
+        && ! cmp -s ${HOME}/.local/share/ryoku-i18n/mediawriter/mediawriter /var/lib/flatpak/app/org.fedoraproject.MediaWriter/current/active/files/bin/mediawriter; then
         echo ""
         echo "🇷🇴 Se reaplică traducerea completă în română pentru Scriitor Media Fedora..."
         ryoku-i18n-aplica --reapply-mediawriter || true

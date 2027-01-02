@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Lansator oficial OmaEdit în limba română cu AI local configurat (SAM 3/OmaImage + Whisper RO)
+PRELOAD_SO="${HOME}/.local/share/omaedit/i18n/omaedit_ro_preload.so"
+export OMAEDIT_LANGUAGE="ro"
+# Evită vizorul gri pe clipuri 4K@60fps H.264 High Level 5.2 cu decoderul VAAPI Polaris 10 (AMD Radeon Pro 580X)
+export OMAEDIT_VIDEO_DECODER="${OMAEDIT_VIDEO_DECODER:-software}"
+export LANG="${LANG:-ro_RO.UTF-8}"
+export LC_ALL="${LC_ALL:-ro_RO.UTF-8}"
+export LANGUAGE="ro:ro_RO"
+export OMAEDIT_RO_QM="${HOME}/.local/share/omaedit/i18n/omaedit_ro.qm"
+export OMAEDIT_RO_DICT="${HOME}/.local/share/oma-apps/i18n/oma_all_ro.tsv"
+unset OMAEDIT_RO_DEBUG
+
+AI_BRIDGE="${HOME}/.local/bin/omaedit-ai-omaimage"
+WHISPER_BIN="/usr/bin/whisper-cli"
+WHISPER_MODEL="/usr/share/omaedit/whisper/ggml-base.bin"
+
+python3 - "${AI_BRIDGE}" "${WHISPER_BIN}" "${WHISPER_MODEL}" <<'PYEOF' 2>/dev/null || true
+import os, sys
+from PySide6.QtCore import QSettings
+
+ai_bridge, whisper_bin, whisper_model = sys.argv[1:4]
+s = QSettings("omaedit", "omaedit")
+changed = False
+
+cur_mask = s.value("color/maskProvider")
+if os.access(ai_bridge, os.X_OK) and (not cur_mask or not isinstance(cur_mask, dict) or not cur_mask.get("command")):
+    s.setValue("color/maskProvider", {"command": ai_bridge, "arguments": "--request {request} --output {output}"})
+    changed = True
+
+if os.access(whisper_bin, os.X_OK) and not s.value("transcriber/command"):
+    s.setValue("transcriber/command", whisper_bin)
+    changed = True
+if os.path.isfile(whisper_model) and not s.value("transcriber/model"):
+    s.setValue("transcriber/model", whisper_model)
+    changed = True
+if not s.value("transcriber/language"):
+    s.setValue("transcriber/language", "ro")
+    changed = True
+
+if changed:
+    s.sync()
+PYEOF
+
+if [[ -r "${PRELOAD_SO}" ]]; then
+    export LD_PRELOAD="${PRELOAD_SO}${LD_PRELOAD:+:${LD_PRELOAD}}"
+fi
+
+exec /usr/bin/omaedit "$@"

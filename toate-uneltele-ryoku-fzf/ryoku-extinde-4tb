@@ -1,1 +1,122 @@
-/home/andrei15/Documente/Ryoku Pro/scripturi/ryoku-extinde-4tb.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ryoku Extinde 4TB
+# După clonarea sistemului cu FoxClone și pornirea de pe noul SSD (4TB):
+# 1) Repară tabela GPT la capătul noului disc (sgdisk -e)
+# 2) Extinde partiția rădăcină (/) până la 100% din cei 4TB
+# 3) Extinde sistemul de fișiere Btrfs sau ext4 fără pierdere de date
+
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  🚀 Ryoku Linux • Extindere automată disc sistem la 4 TB"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+run_root() {
+    if [[ ${EUID} -eq 0 ]]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+root_src="$(findmnt -n -o SOURCE /)"
+root_part="${root_src%%\[*}"
+
+if [[ ! -b "${root_part}" ]]; then
+    echo "❌ Nu am putut detecta partiția bloc pentru /: ${root_src}"
+    exit 1
+fi
+
+pkname="$(lsblk -no PKNAME "${root_part}")"
+part_num="$(lsblk -no PARTN "${root_part}")"
+fstype="$(lsblk -no FSTYPE "${root_part}")"
+disk_dev="/dev/${pkname}"
+
+if [[ -z "${pkname}" ]] || [[ -z "${part_num}" ]] || [[ ! -b "${disk_dev}" ]]; then
+    echo "❌ Nu am putut identifica discul părinte pentru ${root_part}."
+    exit 1
+fi
+
+disk_model="$(lsblk -no MODEL "${disk_dev}" | xargs)"
+disk_size="$(lsblk -no SIZE "${disk_dev}" | xargs)"
+part_size="$(lsblk -no SIZE "${root_part}" | xargs)"
+
+echo "💿 Disc sistem activ : ${disk_dev} (${disk_model} — ${disk_size})"
+echo "🧩 Partiție rădăcină : ${root_part} (partiția #${part_num}, mărime actuală: ${part_size})"
+echo "📂 Sistem fișiere    : ${fstype}"
+echo ""
+
+# Verificare unelte necesare
+missing_pkgs=()
+command -v sgdisk >/dev/null 2>&1 || missing_pkgs+=(gptfdisk)
+command -v growpart >/dev/null 2>&1 || missing_pkgs+=(cloud-guest-utils)
+if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
+    echo "📦 Instalez pachetele lipsă (${missing_pkgs[*]})..."
+    run_root pacman -S --needed "${missing_pkgs[@]}"
+fi
+
+disk_bytes="$(lsblk -bno SIZE "${disk_dev}" | head -n1)"
+if [[ -n "${disk_bytes}" ]] && [[ "${disk_bytes}" -lt 500000000000 ]]; then
+    echo "⚠️  ATENȚIE: Discul activ (${disk_dev}) are doar ${disk_size}, NU ~4 TB!"
+    echo "   Este posibil să fi pornit tot de pe SSD-ul vechi (113 GB) din cauza UUID-ului duplicat după clonare."
+    echo ""
+fi
+
+read -r -p "Continui extinderea partiției ${root_part} până la 100% din ${disk_size}? [d/N]: " ans
+if [[ ! "${ans}" =~ ^[dDyY]$ ]]; then
+    echo "Anulat."
+    exit 0
+fi
+
+echo ""
+echo "1️⃣ Repară tabela GPT (mută backup header la finalul discului de ${disk_size})..."
+run_root sgdisk -e "${disk_dev}"
+
+echo "2️⃣ Extinde partiția #${part_num} (${root_part}) la 100%..."
+if command -v growpart >/dev/null 2>&1; then
+    set +e
+    run_root growpart "${disk_dev}" "${part_num}"
+    gp_rc=$?
+    set -e
+    if [[ ${gp_rc} -ne 0 ]] && [[ ${gp_rc} -ne 1 ]]; then
+        echo "❌ growpart a eșuat cu cod ${gp_rc}."
+        exit ${gp_rc}
+    fi
+else
+    # parted interactiv răspunde Yes la Fix GPT / Yes la partition is mounted dacă e cazul
+    set +e
+    printf 'Yes\n100%%\n' | run_root parted ---pretend-input-tty "${disk_dev}" resizepart "${part_num}" 100%
+    p_rc=$?
+    set -e
+    if [[ ${p_rc} -ne 0 ]]; then
+        run_root parted -s "${disk_dev}" resizepart "${part_num}" 100%
+    fi
+fi
+
+run_root partprobe "${disk_dev}" 2>/dev/null || true
+run_root udevadm settle 2>/dev/null || true
+sleep 1
+
+echo "3️⃣ Măresc sistemul de fișiere (${fstype})..."
+case "${fstype}" in
+    btrfs)
+        run_root btrfs filesystem resize max /
+        ;;
+    ext4|ext3|ext2)
+        run_root resize2fs "${root_part}"
+        ;;
+    xfs)
+        run_root xfs_growfs /
+        ;;
+    *)
+        echo "❌ Tip de sistem de fișiere nesuportat automat: ${fstype}"
+        exit 1
+        ;;
+esac
+
+echo ""
+echo "✅ Extindere completă reușită!"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS "${disk_dev}"
+echo ""
+df -h / /home 2>/dev/null || df -h /

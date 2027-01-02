@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ryoku Steam Wrapper (integrat permanent prin ryoku-aplica-romana + ryoku-ro-persist):
+# 1) Păstrează accelerarea GPU PORNITĂ prin Vulkan nativ (-cef-force-gpu -cef-use-vulkan -cef-enable-gpu-early-init)
+#    pe AMD Radeon Pro 580X (RADV + ACO), eliminând traducerile lente OpenGL/ANGLE și blocajele mesa_glthread la Shift+Tab.
+# 2) Activează STEAM_OVERLAY_DISABLE_WAIT_FOR_CEF_FRAME=1 ca overlay-ul din joc să nu blocheze sincron așteptând cadre CEF 4K.
+# 3) Curăță variabilele WSI, mesa_glthread și Ozone Wayland globale care produc lag/sacadări în XWayland/Hyprland.
+unset vblank_mode MESA_VK_WSI_PRESENT_MODE OZONE_PLATFORM ELECTRON_OZONE_PLATFORM_HINT mesa_glthread || true
+export AMD_VULKAN_ICD=RADV
+export RADV_PERFTEST=aco
+export SDL_VIDEODRIVER=x11
+export MESA_SHADER_CACHE_DISABLE=false
+export MESA_SHADER_CACHE_MAX_SIZE=12G
+export STEAM_OVERLAY_DISABLE_WAIT_FOR_CEF_FRAME=1
+
+extra_args=()
+has_cef_gpu=0
+has_cef_vulkan=0
+has_cef_early=0
+for arg in "$@"; do
+  [[ "$arg" == "-cef-disable-gpu" || "$arg" == "-cef-force-gpu" ]] && has_cef_gpu=1
+  [[ "$arg" == "-cef-use-vulkan" ]] && has_cef_vulkan=1
+  [[ "$arg" == "-cef-enable-gpu-early-init" ]] && has_cef_early=1
+done
+if [[ "$has_cef_gpu" -eq 0 ]]; then
+  extra_args+=("-cef-force-gpu")
+fi
+if [[ "$has_cef_vulkan" -eq 0 ]]; then
+  extra_args+=("-cef-use-vulkan")
+fi
+if [[ "$has_cef_early" -eq 0 ]]; then
+  extra_args+=("-cef-enable-gpu-early-init")
+fi
+
+exec /usr/bin/steam "${extra_args[@]}" "$@"

@@ -70,7 +70,7 @@ De fiecare dată când construim sau modificăm un **Widget**, **Subshell**, **B
 ## 1D. MONITOR AUTOMAT PENTRU „ZEN BY RYOKU” (COMPOSITOR WAYLAND)
 - **Obiectiv permanent:** Monitorizarea automată a lansării noului compositor Wayland **Zen by Ryoku** anunțat de **Carlos (`@neur0map`)** pe YouTube.
 - **Monitorizare activă:**
-  - Script dedicat: `/home/andrei15/.local/bin/ryoku-zen-watch` (verifică organizația GitHub `Ryoku-dev` prin `gh api` / `curl` și site-ul `https://ryoku.dev` pentru orice depozit, pagină sau lansare nouă numită `zen` / `ryoku-zen`, excluzând automat `zen-browser`).
+  - Script dedicat: `~/.local/bin/ryoku-zen-watch` (verifică organizația GitHub `Ryoku-dev` prin `gh api` / `curl` și site-ul `https://ryoku.dev` pentru orice depozit, pagină sau lansare nouă numită `zen` / `ryoku-zen`, excluzând automat `zen-browser`).
   - Integrat în: `ryoku-sync-github`, pornirea terminalului (`~/.config/fish/user.fish`, `~/.zshrc`, `~/.bashrc` — cache 6h, 0 ms lag) și timer-ul `systemd --user` **`ryoku-zen-watch.timer`** (de 2 ori pe zi, cu notificare desktop `notify-send` în română imediat ce apare prima versiune publică).
 - **Plan imediat când se lansează prima versiune publică de test:**
   1. **Anunț imediat în limba română** către Andrei cu link-ul exact de GitHub / lansare.
@@ -82,7 +82,7 @@ De fiecare dată când construim sau modificăm un **Widget**, **Subshell**, **B
 
 ## 2. DECLANȘATOR PERMANENT GITHUB (`pune tot ce am facut pe github`)
 **REGULĂ PERMANENTĂ:** Ori de câte ori utilizatorul (Andrei) scrie mesajul scurt **„pune tot ce am facut pe github”** sau **„pune pe github tot ce am facut noi”**, agentul AI trebuie să execute automat:
-1. Rulare `/home/andrei15/.local/bin/ryoku-sync-github` pentru a colecta toate scripturile `ryoku-*`, traducerile RO, barele, widget-urile, configurările Hyprland/gaming și integrarea OmaTools;
+1. Rulare `~/.local/bin/ryoku-sync-github` pentru a colecta toate scripturile `ryoku-*`, traducerile RO, barele, widget-urile, configurările Hyprland/gaming și integrarea OmaTools;
 2. Creșterea versiunii (tag Git), actualizarea `README.md`, commit & push cu `git` / `gh` pe contul `calianconstantin70-dotcom/ryoku-linux-pro-ro` (compatibil atât cu Ryoku Linux 2, cât și cu Omarchy 4.6.1);
 3. Raportarea în limba română a fișierelor actualizate, a link-ului exact de Release și a mesajului pentru Carlos (`@neur0map`).
 
@@ -98,11 +98,11 @@ De fiecare dată când construim sau modificăm un **Widget**, **Subshell**, **B
   - `/etc/imac-fanctl70.conf` & `~/.local/bin/ventilatoare-imac19-1-ryoku.sh`
 - **Suita OmaTools & Proiecte:**
   - `~/.local/bin/omaimage`, `omasynth`, `omapaint`, `omamotion`, `omapdf`, `omaencode`, `omavector`, `omaedit`, `omaraw`, `omabroadcast`, `ryomanager`, `localsend`, `freehand`, `freehand-desktop` (în `ryoku-ai-agents`)
-  - `/home/andrei15/Proiecte/Programe-Sursa/OmaImage/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaSynth/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaPaint/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaMotion/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaPDF/`, `/home/andrei15/Proiecte/Programe-Sursa/OmaEncode/`, `/home/andrei15/Proiecte/Proiectul-Meu-AI/`, `/home/andrei15/Documente/Ryoku Pro/`
+  - `~/Proiecte/Programe-Sursa/OmaImage/`, `~/Proiecte/Programe-Sursa/OmaSynth/`, `~/Proiecte/Programe-Sursa/OmaPaint/`, `~/Proiecte/Programe-Sursa/OmaMotion/`, `~/Proiecte/Programe-Sursa/OmaPDF/`, `~/Proiecte/Programe-Sursa/OmaEncode/`, `~/Proiecte/Proiectul-Meu-AI/`, `~/Documente/Ryoku Pro/`
 
 ---
 
 ## 4. Technical Reference for AI Agents (English Architecture Summary)
 - Treat `~/.local/bin/ryoku-aplica-romana` as the single source of truth for UI & localization persistence. Run `ryoku-aplica-romana --sync` after adding new desktop overrides or QML patches.
-- System CLI entrypoints via `/home/andrei15/.local/bin/ryoku` (symlinked at `/usr/local/bin/ryoku`): `tema`, `bara`, `gaming [maxim|silentios|opreste]`, `repara`, `status`, `help`.
+- System CLI entrypoints via `~/.local/bin/ryoku` (symlinked at `/usr/local/bin/ryoku`): `tema`, `bara`, `gaming [maxim|silentios|opreste]`, `repara`, `status`, `help`.
 - Crash reports live in `~/.local/state/ryoku/crash-reports/` via `ryoku-crash-doctor`. Always apply minimal, surgical fixes and preserve all Romanian customizations.
