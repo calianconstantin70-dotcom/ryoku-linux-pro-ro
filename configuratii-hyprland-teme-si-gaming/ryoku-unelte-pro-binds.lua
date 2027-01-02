@@ -40,6 +40,10 @@ hl.bind("SUPER + Space", hl.dsp.exec_cmd(BIN .. "/omarchy menu toggle"))
 hl.unbind("SUPER + SPACE")
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd(BIN .. "/omarchy menu toggle"))
 
+-- Quick Menu / Setări Rapide (SUPER + Escape) — garantat și cu dont_inhibit
+hl.unbind("SUPER + Escape")
+hl.bind("SUPER + Escape", hl.dsp.global("ryoku:quicksettings"), { dont_inhibit = true })
+
 -- Meniuri Pachete & Lansator (fzf)
 bind_alt("I", r_open("Ryoku • Instalare Pachete",  "ryoku-pkg-install"))
 bind_alt("A", r_open("Ryoku • Instalare AUR",      "ryoku-aur-install"))

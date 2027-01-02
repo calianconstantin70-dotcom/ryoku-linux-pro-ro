@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.11)
+# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.12)
 # Compatibil cu Ryoku Linux 2 (CachyOS + Arch) și Omarchy 4.6.x.
 # NU atinge opencl-amd, /boot/limine.conf și NU include camere private!
 
@@ -78,7 +78,7 @@ else
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO v3.5.11 (Andrei & Agy Edition)"
+echo "  RYOKU LINUX PRO RO v3.5.12 (Andrei & Agy Edition)"
 echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
@@ -357,5 +357,5 @@ case "${MODE}" in
 esac
 
 echo ""
-echo "✅ Instalare Ryoku Linux Pro RO v3.5.11 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.12 finalizată! Backup salvat în: ${BACKUP_DIR}"
 echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."

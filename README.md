@@ -1,8 +1,11 @@
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.11)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.12)
 
-Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent workspaces (`1..6`)**, **39 active Nomarchy bar plugins**, **218 translated plugin files**, **Nomarchy `Start...` menu + AppGrid (`Găsește programe…`)**, **108+ `ryoku-*` (`fzf`) CLI tools (auto-syncing `pacman -Sy` / AUR DBs)**, **clean `ryoku-fastfetch` without `UPTIME`**, and **permanent `sudo pacman -Syu` & `ryoku update` persistence** — **installed and verified live on a real Ryoku Linux 2.1.0 (CachyOS / Hyprland 0.57.2 / fish 4.10.0) VM**.
+Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent workspaces (`1..6`)**, **39 active Nomarchy bar plugins**, **218 translated plugin files**, **Nomarchy `Start...` menu + AppGrid (`Găsește programe…`)**, **Quick Settings (`SUPER + Escape`)**, **108+ `ryoku-*` (`fzf`) CLI tools (auto-syncing `pacman -Sy` / AUR DBs)**, **clean `ryoku-fastfetch` without `UPTIME`**, and **permanent `sudo pacman -Syu` & `ryoku update` persistence** — **installed and verified live on a real Ryoku Linux 2.1.0 (CachyOS / Hyprland 0.57.2 / fish 4.10.0) VM**.
 
 ## Live Ryoku Linux 2.1.0 VM Screenshots
+
+### Quick Settings (`SUPER + Escape`) — 100% Romanian (`v3.5.12`)
+![Quick Settings SUPER+Escape on Ryoku 2.1.0](screenshots/18-vm-ryoku210-quicksettings-super-esc.png)
 
 ### Clean `ryoku-fastfetch` (No `UPTIME`) & `ryoku-pkg-install` (24,899 Packages) (`v3.5.11`)
 | `ryoku-fastfetch` without `UPTIME` | `ryoku-pkg-install` (24,899/24,899, RO Preview) |
