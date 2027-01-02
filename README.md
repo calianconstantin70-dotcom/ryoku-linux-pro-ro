@@ -26,6 +26,10 @@ Complete **Romanian localization** (`Găsește` / `Program`), **108+ `ryoku-*` (
 ### Romanian Launcher (`Găsire` / `Programe`) on Ryoku Linux 2.1.0
 ![Ryoku 2.1.0 Launcher RO](screenshots/10-vm-ryoku210-launcher-ro.png)
 
+| Plugin `ilyamiro.serpantinum-music` (100% Romanian in VM) | `SUPER+ALT+W` (`ryoku-webprog`, `fish` preview fixed!) |
+|---|---|
+| ![Serpantinum Music RO in VM](screenshots/11-vm-ryoku210-serpantinum-ro.png) | ![ryoku-webprog clean preview](screenshots/12-vm-ryoku210-webprog-clean-fish.png) |
+
 ## What's Included in `v3.5.0`
 - **100% Romanian Localization + Permanent Update Protection (`traduceri-romana-i18n/`):**
   - Complete `ro.json` dictionary + idempotent `ryoku-aplica-romana` (no unnecessary shell reloads)
