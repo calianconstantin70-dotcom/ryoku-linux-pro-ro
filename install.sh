@@ -224,7 +224,7 @@ install_plugins() {
 }
 
 install_gaming_and_binds() {
-  echo "→ Instalez keybinds (user-binds.json), reguli Hyprland, vkBasalt și profilul gaming de înregistrare..."
+  echo "→ Instalez keybinds (user-binds.json + ryoku-unelte-pro-binds.lua), reguli Hyprland, vkBasalt și profilul gaming..."
   for fn in user-binds.json; do
     src="${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/${fn}"
     if [[ -f "$src" ]]; then
@@ -241,13 +241,59 @@ install_gaming_and_binds() {
     cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-game-launch" "${HOME}/.local/bin/ryoku-game-launch"
     chmod +x "${HOME}/.local/bin/ryoku-game-launch"
   fi
-  # NU suprascriem orbește user.lua pe o mașină diferită — oferim backup + referință!
+  # Copiază și ACTIVEAZĂ automat toate keybind-urile Ryoku Unelte Pro în ~/.config/hypr/user.lua!
+  if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-unelte-pro-binds.lua" ]]; then
+    cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-unelte-pro-binds.lua" "${HOME}/.config/hypr/ryoku-unelte-pro-binds.lua"
+    touch "${HOME}/.config/hypr/user.lua"
+    if ! grep -q "ryoku-linux-pro-ro:binds" "${HOME}/.config/hypr/user.lua"; then
+      printf '\n-- >>> ryoku-linux-pro-ro:binds >>>\npcall(dofile, (os.getenv("HOME") or "") .. "/.config/hypr/ryoku-unelte-pro-binds.lua")\n-- <<< ryoku-linux-pro-ro:binds <<<\n' >> "${HOME}/.config/hypr/user.lua"
+    fi
+    echo "  [OK] Keybind-uri Ryoku Unelte Pro activate în ~/.config/hypr/user.lua"
+  fi
+  # Fix automat pentru eroarea Hyprland 0.57+ `input.accel_profile = ""` din Ryoku 2.1.0
+  for sfile in "${HOME}/.config/hypr/settings.lua" "${HOME}/.config/hypr/settings"*.lua; do
+    [[ -f "$sfile" ]] || continue
+    if grep -q 'accel_profile = ""' "$sfile"; then
+      sed -i 's/accel_profile = ""/accel_profile = "flat"/g' "$sfile"
+      echo "  [OK] Reparat accel_profile = \"\" -> \"flat\" în $(basename "$sfile")"
+    fi
+  done
+  # Referință completă user.lua păstrată intactă
   if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/user.lua" ]]; then
     sed "s|__RYOKU_HOME__|${HOME}|g" "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/user.lua" > "${HOME}/.config/hypr/user-ryoku-pro-ro.lua.ref"
-    echo "  [OK] referință Hyprland salvată în ~/.config/hypr/user-ryoku-pro-ro.lua.ref (user.lua existent păstrat intact)"
+    echo "  [OK] Referință completă salvată în ~/.config/hypr/user-ryoku-pro-ro.lua.ref"
+  fi
+  # Setează automat limba română ("language": "ro") în ~/.config/ryoku/shell.json (păstrând celelalte chei!)
+  if [[ -f "${HOME}/.config/ryoku/shell.json" ]]; then
+    cp -a "${HOME}/.config/ryoku/shell.json" "${BACKUP_DIR}/shell.json.bak" 2>/dev/null || true
+    python3 - <<'PY'
+import json, os
+p = os.path.expanduser("~/.config/ryoku/shell.json")
+try:
+    d = json.load(open(p, encoding="utf-8"))
+    if d.get("language") != "ro":
+        d["language"] = "ro"
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+        print('  [OK] Setat "language": "ro" în ~/.config/ryoku/shell.json')
+    else:
+        print('  [OK] Limba "ro" era deja activă în ~/.config/ryoku/shell.json')
+except Exception as e:
+    print(f"  [WARN] Nu s-a putut actualiza shell.json: {e}")
+PY
   fi
   if [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]]; then
-    "${HOME}/.local/bin/ryoku-aplica-romana" --quiet --no-restart || true
+    "${HOME}/.local/bin/ryoku-aplica-romana" --quiet || true
+  fi
+  # Reîncarcă Hyprland live ca keybind-urile să meargă INSTANT (fără reboot!)
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    hyprctl reload >/dev/null 2>&1 || true
+    ERRS="$(hyprctl configerrors 2>/dev/null || true)"
+    if [[ -z "${ERRS}" ]]; then
+      echo "  [OK] Hyprland reîncărcat — zero erori de configurare!"
+    else
+      echo "  [WARN] Erori Hyprland: ${ERRS}"
+    fi
   fi
 }
 
