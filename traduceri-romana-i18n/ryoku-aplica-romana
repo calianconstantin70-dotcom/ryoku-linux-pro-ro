@@ -516,6 +516,23 @@ if _is_v2:
     patch_file(os.path.join(hub_dir, "components/about/TradingCard.qml"), [
         ('        { name: I18n.tr("Up for"), value: SysInfo.sysUptime },\n', ''),
     ])
+    patch_file(os.path.join(hub_dir, "components/about/SystemCard.qml"), [
+        (',\n                        { k: I18n.tr("Up for"), v: card.fv(SysInfo.sysUptime) }', ''),
+    ])
+    # Elimină rândul UPTIME din ~/.config/fastfetch/config.jsonc (păstrând restul intact)
+    import re as _re_up
+    _ff_cfg = os.path.expanduser("~/.config/fastfetch/config.jsonc")
+    if os.path.isfile(_ff_cfg):
+        _ff_txt = read_text(_ff_cfg)
+        _ff_new = _re_up.sub(r'[ \t]*\{[^{}]*"type"\s*:\s*"uptime"[^{}]*\}\s*,?[ \t]*\r?\n?', '', _ff_txt)
+        if _ff_new != _ff_txt:
+            with open(_ff_cfg, "w", encoding="utf-8") as _f:
+                _f.write(_ff_new)
+            for _ff_cache in ("~/.cache/ryoku/fastfetch-effective.jsonc",):
+                _cp = os.path.expanduser(_ff_cache)
+                if os.path.exists(_cp):
+                    try: os.remove(_cp)
+                    except OSError: pass
     for _s_lua in ("~/.config/hypr/keyboard.lua", "~/.config/hypr/settings.lua", "~/.config/ryoku/user_edits/hypr/settings.lua"):
         patch_file(os.path.expanduser(_s_lua), [
             ('kb_options = ""', 'kb_options = "ryoku:f5_sterling,ryoku:f6_euro"'),

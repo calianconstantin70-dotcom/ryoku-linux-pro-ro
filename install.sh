@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.10)
+# Instalator universal Ryoku Linux Pro RO (Andrei & Agy Edition — v3.5.11)
 # Compatibil cu Ryoku Linux 2 (CachyOS + Arch) și Omarchy 4.6.x.
 # NU atinge opencl-amd, /boot/limine.conf și NU include camere private!
 
@@ -78,7 +78,7 @@ else
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO v3.5.10 (Andrei & Agy Edition)"
+echo "  RYOKU LINUX PRO RO v3.5.11 (Andrei & Agy Edition)"
 echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
@@ -203,6 +203,24 @@ install_tools() {
     fi
   done
   echo "  [OK] $(find "${HOME}/.local/bin" -maxdepth 1 -name 'ryoku*' | wc -l) unelte instalate în ~/.local/bin/"
+  # Elimină modulul UPTIME din fastfetch (terminal) și regenerează cache-ul
+  local ff_cfg="${HOME}/.config/fastfetch/config.jsonc"
+  if [[ ! -f "${ff_cfg}" && -f /usr/share/ryoku/config/fastfetch/config.jsonc ]]; then
+    mkdir -p "${HOME}/.config/fastfetch"
+    cp -a /usr/share/ryoku/config/fastfetch/config.jsonc "${ff_cfg}"
+  fi
+  if [[ -f "${ff_cfg}" ]]; then
+    python3 - "${ff_cfg}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, encoding="utf-8").read()
+new = re.sub(r'[ \t]*\{[^{}]*"type"\s*:\s*"uptime"[^{}]*\}\s*,?[ \t]*\r?\n?', '', txt)
+if new != txt:
+    open(p, "w", encoding="utf-8").write(new)
+PY
+    rm -f "${HOME}/.cache/ryoku/fastfetch-effective.jsonc"
+    echo "  [OK] Modulul UPTIME eliminat din ~/.config/fastfetch/config.jsonc"
+  fi
   # Sincronizare automată a bazei pacman pe instalări proaspete (evită lista 0/0 în ryoku-pkg-install)
   if ! compgen -G "/var/lib/pacman/sync/*.db" >/dev/null; then
     if sudo -n pacman -Sy >/dev/null 2>&1; then
@@ -339,5 +357,5 @@ case "${MODE}" in
 esac
 
 echo ""
-echo "✅ Instalare Ryoku Linux Pro RO v3.5.10 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.11 finalizată! Backup salvat în: ${BACKUP_DIR}"
 echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."
