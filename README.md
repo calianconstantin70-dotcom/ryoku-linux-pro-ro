@@ -1,11 +1,13 @@
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.10)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.11)
 
-Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent workspaces (`1..6`)**, **39 active Nomarchy bar plugins**, **218 translated plugin files**, **Nomarchy `Start...` menu + AppGrid (`Găsește programe…`)**, **108+ `ryoku-*` (`fzf`) CLI tools (auto-syncing `pacman -Sy` / AUR DBs)**, and **permanent `sudo pacman -Syu` & `ryoku update` persistence** — **installed and verified live on a real Ryoku Linux 2.1.0 (CachyOS / Hyprland 0.57.2 / fish 4.10.0) VM**.
+Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent workspaces (`1..6`)**, **39 active Nomarchy bar plugins**, **218 translated plugin files**, **Nomarchy `Start...` menu + AppGrid (`Găsește programe…`)**, **108+ `ryoku-*` (`fzf`) CLI tools (auto-syncing `pacman -Sy` / AUR DBs)**, **clean `ryoku-fastfetch` without `UPTIME`**, and **permanent `sudo pacman -Syu` & `ryoku update` persistence** — **installed and verified live on a real Ryoku Linux 2.1.0 (CachyOS / Hyprland 0.57.2 / fish 4.10.0) VM**.
 
 ## Live Ryoku Linux 2.1.0 VM Screenshots
 
-### `ryoku-pkg-install` (Auto-Sync `pacman -Sy` → **24,899 Packages**, Romanian Preview) (`v3.5.10`)
-![ryoku-pkg-install 24899 packages on Ryoku 2.1.0](screenshots/16-vm-ryoku210-pkg-install-24899.png)
+### Clean `ryoku-fastfetch` (No `UPTIME`) & `ryoku-pkg-install` (24,899 Packages) (`v3.5.11`)
+| `ryoku-fastfetch` without `UPTIME` | `ryoku-pkg-install` (24,899/24,899, RO Preview) |
+|---|---|
+| ![ryoku-fastfetch without UPTIME](screenshots/17-vm-ryoku210-fastfetch-no-uptime.png) | ![ryoku-pkg-install 24899 packages on Ryoku 2.1.0](screenshots/16-vm-ryoku210-pkg-install-24899.png) |
 
 ### Nomarchy `Start...` Menu (`Programe`, `Aspect` — 100% Romanian) → Full AppGrid (`Găsește programe…`) (`v3.5.9`)
 | `SUPER + Space` → Nomarchy `Start...` Menu (RO) | Clicking `Programe` → Full `Găsește programe…` AppGrid |
@@ -26,7 +28,10 @@ Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent wor
 ### Romanian Launcher on Ryoku Linux 2.1.0
 ![Ryoku 2.1.0 Launcher RO](screenshots/10-vm-ryoku210-launcher-ro.png)
 
-## What's Included in `v3.5.10`
+## What's Included in `v3.5.11`
+- **Clean `UPTIME` Removal (`install.sh`, `ryoku-aplica-romana`):**
+  - Automatically strips the `{ "type": "uptime", ... }` module from `~/.config/fastfetch/config.jsonc` (preserving valid JSONC and clearing `~/.cache/ryoku/fastfetch-effective.jsonc`).
+  - Also removes `Up for` / `sysUptime` from Ryoku Hub (`Home.qml`, `TradingCard.qml`, `SystemCard.qml`) across updates.
 - **Auto-Sync Package & AUR Lists (`ryoku-pkg-install`, `ryoku-aur-install`, `install.sh`):**
   - Fresh Ryoku Linux 2.1.0 installs ship with an empty `/var/lib/pacman/sync/` directory (`pacman -Sl` returns `0`).
   - `ryoku-pkg-install` and `ryoku-aur-install` now detect empty databases cleanly (no `pipefail`/SIGPIPE bug), run **`sudo pacman -Sy`** / AUR sync automatically, and show a clear Romanian message if offline — verified live with **24,899/24,899 packages**.
