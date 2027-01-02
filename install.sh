@@ -78,7 +78,7 @@ else
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO v3.5.4 (Andrei & Agy Edition)"
+echo "  RYOKU LINUX PRO RO v3.5.5 (Andrei & Agy Edition)"
 echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
@@ -237,6 +237,12 @@ install_gaming_and_binds() {
   if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/recording.json" && ! -f "${HOME}/.config/ryoku/recording.json" ]]; then
     cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/recording.json" "${HOME}/.config/ryoku/recording.json"
   fi
+  # Setează Lansatorul Programe = Nomarchy ("variant": "nomarchy") exact ca pe iMac!
+  if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/launcher.json" ]]; then
+    [[ -f "${HOME}/.config/ryoku/launcher.json" ]] && cp -a "${HOME}/.config/ryoku/launcher.json" "${BACKUP_DIR}/launcher.json.bak" 2>/dev/null || true
+    cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/launcher.json" "${HOME}/.config/ryoku/launcher.json"
+    echo "  [OK] Lansator Programe setat pe Nomarchy (launcher.json: variant=nomarchy)"
+  fi
   if [[ -f "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-game-launch" ]]; then
     cp -a "${SCRIPT_DIR}/configuratii-hyprland-teme-si-gaming/ryoku-game-launch" "${HOME}/.local/bin/ryoku-game-launch"
     chmod +x "${HOME}/.local/bin/ryoku-game-launch"
@@ -325,5 +331,5 @@ case "${MODE}" in
 esac
 
 echo ""
-echo "✅ Instalare Ryoku Linux Pro RO v3.5.4 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.5 finalizată! Backup salvat în: ${BACKUP_DIR}"
 echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."

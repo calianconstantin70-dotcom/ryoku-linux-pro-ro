@@ -99,9 +99,16 @@ try:
         "style": "ledger",
     })
     d["dock"] = dock
+    designs = d.get("designs") if isinstance(d.get("designs"), dict) else {}
+    designs.update({
+        "notification": "nomarchy-notifications",
+        "osd": "nomarchy-osd",
+        "powerMenu": "nomarchy-system",
+    })
+    d["designs"] = designs
     with open(p, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
-    print('  [OK] ~/.config/ryoku/shell.json: subshell=nomarchy, barStyle=nomarchy, dock=nomarchy-dock, language=ro')
+    print('  [OK] ~/.config/ryoku/shell.json: subshell=nomarchy, barStyle=nomarchy, dock=nomarchy-dock, designs=nomarchy, language=ro')
 except Exception as e:
     print(f"  [WARN] shell.json: {e}")
 PY
