@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export SHELL="/bin/bash"
 set -euo pipefail
 
 # Deschide o singură fereastră Kitty pentru un instrument Ryoku TUI.

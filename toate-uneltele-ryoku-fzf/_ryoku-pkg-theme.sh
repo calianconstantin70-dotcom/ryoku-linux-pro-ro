@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export SHELL="/bin/bash"
 # Încarcă paleta activă Ryoku din ~/.cache/ryoku/colors.json pentru fzf.
 
 ryoku_pkg_fzf_colors() {

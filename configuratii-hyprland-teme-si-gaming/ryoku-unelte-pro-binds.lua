@@ -5,7 +5,7 @@ local HOME = os.getenv("HOME") or ""
 local BIN  = HOME .. "/.local/bin"
 
 local function r_open(title, script)
-    return hl.dsp.exec_cmd(BIN .. "/ryoku-open '" .. title .. "' " .. BIN .. "/" .. script)
+    return hl.dsp.exec_cmd("env SHELL=/bin/bash " .. BIN .. "/ryoku-open '" .. title .. "' " .. BIN .. "/" .. script)
 end
 
 -- Reguli de fereastră flotantă pentru uneltele TUI (fzf)

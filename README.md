@@ -1,4 +1,4 @@
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.0)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.4)
 
 Complete **Romanian localization** (`Găsește` / `Program`), **108+ `ryoku-*` (`fzf`) CLI tools**, **permanent `sudo pacman -Syu` & `ryoku update` persistence**, **49 Omarchy/Nomarchy plugins**, custom keybinds, and gaming optimizations — **installed and verified on a real QEMU/KVM desktop VM**.
 
@@ -16,8 +16,15 @@ Complete **Romanian localization** (`Găsește` / `Program`), **108+ `ryoku-*` (
 |---|---|
 | ![ryoku-media-convert RO](screenshots/05-vm-media-convert-ro.png) | ![ryoku-camere generic RO](screenshots/06-vm-camere-generic-ro.png) |
 
-### Full Nomarchy Bar & 39 Active Plugins on Ryoku Linux 2.1.0 (`v3.5.2`)
+### Full Nomarchy Bar & 39 Active Plugins on Ryoku Linux 2.1.0 (`v3.5.4`)
 ![Ryoku 2.1.0 Nomarchy Bar with 39 Active Plugins](screenshots/07-vm-ryoku210-nomarchy-bar.png)
+
+| Ryoku 2.1.0 Desktop (Romanian + Desktop Icons) | Live Keybind `SUPER+ALT+W` (`ryoku-webprog`) |
+|---|---|
+| ![Ryoku 2.1.0 Desktop RO](screenshots/08-vm-ryoku210-desktop-ro.png) | ![Ryoku 2.1.0 SUPER+ALT+W](screenshots/09-vm-ryoku210-keybind-super-alt-w.png) |
+
+### Romanian Launcher (`Găsire` / `Programe`) on Ryoku Linux 2.1.0
+![Ryoku 2.1.0 Launcher RO](screenshots/10-vm-ryoku210-launcher-ro.png)
 
 ## What's Included in `v3.5.0`
 - **100% Romanian Localization + Permanent Update Protection (`traduceri-romana-i18n/`):**
