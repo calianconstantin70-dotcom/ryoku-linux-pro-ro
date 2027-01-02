@@ -16,6 +16,9 @@ Complete **Romanian localization** (`Găsește` / `Program`), **108+ `ryoku-*` (
 |---|---|
 | ![ryoku-media-convert RO](screenshots/05-vm-media-convert-ro.png) | ![ryoku-camere generic RO](screenshots/06-vm-camere-generic-ro.png) |
 
+### Full Nomarchy Bar & 39 Active Plugins on Ryoku Linux 2.1.0 (`v3.5.2`)
+![Ryoku 2.1.0 Nomarchy Bar with 39 Active Plugins](screenshots/07-vm-ryoku210-nomarchy-bar.png)
+
 ## What's Included in `v3.5.0`
 - **100% Romanian Localization + Permanent Update Protection (`traduceri-romana-i18n/`):**
   - Complete `ro.json` dictionary + idempotent `ryoku-aplica-romana` (no unnecessary shell reloads)
