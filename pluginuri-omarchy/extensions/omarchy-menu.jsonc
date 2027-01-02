@@ -2,6 +2,7 @@
   // Traducere completa in limba romana a meniului Omarchy pentru Ryoku Linux
   "root": {"icon":"","label":"Start"},
   "apps": {"icon":"󰀻","label":"Programe","aliases":["app","applications","aplicatii","programe"],"action":"omarchy-shell omarchy.dock apps"},
+  "appearance": {"icon":"󰏘","label":"Aspect","aliases":["aspect","appearance"]},
   "install": {"icon":"󰏖","label":"Instalare","aliases":["install","instalare","pachete","aur","flathub"]},
   "remove": {"icon":"󰭌","label":"Eliminare","aliases":["remove","uninstall","eliminare","dezinstalare"]},
   "learn": {"icon":"󰧑","label":"Învață","aliases":["learn","invata","ghid"]},
