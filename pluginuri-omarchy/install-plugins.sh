@@ -114,9 +114,11 @@ try:
         "powerMenu": "nomarchy-system",
     })
     d["designs"] = designs
+    if isinstance(d.get("qsbar"), dict):
+        d["qsbar"]["workspaceMode"] = "6"
     with open(p, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
-    print('  [OK] ~/.config/ryoku/shell.json: subshell=nomarchy, barStyle=nomarchy, dock=nomarchy-dock, designs=nomarchy, language=ro')
+    print('  [OK] ~/.config/ryoku/shell.json: subshell=nomarchy, barStyle=nomarchy, dock=nomarchy-dock, designs=nomarchy, workspaces=6, language=ro')
 except Exception as e:
     print(f"  [WARN] shell.json: {e}")
 PY

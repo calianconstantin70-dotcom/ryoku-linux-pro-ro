@@ -133,3 +133,102 @@ end
 
 -- Încarcă setările persistente Tastatură & Mouse dacă există
 pcall(dofile, HOME .. "/.config/hypr/ryoku-input-overrides.lua")
+
+-- =========================================================================
+-- 6 workspace-uri persistente permanente (1..6, monitor detectat dinamic!)
+-- Funcționează identic pe iMac (eDP-1), VM Ryoport (Virtual-1) și orice PC.
+-- =========================================================================
+do
+    local _mon = ""
+    local _mh = io.popen("hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys; ms=json.load(sys.stdin); print(ms[0][\"name\"] if ms else \"\")' 2>/dev/null")
+    if _mh then
+        _mon = (_mh:read("*a") or ""):gsub("%s+", "")
+        _mh:close()
+    end
+    for i = 1, 6 do
+        if _mon ~= "" then
+            hl.workspace_rule({ workspace = tostring(i), monitor = _mon, persistent = true })
+        else
+            hl.workspace_rule({ workspace = tostring(i), persistent = true })
+        end
+    end
+end
+
+-- Setări confort iMac (layout RO, NumLock oprit, togglesplit stil Omarchy, pas fin luminozitate)
+hl.config({
+    input   = { kb_layout = "ro", numlock_by_default = false },
+    dwindle = { preserve_split = true, force_split = 2 },
+})
+hl.unbind("SUPER + J")
+hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
+hl.unbind("XF86MonBrightnessUp")
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("ryoku-cmd-brightness +2"), { locked = true, repeating = true })
+hl.unbind("XF86MonBrightnessDown")
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("ryoku-cmd-brightness -2"), { locked = true, repeating = true })
+
+-- Programe Web stil Omarchy: mereu în tiling, separate de browser
+hl.window_rule({
+    name  = "ryoku-webapps-native",
+    match = { class = "^(ryoku-webapp-.*)$" },
+    tag   = "+ryoku-webapp",
+    tile  = true,
+})
+
+-- CoreCtrl compact & centrat
+hl.window_rule({
+    name      = "corectrl-compact",
+    match     = { class = "^(org\\.corectrl\\.CoreCtrl|corectrl)$" },
+    float     = true,
+    center    = true,
+    size      = { 1040, 680 },
+    no_blur   = true,
+    no_shadow = true,
+})
+
+-- Raft Flea persistent (SUPER + D)
+hl.unbind("SUPER + D")
+hl.bind("SUPER + D", hl.dsp.exec_cmd("/usr/local/bin/flea shelf toggle"))
+
+-- Toate scurtăturile suplimentare Ryoku Unelte FZF (SUPER + CTRL + ALT + ...)
+local function bind_ca(key, fn)
+    hl.unbind("SUPER + CONTROL + ALT + " .. key)
+    hl.bind("SUPER + CONTROL + ALT + " .. key, fn)
+end
+
+bind_ca("U", r_open("Ryoku Unelte • FZF",          "ryoku-unelte"))
+bind_ca("F", r_open("Ryoku Fișiere • TUI",         "ryoku-files"))
+bind_ca("Q", r_open("Ryoku QuickShare • LAN",      "ryoku-quickshare"))
+bind_ca("E", r_open("Ryoku AI Enhance",            "ryoku-ai-enhance"))
+bind_ca("H", r_open("Ryoku Prim Ajutor • 112",     "ryoku-prim-ajutor"))
+bind_ca("D", r_open("Ryoku Repară • DIY",          "ryoku-repara"))
+bind_ca("N", r_open("Ryoku Transcrie • RO",        "ryoku-transcrie"))
+bind_ca("Y", r_open("Ryoku TV Cast",               "ryoku-tv-cast"))
+bind_ca("A", r_open("Ryoku AI Agents (20+)",       "ryoku-ai-agents"))
+bind_ca("G", r_open("Ryoku Sync GitHub",           "ryoku-sync-github"))
+bind_ca("I", r_open("OmaImage AI • Studio FZF",    "ryoku-omaimage"))
+bind_ca("3", hl.dsp.exec_cmd(BIN .. "/ryoku-3d"))
+
+-- Suita completă OmaTools (pornesc doar dacă sunt instalate)
+bind_ca("O", hl.dsp.exec_cmd(BIN .. "/omavector"))
+bind_ca("R", hl.dsp.exec_cmd(BIN .. "/omaraw"))
+bind_ca("B", hl.dsp.exec_cmd(BIN .. "/omabroadcast"))
+bind_ca("P", hl.dsp.exec_cmd(BIN .. "/omapdf"))
+bind_ca("M", hl.dsp.exec_cmd(BIN .. "/omamotion"))
+bind_ca("S", hl.dsp.exec_cmd(BIN .. "/omasynth"))
+bind_ca("C", hl.dsp.exec_cmd(BIN .. "/omaencode"))
+bind_ca("W", hl.dsp.exec_cmd(BIN .. "/omawrite"))
+bind_ca("X", hl.dsp.exec_cmd(BIN .. "/omataiere"))
+
+hl.unbind("SUPER + SHIFT + ALT + G")
+hl.bind("SUPER + SHIFT + ALT + G", hl.dsp.exec_cmd(BIN .. "/ryoku-gamming off"))
+hl.unbind("SUPER + SHIFT + ALT + S")
+hl.bind("SUPER + SHIFT + ALT + S", hl.dsp.exec_cmd("kitty --class ryoku-pkg-tui --title 'Sincronizare Antigravity' -e " .. BIN .. "/agy-sync-status"))
+hl.unbind("SUPER + SHIFT + CONTROL + P")
+hl.bind("SUPER + SHIFT + CONTROL + P", hl.dsp.exec_cmd(BIN .. "/omapaint"))
+hl.unbind("SUPER + SHIFT + CONTROL + E")
+hl.bind("SUPER + SHIFT + CONTROL + E", hl.dsp.exec_cmd(BIN .. "/omaedit-ai-studio"))
+hl.unbind("SUPER + SHIFT + CONTROL + M")
+hl.bind("SUPER + SHIFT + CONTROL + M", hl.dsp.exec_cmd(BIN .. "/omamesh"))
+hl.unbind("SUPER + SHIFT + CONTROL + V")
+hl.bind("SUPER + SHIFT + CONTROL + V", hl.dsp.exec_cmd(BIN .. "/omaview open"))
+
