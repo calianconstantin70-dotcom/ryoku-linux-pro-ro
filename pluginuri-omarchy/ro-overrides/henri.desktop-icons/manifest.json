@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "henri.desktop-icons",
+  "name": "Iconițe Desktop",
+  "version": "1.8.1",
+  "author": "Henri Dumortier",
+  "license": "MIT",
+  "description": "Iconițe interactive pe desktop.",
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": false,
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

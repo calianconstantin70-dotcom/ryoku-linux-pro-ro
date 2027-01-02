@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "mirador",
+  "name": "Mirador",
+  "version": "2.4.0",
+  "author": "sanjyay",
+  "description": "Previzualizare vizuală pentru spațiile de lucru și ferestrele deschise.",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "WorkspaceOverview.qml"
+  }
+}

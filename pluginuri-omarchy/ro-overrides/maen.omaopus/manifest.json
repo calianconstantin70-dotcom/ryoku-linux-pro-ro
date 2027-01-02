@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "maen.omaopus",
+  "name": "OmaOpus",
+  "version": "1.2.0",
+  "author": "MaenExists",
+  "license": "MIT",
+  "description": "Player audio YouTube ultrarapid pentru Omarchy: redare și descărcare offline, playlisturi, egalizator pe 32 de benzi și favorite.",
+  "homepage": "https://github.com/MaenExists/omaopus",
+  "repository": "https://github.com/MaenExists/omaopus",
+  "keywords": [
+    "music",
+    "youtube",
+    "streaming",
+    "player",
+    "offline",
+    "playlists",
+    "downloads",
+    "audio",
+    "bar-widget",
+    "quickshell",
+    "mpv",
+    "omarchy"
+  ],
+  "kinds": [
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaOpus — YouTube Music Streamer & Offline Workstation",
+    "description": "Player audio YouTube ultrarapid pentru Omarchy: redare și descărcare offline, playlisturi, egalizator pe 32 de benzi și favorite.",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

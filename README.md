@@ -53,7 +53,7 @@ Available flags: `--all`, `--ro`, `--tools`, `--plugins`, `--gaming`, `--dry-run
 |---|---|
 | `install.sh --all --no-clone` (desktop VM) | `EXIT_CODE=0` (`108` tools, hook installed via `sudo`, `ryoku-ro-guard.path` enabled) |
 | `install.sh --ro --no-clone` (as `root`) | `EXIT_CODE=0` (`/etc/pacman.d/hooks/99-ryoku-romana.hook`) |
-| Hardcoded home paths (`/home/andrei15`) | `0` |
+| Hardcoded home paths (`/home/<user>`) | `0` |
 | Broken symlinks in repo | `0` |
 | Bash syntax check (installed / repo) | `95 OK / 0 ERRORS` (`113 OK / 0 ERRORS` repo-wide) |
 | JSON / Python validation | `54 JSON OK` / `17 Python OK` / `0 ERRORS` |

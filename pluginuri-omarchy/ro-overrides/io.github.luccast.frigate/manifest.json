@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.luccast.frigate",
+  "name": "omaFrigate",
+  "version": "1.0.0",
+  "author": "luccast",
+  "license": "MIT",
+  "description": "Camere Frigate în bara Omarchy: capturi recente, vizualizare live și revizuire alerte.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "omaFrigate",
+    "description": "Camere Frigate în bara Omarchy: capturi recente, vizualizare live și revizuire alerte.",
+    "category": "Info",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

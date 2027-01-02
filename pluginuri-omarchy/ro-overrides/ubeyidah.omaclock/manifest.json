@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "ubeyidah.omaclock",
+  "name": "OmaClock",
+  "version": "1.3.0",
+  "author": "ubeyidah",
+  "description": "Widget de ceas minimalist pe desktop, cu culori adaptate temei și control complet din bara de sus.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "DesktopClock.qml",
+    "barWidget": "Control.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaClock",
+    "description": "Widget de ceas minimalist pe desktop, cu culori adaptate temei și control complet din bara de sus.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {}
+  }
+}

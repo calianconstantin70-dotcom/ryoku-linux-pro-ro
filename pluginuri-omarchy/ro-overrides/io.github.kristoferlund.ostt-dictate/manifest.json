@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.kristoferlund.ostt-dictate",
+  "name": "Dictare OSTT",
+  "version": "0.3.3",
+  "author": "Kristofer Lund",
+  "description": "Dictare vocală rapidă cu transcriere automată.",
+  "kinds": [
+    "bar-widget",
+    "panel"
+  ],
+  "entryPoints": {
+    "barWidget": "Widget.qml",
+    "panel": "Popup.qml"
+  },
+  "barWidget": {
+    "displayName": "Dictare OSTT",
+    "description": "Dictare vocală",
+    "category": "Audio",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "hideWhenIdle": false
+    },
+    "schema": [
+      {
+        "key": "hideWhenIdle",
+        "type": "boolean",
+        "label": "Hide when idle"
+      }
+    ]
+  }
+}

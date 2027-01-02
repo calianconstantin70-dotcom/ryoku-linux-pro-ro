@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "nosignal.gliff-manager",
+  "name": "Gliff-Manager",
+  "version": "0.1.4",
+  "author": "Gavin Nugent",
+  "license": "MIT",
+  "description": "Control și conectare la mașini și ecrane la distanță prin gliff/Tailscale.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Gliff-Manager",
+    "description": "Conexiuni la distanță Gliff",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

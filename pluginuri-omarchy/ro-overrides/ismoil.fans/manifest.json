@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "id": "ismoil.fans",
+  "name": "Răcire",
+  "version": "1.3.3",
+  "author": "ismoil",
+  "license": "MIT",
+  "description": "Ventilatoare și temperaturi pe orice calculator, cu modurile de putere disponibile: Automat îl ține silențios în repaus și mediu în lucru, Maxim urcă ventilatoarele la turație maximă.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "Răcire",
+    "description": "Ventilatoare, temperaturi și modul de putere",
+    "category": "Sistem",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "interval": 3,
+      "language": "auto",
+      "textSize": "Normal",
+      "animations": true,
+      "mode": "auto"
+    },
+    "schema": [
+      {
+        "key": "mode",
+        "type": "enum",
+        "label": "Mod de putere",
+        "options": [
+          "auto",
+          "manual"
+        ],
+        "defaultValue": "auto",
+        "description": "auto: silențios când calculatorul se odihnește, mediu când lucrează. manual: modul selectat rămâne activ."
+      },
+      {
+        "key": "language",
+        "type": "enum",
+        "label": "Limbă",
+        "options": [
+          "auto",
+          "ro",
+          "en",
+          "ru"
+        ],
+        "defaultValue": "auto",
+        "description": "auto urmărește limba sistemului (română, engleză sau rusă)."
+      },
+      {
+        "key": "textSize",
+        "type": "enum",
+        "label": "Mărime text",
+        "options": [
+          "Normal",
+          "Large",
+          "Extra large"
+        ],
+        "defaultValue": "Normal",
+        "description": "Scalează textul din panou."
+      },
+      {
+        "key": "animations",
+        "type": "boolean",
+        "label": "Animații",
+        "description": "Dezactivează pentru a opri rotirea iconiței ventilatorului."
+      },
+      {
+        "key": "interval",
+        "type": "number",
+        "label": "Interval reîmprospătare (secunde)",
+        "description": "Cât de des sunt recitite fișierele senzorilor."
+      }
+    ]
+  }
+}

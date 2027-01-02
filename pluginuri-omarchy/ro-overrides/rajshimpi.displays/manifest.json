@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "rajshimpi.displays",
+  "name": "Ecrane",
+  "version": "1.1.3",
+  "author": "Raj Shimpi",
+  "license": "MIT",
+  "description": "Configurare rezoluție, rată de împrospătare, scalare și aranjare monitoare.",
+  "repository": "https://github.com/RajShimpi/omarchy-displays",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "Ecrane",
+    "description": "Administrare monitoare",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "aliases": [
+      "monitor",
+      "monitors",
+      "screen",
+      "resolution"
+    ]
+  }
+}

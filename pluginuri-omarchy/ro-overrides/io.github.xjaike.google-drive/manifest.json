@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.xjaike.google-drive",
+  "name": "Google Drive",
+  "version": "2.1.0",
+  "author": "xJaike; interface by Homin Luo and Wesley Cole",
+  "license": "MIT",
+  "description": "Panou Google Drive cu sincronizare bidirecțională, dosare selective, fișiere offline și detalii live.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Google Drive",
+    "description": "Sincronizare și administrare Google Drive din bară",
+    "category": "Files",
+    "aliases": [
+      "google-drive",
+      "gdrive",
+      "drive",
+      "drive-sync"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "syncIntervalMin": 1,
+      "refreshIntervalSec": 5
+    },
+    "schema": [
+      {
+        "key": "syncIntervalMin",
+        "type": "integer",
+        "label": "Drive change check (minutes)",
+        "min": 1,
+        "max": 1440,
+        "step": 1,
+        "defaultValue": 1
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Status refresh (seconds)",
+        "min": 1,
+        "max": 3600,
+        "step": 1,
+        "defaultValue": 5
+      }
+    ]
+  }
+}

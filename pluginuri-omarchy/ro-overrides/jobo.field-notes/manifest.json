@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "jobo.field-notes",
+  "name": "Notițe Rapide",
+  "version": "0.1.5",
+  "author": "OldJobobo",
+  "license": "MIT",
+  "description": "Carnet rapid de notițe și idei accesibil direct din bară.",
+  "kinds": [
+    "panel",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Notițe Rapide",
+    "description": "Deschide notițele rapide",
+    "category": "Productivity",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

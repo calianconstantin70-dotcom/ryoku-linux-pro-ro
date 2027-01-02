@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "dev.usb-boards",
+  "name": "Plăci USB & Serial",
+  "version": "0.5.1",
+  "license": "MIT",
+  "author": "ariDev1",
+  "repository": "https://github.com/ariDev1/usbPlugin",
+  "description": "Detectare plăci de dezvoltare USB și monitor serial",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Plăci USB & Serial",
+    "description": "Detectează plăci USB, bootloadere și adaptoare seriale",
+    "category": "System",
+    "allowMultiple": false
+  }
+}

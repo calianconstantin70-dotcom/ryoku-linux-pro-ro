@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "id": "joe93.btbattery",
+  "name": "Baterie Bluetooth",
+  "version": "1.1.0",
+  "author": "joe93",
+  "license": "MIT",
+  "description": "Monitorizează nivelul bateriei pentru dispozitivele Bluetooth conectate.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Baterie Bluetooth",
+    "description": "Nivel baterie dispozitive Bluetooth",
+    "category": "Hardware",
+    "defaultSection": "right",
+    "allowMultiple": false,
+    "aliases": [
+      "bt",
+      "bluetooth-battery",
+      "btbattery",
+      "controller"
+    ],
+    "defaults": {
+      "refreshIntervalSec": 30,
+      "hideWhenNoDevices": true,
+      "lowBatteryThreshold": 40,
+      "notifyLowBattery": true,
+      "deviceTypes": "All devices"
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "description": "How often to poll the system for Bluetooth battery levels.",
+        "min": 10,
+        "max": 600,
+        "step": 5,
+        "defaultValue": 30
+      },
+      {
+        "key": "hideWhenNoDevices",
+        "type": "boolean",
+        "label": "Hide when no devices",
+        "description": "Remove the widget from the bar entirely while no Bluetooth battery devices are detected.",
+        "defaultValue": true
+      },
+      {
+        "key": "lowBatteryThreshold",
+        "type": "integer",
+        "label": "Low battery warning (%)",
+        "description": "Below this level a device is shown in red, counts as a warning and triggers the low-battery notification.",
+        "min": 5,
+        "max": 80,
+        "step": 5,
+        "defaultValue": 40
+      },
+      {
+        "key": "notifyLowBattery",
+        "type": "boolean",
+        "label": "Notify on low battery",
+        "description": "Show a desktop notification the first time a device drops below the low battery threshold.",
+        "defaultValue": true
+      },
+      {
+        "key": "deviceTypes",
+        "type": "enum",
+        "label": "Show device types",
+        "options": [
+          "All devices",
+          "Game controllers",
+          "Controllers & audio"
+        ],
+        "defaultValue": "All devices",
+        "description": "Which device categories appear in the bar and in the popup. Controllers, headsets, audio devices, mice and keyboards are always detected; this setting filters what is shown. The legacy \"Controllers and headsets\" label is still honoured."
+      }
+    ]
+  }
+}

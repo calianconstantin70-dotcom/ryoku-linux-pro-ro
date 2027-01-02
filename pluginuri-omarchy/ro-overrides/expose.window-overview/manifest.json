@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "expose.window-overview",
+  "name": "Exposé",
+  "version": "7.1.0",
+  "author": "Kristoffer Risanger (@kristofferR)",
+  "license": "MIT",
+  "description": "Exposé și Mission Control ca pe macOS pentru Omarchy: previzualizare live a tuturor ferestrelor deschise, căutare rapidă, Quick Look pe Space și lansare pe Enter.",
+  "icon": "assets/icon.svg",
+  "preview": "preview.png",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Overview.qml"
+  }
+}

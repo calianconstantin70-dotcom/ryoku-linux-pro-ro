@@ -1384,3 +1384,8 @@ else
     echo "✅ Toate traducerile și personalizările în română sunt deja active."
   fi
 fi
+
+# Înlocuire permanentă CĂUTĂRII -> GĂSIRII în Flea
+if [[ -f /opt/flea/i18n/ro/flea.json ]]; then
+  sed -i -e "s/CĂUTĂRII/GĂSIRII/g" -e "s/Căutării/Găsirii/g" -e "s/căutării/găsirii/g" /opt/flea/i18n/ro/flea.json 2>/dev/null || true
+fi

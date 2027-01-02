@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "id": "atsokolas.isobar",
+  "name": "Isobar",
+  "version": "1.2.0",
+  "author": "atsokolas",
+  "license": "MIT",
+  "requires": {
+    "omarchy": ">=4.5"
+  },
+  "description": "Vremea desenată în tema ta: cer animat, prognoză pe scurt și următoarele 24 de ore dintr-o privire.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Isobar",
+    "description": "Vremea desenată în tema ta: cer animat, prognoză pe scurt și următoarele 24 de ore dintr-o privire.",
+    "category": "Info",
+    "aliases": [
+      "weather",
+      "forecast",
+      "temperature",
+      "rain",
+      "isobar"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {
+      "unit": "auto",
+      "showHint": true,
+      "notify": false,
+      "animate": true,
+      "refreshMinutes": 15,
+      "openHours": false,
+      "alerts": true,
+      "firsts": true,
+      "notes": true
+    },
+    "schema": [
+      {
+        "key": "unit",
+        "type": "enum",
+        "label": "Units",
+        "options": [
+          "auto",
+          "metric",
+          "imperial"
+        ],
+        "defaultValue": "auto",
+        "description": "Automatic follows your locale: °F and mph in the US, °C and km/h elsewhere."
+      },
+      {
+        "key": "showHint",
+        "type": "boolean",
+        "label": "Rain hint on the bar",
+        "defaultValue": true,
+        "description": "\"Rain in 20m\" beside the temperature, only when it's coming."
+      },
+      {
+        "key": "notify",
+        "type": "boolean",
+        "label": "Heads-up before rain",
+        "defaultValue": false,
+        "description": "A quiet toast half an hour before rain or snow arrives."
+      },
+      {
+        "key": "openHours",
+        "type": "boolean",
+        "label": "Open hour by hour",
+        "defaultValue": false,
+        "description": "The panel opens on the hours, which scroll and settle one at a time, rather than the overview."
+      },
+      {
+        "key": "alerts",
+        "type": "boolean",
+        "label": "Weather alerts",
+        "defaultValue": true,
+        "description": "Warnings and advisories from the US National Weather Service: a red band in the panel, a mark on the bar, and a toast once per alert. Outside the US there is no free feed, so nothing shows."
+      },
+      {
+        "key": "firsts",
+        "type": "boolean",
+        "label": "Firsts of the season",
+        "defaultValue": true,
+        "description": "A quiet toast for the first frost, the first snow, the first warm day in months — a few times a year."
+      },
+      {
+        "key": "notes",
+        "type": "boolean",
+        "label": "Notes from your places",
+        "defaultValue": true,
+        "description": "A toast when it snows, storms, or gets truly hot or cold somewhere you keep an eye on. Routine rain isn't news."
+      },
+      {
+        "key": "animate",
+        "type": "boolean",
+        "label": "Moving sky",
+        "defaultValue": true,
+        "description": "Rays turn and rain falls while you hover or the panel is open."
+      },
+      {
+        "key": "refreshMinutes",
+        "type": "integer",
+        "label": "Refresh every (minutes)",
+        "min": 5,
+        "max": 180,
+        "step": 5,
+        "defaultValue": 15
+      }
+    ]
+  }
+}

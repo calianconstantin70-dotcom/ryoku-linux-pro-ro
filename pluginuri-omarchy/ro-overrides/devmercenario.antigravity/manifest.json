@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "devmercenario.antigravity",
+  "name": "Antigravity AI",
+  "version": "1.0.0",
+  "author": "devmercenario",
+  "license": "MIT",
+  "homepage": "https://github.com/devmercenario/omarchy-antigravity",
+  "description": "Integrare Google Antigravity pentru Omarchy: cote de utilizare, alerte de stare și autentificare într-un clic.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

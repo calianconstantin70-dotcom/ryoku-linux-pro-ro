@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "trikoo.control-center",
+  "name": "Centru de Control Omarchy",
+  "version": "2.0.0",
+  "author": "Trikooo",
+  "license": "MIT",
+  "description": "Centru de control personalizabil cu grafice live ale sistemului, ecran/HDR, audio, Wi-Fi, Bluetooth și LocalSend.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "ControlCenter.qml"
+  },
+  "barWidget": {
+    "displayName": "Centru de Control Omarchy",
+    "description": "Centru de control cu grafice live, ecran, audio, Wi-Fi, Bluetooth și LocalSend.",
+    "category": "Sistem",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showMediaAlways": false,
+      "language": "auto"
+    },
+    "schema": [
+      {
+        "key": "showMediaAlways",
+        "type": "boolean",
+        "label": "Arată mereu cardul media",
+        "description": "Păstrează vizibil cardul Acum în redare chiar și când niciun player nu este activ.",
+        "defaultValue": false
+      },
+      {
+        "key": "language",
+        "type": "string",
+        "label": "Limbă",
+        "description": "Limba interfeței. 'auto' urmărește limba sistemului.",
+        "defaultValue": "auto"
+      }
+    ]
+  }
+}

@@ -30,6 +30,24 @@ while IFS=$'\t' read -r pid url; do
   fi
 done < "${LIST}"
 
+# Aplică traducerile complete 100% în limba română pentru toate cele 48 pluginuri Omarchy/Nomarchy!
+if [[ -d "${SCRIPT_DIR}/ro-overrides" ]]; then
+  echo "🇷🇴 Aplic traducerile românești pe toate pluginurile Omarchy/Nomarchy..."
+  RO_CNT=0
+  while IFS= read -r -d '' srcf; do
+    rel="${srcf#${SCRIPT_DIR}/ro-overrides/}"
+    dstf="${PLUG_DIR}/${rel}"
+    mkdir -p "$(dirname "${dstf}")"
+    if grep -q "__RYOKU_HOME__" "${srcf}" 2>/dev/null; then
+      sed "s|__RYOKU_HOME__|${HOME}|g" "${srcf}" > "${dstf}"
+    else
+      cp -a "${srcf}" "${dstf}"
+    fi
+    RO_CNT=$((RO_CNT + 1))
+  done < <(find "${SCRIPT_DIR}/ro-overrides" -type f -print0)
+  echo "  [OK] Aplicat ${RO_CNT} fișiere traduse în română peste pluginurile Omarchy/Nomarchy!"
+fi
+
 # Copiază pluginurile locale care nu au repo git (flea-shelf, omabroadcast, panelbtn.omaconvert)
 if [[ -d "${SCRIPT_DIR}/local-plugins" ]]; then
   for lp in "${SCRIPT_DIR}/local-plugins"/*; do
@@ -58,7 +76,7 @@ if [[ -d "${NOMARCHY_DIR}" && -f "${SCRIPT_DIR}/nomarchy-shell.json" ]]; then
   echo "  [OK] layout bară Nomarchy (stânga/centru/dreapta + dock) și limba RO aplicate!"
 fi
 
-# Activează subshell-ul Nomarchy & limba RO în ~/.config/ryoku/shell.json
+# Activează subshell-ul Nomarchy, dock-ul Nomarchy, lansatorul și limba RO în ~/.config/ryoku/shell.json
 if [[ -f "${HOME}/.config/ryoku/shell.json" ]]; then
   python3 - <<'PY'
 import json, os
@@ -68,9 +86,22 @@ try:
     d["subshell"] = "nomarchy"
     d["barStyle"] = "nomarchy"
     d["language"] = "ro"
+    d["launcherTarget"] = "studio"
+    dock = d.get("dock") if isinstance(d.get("dock"), dict) else {}
+    dock.update({
+        "autohide": False,
+        "design": "nomarchy-dock",
+        "enabled": True,
+        "frost": True,
+        "labels": True,
+        "magnify": True,
+        "shadow": True,
+        "style": "ledger",
+    })
+    d["dock"] = dock
     with open(p, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
-    print('  [OK] ~/.config/ryoku/shell.json setat pe subshell=nomarchy, barStyle=nomarchy, language=ro')
+    print('  [OK] ~/.config/ryoku/shell.json: subshell=nomarchy, barStyle=nomarchy, dock=nomarchy-dock, language=ro')
 except Exception as e:
     print(f"  [WARN] shell.json: {e}")
 PY

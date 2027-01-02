@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.feartheploto.musica",
+  "name": "Musica",
+  "version": "1.2.0",
+  "author": "FearThePLOTO",
+  "license": "MIT",
+  "description": "Card Redare curentă și consolă audio pentru bara Omarchy: egalizator pe 10 benzi, mixer pe aplicații și notificări piese.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Musica",
+    "description": "Card Redare curentă și consolă audio pentru bara Omarchy: egalizator pe 10 benzi, mixer pe aplicații și notificări piese.",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

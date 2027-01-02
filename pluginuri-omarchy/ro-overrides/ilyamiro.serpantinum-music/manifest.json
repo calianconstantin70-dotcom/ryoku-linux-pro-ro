@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "ilyamiro.serpantinum-music",
+  "name": "Serpantinum Muzică",
+  "version": "0.1.2",
+  "author": "ilyamiro",
+  "license": "AGPL-3.0-or-later",
+  "description": "Popup muzical Serpantinum cu copertă, versuri, vizualizator și egalizator audio.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Serpantinum music",
+    "description": "Popup muzical Serpantinum cu copertă, versuri, vizualizator și egalizator audio.",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {
+      "sounds": true
+    },
+    "schema": [
+      {
+        "key": "sounds",
+        "type": "boolean",
+        "label": "Click sounds",
+        "defaultValue": true
+      }
+    ]
+  }
+}

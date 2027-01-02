@@ -1,0 +1,35 @@
+{
+  "bar.dnd": "Notificări · Nu deranja",
+  "bar.unread": "Notificări · %1 noi",
+  "bar.idle": "Notificări",
+
+  "panel.title": "Centru de Notificări",
+  "panel.dndMeta": "Nu deranja activ · notificările noi rămân silențioase",
+  "panel.emptyMeta": "Citește istoricul de notificări al sistemului",
+  "panel.keptMeta": "Păstrate 24 de ore · cele mai recente 100",
+  "panel.new": "%1 noi",
+  "panel.dndShort": "Nu deranja",
+  "panel.search": "Găsește notificări…",
+  "panel.markAllRead": "Marchează totul citit",
+  "panel.footer": "Enter deschide · → extinde · / găsește · D Nu deranja · Esc închide",
+
+  "filter.all": "Toate",
+  "filter.unread": "Necitite",
+
+  "empty.title": "Nicio notificare încă",
+  "empty.body": "Notificările pe care le primești vor apărea aici. Sistemul păstrează ultimele 24 de ore.",
+  "empty.noMatchTitle": "Nicio notificare găsită",
+  "empty.noMatchBody": "Încearcă altă aplicație, alt titlu sau alt mesaj.",
+  "empty.noUnreadTitle": "Nimic necitit",
+  "empty.noUnreadBody": "Tot ce a sosit în ultimele 24 de ore a fost citit.",
+  "empty.dndBody": "Modul Nu deranja este activ. Notificările noi sunt strânse aici în liniște.",
+
+  "app.omarchy": "Omarchy",
+  "app.notifySend": "Notificare sistem",
+  "notice.silenced": "silențios",
+  "notice.untitled": "Notificare",
+  "notice.unknownApp": "Notificare",
+
+  "time.yesterday": "Ieri",
+  "keys.esc": "Esc"
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "wicky14.notification-center",
+  "name": "Centru de Notificări",
+  "version": "1.0.0",
+  "author": "wicky14",
+  "license": "MIT",
+  "description": "Panou în bară pentru istoricul de notificări: grupuri, găsire rapidă, necitite și Nu deranja.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Centru de Notificări",
+    "description": "Istoricul notificărilor, grupat pe program sau site",
+    "category": "Sistem",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

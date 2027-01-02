@@ -78,7 +78,7 @@ else
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO v3.5.2 (Andrei & Agy Edition)"
+echo "  RYOKU LINUX PRO RO v3.5.3 (Andrei & Agy Edition)"
 echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
@@ -282,6 +282,10 @@ except Exception as e:
     print(f"  [WARN] Nu s-a putut actualiza shell.json: {e}")
 PY
   fi
+  if [[ -f "${SCRIPT_DIR}/bare-widgeturi-si-ryoku-hub/patch_bars_ro.py" ]]; then
+    python3 "${SCRIPT_DIR}/bare-widgeturi-si-ryoku-hub/patch_bars_ro.py" >/dev/null 2>&1 || true
+    echo "  [OK] Aplicat patch_bars_ro.py pentru bare/widget-uri RO"
+  fi
   if [[ -x "${HOME}/.local/bin/ryoku-aplica-romana" ]]; then
     "${HOME}/.local/bin/ryoku-aplica-romana" --quiet || true
   fi
@@ -321,5 +325,5 @@ case "${MODE}" in
 esac
 
 echo ""
-echo "✅ Instalare Ryoku Linux Pro RO v3.5.2 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.3 finalizată! Backup salvat în: ${BACKUP_DIR}"
 echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."

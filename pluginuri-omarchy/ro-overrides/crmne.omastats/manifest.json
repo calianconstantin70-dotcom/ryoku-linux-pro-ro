@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "id": "crmne.omastats",
+  "name": "OmaStats",
+  "version": "1.9.2",
+  "author": "Carmine Paolino",
+  "license": "MIT",
+  "description": "Monitor de sistem pentru bara Omarchy: statistici CPU, GPU, memorie, disc, rețea, temperatură, ventilatoare și baterie cu grafice live și panou detaliat.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "OmaStatsService.qml",
+    "barWidget": "OmaStatsWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaStats",
+    "description": "Indicatori de sistem cu mini-grafice live: CPU, GPU, memorie, disc, rețea, temperaturi, ventilatoare și baterie, cu istoric și procese principale.",
+    "category": "Sistem",
+    "aliases": [
+      "omastats",
+      "stats",
+      "system-monitor",
+      "activity-monitor",
+      "sysmon",
+      "monitor",
+      "cpu",
+      "gpu",
+      "memory",
+      "disk",
+      "network",
+      "sensors",
+      "temperature",
+      "fans",
+      "power",
+      "battery",
+      "istat"
+    ],
+    "allowMultiple": true,
+    "defaultSection": "right",
+    "defaults": {
+      "modules": "cpu,memory,gpu,disks",
+      "style": "both",
+      "cpuStyle": "graph",
+      "gpuStyle": "graph",
+      "memoryStyle": "ring",
+      "disksStyle": "graph",
+      "graphWidth": 36,
+      "temperatureUnit": "Celsius",
+      "refreshSeconds": 1,
+      "historySeconds": 240,
+      "publicIp": true,
+      "utilizationColors": false,
+      "utilizationLowColor": "",
+      "utilizationNormalColor": "",
+      "utilizationWarningColor": "",
+      "utilizationCriticalColor": "",
+      "tabs": "cpu,gpu,memory,disks,network,sensors,power",
+      "showProcesses": true,
+      "disksSource": "all",
+      "barDisks": "",
+      "barSensors": "cpu",
+      "barGpus": "discrete",
+      "showGpuMemory": false,
+      "barLabels": "text"
+    },
+    "schema": [
+      {
+        "key": "modules",
+        "type": "string",
+        "label": "Module în bară",
+        "description": "Separate prin virgulă, în ordine: cpu, gpu, memory, disks, network, sensors, battery.",
+        "defaultValue": "cpu,memory,gpu,disks"
+      },
+      {
+        "key": "tabs",
+        "type": "string",
+        "label": "File în panou",
+        "description": "Separate prin virgulă: cpu, gpu, memory, disks, network, sensors, power.",
+        "defaultValue": "cpu,gpu,memory,disks,network,sensors,power"
+      },
+      {
+        "key": "style",
+        "type": "enum",
+        "label": "Stil bară",
+        "description": "Aspectul implicit în bară: grafic (graph), inel (ring), valoare (text), grafic și valoare (both) sau inel și valoare (ring-text).",
+        "options": [
+          "both",
+          "graph",
+          "ring",
+          "text",
+          "ring-text"
+        ],
+        "defaultValue": "both"
+      },
+      {
+        "key": "barLabels",
+        "type": "enum",
+        "label": "Etichete bară",
+        "description": "Cum sunt etichetate modulele: litere suprapuse (text), pe o linie (inline) sau iconiță (icon).",
+        "options": [
+          "text",
+          "inline",
+          "icon"
+        ],
+        "defaultValue": "text"
+      },
+      {
+        "key": "barDisks",
+        "type": "string",
+        "label": "Indicatori discuri",
+        "description": "Format disc:afișare (ex: all sau nvme0n1, cu speed, used sau both).",
+        "defaultValue": ""
+      },
+      {
+        "key": "disksSource",
+        "type": "string",
+        "label": "Sursă activitate disc",
+        "description": "Discul urmărit pe pagina Discuri: \"all\" sau un dispozitiv ca nvme0n1.",
+        "defaultValue": "all"
+      },
+      {
+        "key": "barSensors",
+        "type": "string",
+        "label": "Indicatori senzori",
+        "description": "Separat prin virgulă: cpu, gpu sau ID-uri hwmon (se aleg din Setări).",
+        "defaultValue": "cpu"
+      },
+      {
+        "key": "barGpus",
+        "type": "string",
+        "label": "Indicatori GPU",
+        "description": "Ce plăci video apar în bară: \"discrete\", \"all\", \"none\" sau adrese PCI.",
+        "defaultValue": "discrete"
+      },
+      {
+        "key": "showGpuMemory",
+        "type": "boolean",
+        "label": "Arată VRAM în bară",
+        "description": "Afișează memoria VRAM lângă fiecare GPU selectat.",
+        "defaultValue": false
+      },
+      {
+        "key": "graphWidth",
+        "type": "integer",
+        "label": "Lățime grafic bară",
+        "description": "Lățimea fiecărui mini grafic în bară, în pixeli.",
+        "min": 16,
+        "max": 120,
+        "step": 2,
+        "defaultValue": 36
+      },
+      {
+        "key": "temperatureUnit",
+        "type": "enum",
+        "label": "Unitate temperatură",
+        "options": [
+          "Celsius",
+          "Fahrenheit"
+        ],
+        "defaultValue": "Celsius"
+      },
+      {
+        "key": "refreshSeconds",
+        "type": "enum",
+        "label": "Reîmprospătare la (secunde)",
+        "defaultValue": "1",
+        "options": [
+          "0.1",
+          "0.2",
+          "0.5",
+          "1",
+          "2",
+          "5",
+          "10"
+        ]
+      },
+      {
+        "key": "historySeconds",
+        "type": "integer",
+        "label": "Istoric (secunde)",
+        "description": "Cât timp în urmă afișează graficele.",
+        "min": 30,
+        "max": 3600,
+        "step": 30,
+        "defaultValue": 240
+      },
+      {
+        "key": "publicIp",
+        "type": "boolean",
+        "label": "Găsește IP public",
+        "description": "Interoghează api.ipify.org pentru adresa publică cât timp fila Rețea este deschisă.",
+        "defaultValue": true
+      },
+      {
+        "key": "utilizationColors",
+        "type": "boolean",
+        "label": "Culori utilizare",
+        "description": "Colorează încărcarea din bară și istoricul GPU după nivel.",
+        "defaultValue": false
+      },
+      {
+        "key": "utilizationLowColor",
+        "type": "string",
+        "label": "Culoare utilizare scăzută",
+        "description": "Culoare hex din 6 cifre pentru 0–24%; gol folosește tema curentă.",
+        "defaultValue": ""
+      },
+      {
+        "key": "utilizationNormalColor",
+        "type": "string",
+        "label": "Culoare utilizare normală",
+        "description": "Culoare hex din 6 cifre pentru 25–59%; gol folosește tema curentă.",
+        "defaultValue": ""
+      },
+      {
+        "key": "utilizationWarningColor",
+        "type": "string",
+        "label": "Culoare avertisment utilizare",
+        "description": "Culoare hex din 6 cifre pentru 60–84%; gol folosește tema curentă.",
+        "defaultValue": ""
+      },
+      {
+        "key": "utilizationCriticalColor",
+        "type": "string",
+        "label": "Culoare utilizare critică",
+        "description": "Culoare hex din 6 cifre pentru 85–100%; gol folosește tema curentă.",
+        "defaultValue": ""
+      },
+      {
+        "key": "showProcesses",
+        "type": "boolean",
+        "label": "Procese principale",
+        "description": "Listează cele mai active procese pe fiecare pagină.",
+        "defaultValue": true
+      }
+    ]
+  }
+}

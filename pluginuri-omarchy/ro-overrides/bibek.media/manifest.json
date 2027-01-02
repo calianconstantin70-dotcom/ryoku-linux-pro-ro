@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "bibek.media",
+  "name": "Media Avansat",
+  "version": "1.1.9",
+  "author": "Bibek Bhusal",
+  "description": "Control media avansat cu coperți, versuri și redare.",
+  "homepage": "https://github.com/BibekBhusal0/omarchy-better-media",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.media"
+  },
+  "barWidget": {
+    "displayName": "Media Avansat",
+    "description": "Control media din bară",
+    "category": "Media",
+    "allowMultiple": false
+  }
+}

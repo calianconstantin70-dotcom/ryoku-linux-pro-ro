@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "ogarza.plugins.weather",
+  "name": "Omarchy Vreme Afară",
+  "version": "1.9.3",
+  "author": "ogarza",
+  "description": "Efecte meteo pe tot ecranul cu refracție pe desktop, scalare de calitate, mixuri și date Open-Meteo live (omarchy vreme afara).",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Omarchy Vreme Afară",
+    "description": "Efecte meteo pe ecran complet: ploaie, ninsoare, furtună, senin și urmărire live.",
+    "category": "Desktop",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "gameticharles.storage-drives",
+  "name": "Discuri Cloud",
+  "version": "2.9.0",
+  "author": "Charles Gameti",
+  "license": "MIT",
+  "description": "Dosarele tale cloud din Discuri de stocare în bara laterală cu starea lor de sincronizare, plus Sincronizează acum și Stare sincronizare în meniul fișierelor.",
+  "kinds": ["menu-action", "rail-section"],
+  "entryPoints": {"run": "bin/run"},
+  "menuActions": [
+    {
+      "id": "sync-now",
+      "label": "Sincronizează Discul Cloud acum",
+      "glyph": "cloud-upload",
+      "menus": ["file", "background"],
+      "when": {"minItems": 0, "maxItems": 512, "folders": true}
+    },
+    {
+      "id": "status",
+      "label": "Stare sincronizare Cloud",
+      "glyph": "info",
+      "menus": ["file"],
+      "when": {"minItems": 1, "maxItems": 1, "folders": true}
+    }
+  ],
+  "railSection": {"title": "Discuri Cloud", "refreshSec": 15},
+  "access": ["selection", "folder", "exec:python3", "exec:systemctl"]
+}

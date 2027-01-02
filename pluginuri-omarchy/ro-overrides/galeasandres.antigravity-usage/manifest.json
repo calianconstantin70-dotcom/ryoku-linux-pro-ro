@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "galeasandres.antigravity-usage",
+  "name": "Utilizare Antigravity",
+  "version": "1.0.0",
+  "author": "Andres Galeas",
+  "license": "MIT",
+  "homepage": "https://github.com/GaleasAndres/omarchy-antigravity-usage",
+  "description": "Colector de utilizare și cote pentru Antigravity.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

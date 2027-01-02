@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "macondo.quickshare",
+  "name": "Partajare Rapidă",
+  "version": "0.3.9",
+  "author": "Jhonny Suarez - PuroDelphi",
+  "description": "Partajare rapidă a fișierelor prin rețea cu telefoane și alte dispozitive.",
+  "license": "MIT",
+  "kinds": [
+    "service",
+    "bar-widget",
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml",
+    "panel": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Partajare Rapidă",
+    "category": "Rețea",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "description": "Trimite și primește fișiere rapid"
+  }
+}

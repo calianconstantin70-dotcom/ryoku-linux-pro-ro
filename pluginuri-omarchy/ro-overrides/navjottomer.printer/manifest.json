@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "id": "navjottomer.printer",
+  "name": "Imprimante",
+  "version": "1.1.6",
+  "author": "navjottomer",
+  "license": "MIT",
+  "description": "Administrare imprimante și coadă de tipărire direct din bară.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Imprimante",
+    "description": "Stare imprimante și tipărire",
+    "category": "Hardware",
+    "aliases": [
+      "cups",
+      "print",
+      "printer",
+      "scan",
+      "scanner",
+      "toner"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "tonerColors": "real",
+      "notifications": true,
+      "scanSource": "auto",
+      "scanColor": "color",
+      "scanDpi": "300",
+      "scanSize": "a4",
+      "scanFormat": "pdf",
+      "scanOpen": false,
+      "notifyJobNames": false
+    },
+    "schema": [
+      {
+        "key": "tonerColors",
+        "type": "enum",
+        "label": "Toner bar colours",
+        "options": [
+          "real",
+          "theme"
+        ],
+        "defaultValue": "real"
+      },
+      {
+        "key": "notifications",
+        "type": "boolean",
+        "label": "Notify on finished jobs, paper problems and low toner",
+        "defaultValue": true
+      },
+      {
+        "key": "notifyJobNames",
+        "type": "boolean",
+        "label": "Show document titles in notifications",
+        "defaultValue": false
+      },
+      {
+        "key": "scanSource",
+        "type": "enum",
+        "label": "Scan source",
+        "options": [
+          "auto",
+          "platen",
+          "feeder"
+        ],
+        "defaultValue": "auto"
+      },
+      {
+        "key": "scanColor",
+        "type": "enum",
+        "label": "Scan colour",
+        "options": [
+          "color",
+          "gray",
+          "bw"
+        ],
+        "defaultValue": "color"
+      },
+      {
+        "key": "scanDpi",
+        "type": "enum",
+        "label": "Scan quality (dpi)",
+        "options": [
+          "100",
+          "200",
+          "300",
+          "600"
+        ],
+        "defaultValue": "300"
+      },
+      {
+        "key": "scanSize",
+        "type": "enum",
+        "label": "Scan page size",
+        "options": [
+          "a4",
+          "letter",
+          "legal",
+          "max"
+        ],
+        "defaultValue": "a4"
+      },
+      {
+        "key": "scanFormat",
+        "type": "enum",
+        "label": "Scan file format",
+        "options": [
+          "pdf",
+          "jpeg"
+        ],
+        "defaultValue": "pdf"
+      },
+      {
+        "key": "scanOpen",
+        "type": "boolean",
+        "label": "Open the file after scanning",
+        "defaultValue": false
+      }
+    ]
+  }
+}

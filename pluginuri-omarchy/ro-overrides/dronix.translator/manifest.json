@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "dronix.translator",
+  "name": "Traducător",
+  "version": "1.0.0",
+  "author": "dronix",
+  "license": "MIT",
+  "description": "Traduce textul selectat direct din bară",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Traducător",
+    "description": "Traduce selecția curentă cu un clic sau SUPER+SHIFT+T",
+    "category": "Tools",
+    "aliases": [
+      "traducir",
+      "translate"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "targetLanguage": "ro"
+    },
+    "schema": [
+      {
+        "key": "targetLanguage",
+        "type": "enum",
+        "label": "Limba țintă",
+        "options": [
+          "ro",
+          "es",
+          "en",
+          "pt",
+          "fr",
+          "de",
+          "it",
+          "ja",
+          "zh-CN",
+          "ru"
+        ],
+        "defaultValue": "ro"
+      }
+    ]
+  }
+}

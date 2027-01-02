@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "z19r.omarculator",
+  "name": "Omarculator",
+  "version": "1.1.0",
+  "author": "z19r",
+  "description": "Meniul Omarchy cu calcule matematice instant și conversii de unități direct în căutare.",
+  "kinds": [
+    "menu",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "menu": "Menu.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Omarculator",
+    "description": "Launches the Omarchy menu",
+    "category": "Compositor",
+    "allowMultiple": false
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.menu"
+  }
+}

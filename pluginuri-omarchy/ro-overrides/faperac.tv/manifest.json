@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "faperac.tv",
+  "name": "Telecomandă TV Universală",
+  "version": "0.3.2",
+  "author": "faperac",
+  "license": "MIT",
+  "description": "Telecomandă TV în bară pentru Google TV / Android TV, Samsung, LG webOS, Apple TV, Roku și Chromecast.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Telecomandă TV",
+    "description": "Controlează televizoarele și dispozitivele media din rețea",
+    "category": "Media",
+    "aliases": [
+      "tv",
+      "remote",
+      "chromecast",
+      "google-tv",
+      "android-tv",
+      "fire-tv",
+      "apple-tv",
+      "samsung",
+      "lg",
+      "roku"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "repository": "https://github.com/faperac/omarchy-tv-remote"
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.akashanil-dev.present",
+  "name": "Proiecție Ecran",
+  "version": "1.1.2",
+  "author": "Akash A",
+  "license": "MIT",
+  "description": "Comutare rapidă pentru prezentare, oglindire și extindere pe al doilea ecran sau TV.",
+  "kinds": [
+    "service",
+    "overlay",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "overlay": "Picker.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Proiecție Ecran",
+    "description": "Alege modul de afișare pentru proiector/TV",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

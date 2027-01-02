@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.carlthegreatt.omanotes",
+  "name": "OmaNotes",
+  "version": "1.5.2",
+  "author": "Carlthegreatt",
+  "license": "MIT",
+  "description": "Blocnotes minimalist pentru Omarchy: file Markdown, liste de sarcini, memento-uri, istoric, planșe de desen și citire text din capturi.",
+  "kinds": [
+    "overlay",
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Notes.qml",
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "homepage": "https://github.com/Carlthegreatt/omanotes",
+  "barWidget": {
+    "displayName": "OmaNotes",
+    "description": "Arată sau ascunde notițele. Clic mijloc pentru lista de notițe, clic dreapta pentru o notiță nouă.",
+    "category": "Productivity",
+    "allowMultiple": false
+  }
+}

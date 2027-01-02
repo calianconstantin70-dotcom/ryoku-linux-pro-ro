@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "nosignal.davinci-resolve",
+  "name": "DaVinci Resolve",
+  "version": "0.3.2",
+  "author": "Gavin Nugent",
+  "license": "MIT",
+  "description": "Instalează, repară și diagnostichează DaVinci Resolve pe Ryoku / Omarchy.",
+  "kinds": [
+    "service",
+    "panel",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "DaVinci Resolve",
+    "description": "Bar icon that toggles the Resolve panel; lights up while Resolve is running and badges when an install is in progress",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

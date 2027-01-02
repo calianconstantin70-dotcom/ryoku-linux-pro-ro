@@ -1,0 +1,169 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import "ui"
+
+// Bounded thumbnail with a checkerboard behind transparent pixels and
+// optional chips over the frame (timecode bottom-left, badge top-right).
+// The Image never loads the full-size source: PreviewService writes a
+// max-320px PNG and this view displays only that file asynchronously.
+// While a new frame loads the previous one stays on screen, so dragging a
+// trim handle never flashes an empty box. Colours and type come from one
+// Theme object, so the component stays dependency-free (unit-testable).
+ColumnLayout {
+    id: root
+    required property Theme theme
+    required property string title
+    property string imageSource: ""
+    property bool loading: false
+    property string meta: ""
+    property bool showHeader: true
+    property string overlayText: ""
+    property color overlayDot: "transparent"
+    property string badgeText: ""
+    property real boxHeight: 148
+    property real dimmed: 1.0
+    property int radius: 0
+    readonly property bool hasFrame: image.status === Image.Ready && root.imageSource !== ""
+    spacing: 6
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: root.showHeader
+        spacing: 8
+        MonoText {
+            theme: root.theme
+            size: 0.833
+            text: root.title.toUpperCase()
+            color: root.theme.faint
+            font.bold: true
+            font.letterSpacing: 2
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+        }
+        MonoText {
+            theme: root.theme
+            size: 0.833
+            text: root.meta
+            visible: root.meta !== ""
+            color: root.theme.dim
+        }
+    }
+    Rectangle {
+        id: box
+        Layout.fillWidth: true
+        implicitHeight: root.boxHeight
+        radius: root.radius
+        color: root.theme.alpha(root.theme.fg, 0.03)
+        border.color: root.theme.line
+        border.width: 1
+        clip: true
+        Item {
+            anchors.fill: parent
+            anchors.margins: 1
+            // Subtle theme-tinted checkerboard for alpha, only behind the image.
+            Canvas {
+                id: checker
+                anchors.centerIn: parent
+                width: root.hasFrame ? image.paintedWidth : 0
+                height: root.hasFrame ? image.paintedHeight : 0
+                visible: width > 0
+                property color light: Qt.tint(root.theme.bg, root.theme.line)
+                property color dark: Qt.tint(root.theme.bg, root.theme.alpha(root.theme.fg, 0.08))
+                onPaint: {
+                    var ctx = getContext("2d")
+                    var step = 8
+                    ctx.reset()
+                    ctx.fillStyle = dark
+                    ctx.fillRect(0, 0, width, height)
+                    ctx.fillStyle = light
+                    for (var y = 0; y < height; y += step) {
+                        for (var x = 0; x < width; x += step) {
+                            if (((x / step) + (y / step)) % 2 === 0)
+                                ctx.fillRect(x, y, step, step)
+                        }
+                    }
+                }
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onLightChanged: requestPaint()
+            }
+            Image {
+                id: image
+                anchors.fill: parent
+                source: root.imageSource
+                asynchronous: true
+                cache: false
+                retainWhileLoading: true
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: 320
+                sourceSize.height: 320
+                visible: root.hasFrame
+                Accessible.name: "Previzualizare " + root.title
+            }
+        }
+        // Dimmed while converting: a veil, so the checkerboard stays hidden.
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: root.dimmed < 1
+            color: root.theme.alpha(root.theme.bg, 1 - root.dimmed)
+        }
+        MonoText {
+            theme: root.theme
+            size: 0.917
+            anchors.centerIn: parent
+            text: root.loading ? "Se încarcă previzualizarea…" : "Fără previzualizare"
+            visible: !root.hasFrame
+            color: root.theme.dim
+        }
+        Chip {
+            visible: root.overlayText !== ""
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 10
+            text: root.overlayText
+            dot: root.overlayDot
+            bold: true
+        }
+        Chip {
+            visible: root.badgeText !== ""
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            text: root.badgeText
+            textColor: root.theme.dim
+        }
+    }
+
+    component Chip: Rectangle {
+        id: chip
+        property string text: ""
+        property color dot: "transparent"
+        property color textColor: root.theme.fg
+        property bool bold: false
+        implicitWidth: chipRow.implicitWidth + 16
+        implicitHeight: chipRow.implicitHeight + 6
+        color: root.theme.alpha(root.theme.bg, 0.8)
+        Row {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: 6
+            Rectangle {
+                visible: chip.dot.a > 0
+                width: 6
+                height: 6
+                radius: 3
+                anchors.verticalCenter: parent.verticalCenter
+                color: chip.dot
+            }
+            MonoText {
+                theme: root.theme
+                size: 0.917
+                text: chip.text
+                color: chip.textColor
+                font.bold: chip.bold
+            }
+        }
+    }
+}

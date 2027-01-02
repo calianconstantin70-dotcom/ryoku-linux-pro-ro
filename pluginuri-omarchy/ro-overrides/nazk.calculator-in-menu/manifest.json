@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "nazk.calculator-in-menu",
+  "name": "Calculator în Meniu",
+  "version": "1.0.2",
+  "author": "nazk2",
+  "license": "MIT",
+  "description": "Calculator integrat în bara de găsire a meniului.",
+  "kinds": [
+    "menu",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "menu": "Menu.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Calculator în Meniu",
+    "description": "Calcule instant în meniu",
+    "category": "Compositor",
+    "allowMultiple": false
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.menu"
+  }
+}

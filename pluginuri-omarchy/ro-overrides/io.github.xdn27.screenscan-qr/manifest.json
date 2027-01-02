@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.xdn27.screenscan-qr",
+  "name": "Scanare Ecran QR",
+  "version": "1.0.2",
+  "author": "xdn27",
+  "description": "Scanează coduri QR din orice zonă a ecranului, din clipboard, generează coduri QR și inspectează rețele Wi-Fi sau contacte.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Scanare QR",
+    "description": "Selectează o zonă de pe ecran și scanează codul QR",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "license": "MIT"
+}

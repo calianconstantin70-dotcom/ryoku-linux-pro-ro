@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "hakatamike.weather",
+  "name": "Stație Meteo",
+  "version": "2.0.0",
+  "author": "hakatamike",
+  "license": "MIT",
+  "description": "Stație meteo în bară cu temperatură, prognoză și detalii atmosferice.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Stație Meteo",
+    "description": "Vremea curentă și prognoza",
+    "category": "Info",
+    "allowMultiple": false,
+    "settingsForm": "weatherSettings"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.weather"
+  }
+}

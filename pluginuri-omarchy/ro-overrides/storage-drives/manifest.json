@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "id": "storage-drives",
+  "name": "Unități de Stocare",
+  "version": "2.9.0",
+  "author": "Charles Gameti",
+  "license": "MIT",
+  "description": "Toate discurile în bara Omarchy: stick-uri USB, carduri SD, telefoane, discuri interne și Cloud. Montare, formatare, reparare NTFS și scoatere în siguranță.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Unități de Stocare",
+    "description": "Vezi toate discurile și partițiile, monitorizezi viteza, formatezi, repari NTFS și deconectezi în siguranță.",
+    "category": "Fișiere",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "alwaysShow": false,
+      "openOnMount": true,
+      "autoMountOnConnect": true,
+      "autoCleanTrashOnEject": false,
+      "notifications": true,
+      "unmountOnSuspend": true,
+      "showSystemDrives": true,
+      "fileManager": "",
+      "refreshIntervalSec": 8,
+      "barLabel": "none",
+      "fullWarnPct": 90,
+      "thumbMaxGb": 256,
+      "healthAlerts": true,
+      "lowSpaceAlerts": true
+    },
+    "schema": [
+      {
+        "key": "autoMountOnConnect",
+        "type": "boolean",
+        "label": "Montare automată la conectare",
+        "defaultValue": true,
+        "description": "Montează automat volumele detașabile și recuperează partițiile NTFS."
+      },
+      {
+        "key": "autoCleanTrashOnEject",
+        "type": "boolean",
+        "label": "Golește coșul de gunoi la scoatere",
+        "defaultValue": false,
+        "description": "Șterge fișierele din .Trash pe disc înainte de demontare."
+      },
+      {
+        "key": "showSystemDrives",
+        "type": "boolean",
+        "label": "Arată toate discurile sistemului (OS și Swap)",
+        "defaultValue": true,
+        "description": "Afișează discurile interne NVMe/SSD, swap și partițiile de sistem."
+      },
+      {
+        "key": "notifications",
+        "type": "boolean",
+        "label": "Notifică la conectare și deconectare",
+        "defaultValue": true,
+        "description": "Anunță discurile conectate și avertizează dacă sunt scoase necorespunzător."
+      },
+      {
+        "key": "unmountOnSuspend",
+        "type": "boolean",
+        "label": "Demontează discurile înainte de repaus",
+        "defaultValue": true,
+        "description": "Demontează volumele detașabile când sistemul intră în repaus."
+      },
+      {
+        "key": "barLabel",
+        "type": "enum",
+        "label": "Text lângă pictogramă",
+        "options": [
+          "none",
+          "free",
+          "name",
+          "count"
+        ],
+        "defaultValue": "none",
+        "description": "Afișează spațiul liber, numele discului sau numărul lor."
+      },
+      {
+        "key": "alwaysShow",
+        "type": "boolean",
+        "label": "Arată mereu pictograma",
+        "defaultValue": false,
+        "description": "Păstrează pictograma în bară chiar dacă nu există discuri detașabile."
+      },
+      {
+        "key": "openOnMount",
+        "type": "boolean",
+        "label": "Deschide după montare",
+        "defaultValue": true,
+        "description": "Deschide managerul de fișiere după montarea unui volum."
+      },
+      {
+        "key": "fileManager",
+        "type": "string",
+        "label": "Comandă manager de fișiere",
+        "defaultValue": "",
+        "description": "Comanda folosită pentru deschiderea punctului de montare."
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Actualizare spațiu liber (secunde)",
+        "min": 2,
+        "max": 300,
+        "step": 1,
+        "defaultValue": 8,
+        "description": "Cât de des se reîmprospătează spațiul liber când panoul este deschis."
+      },
+      {
+        "key": "fullWarnPct",
+        "type": "integer",
+        "label": "Avertizare aproape plin (%)",
+        "min": 50,
+        "max": 100,
+        "step": 1,
+        "defaultValue": 90,
+        "description": "Bara de utilizare devine roșie la atingerea acestui procent."
+      },
+      {
+        "key": "healthAlerts",
+        "type": "boolean",
+        "label": "Avertizează dacă sănătatea discului scade",
+        "defaultValue": true,
+        "description": "Verifică starea SMART în fundal și anunță eventualele defecțiuni."
+      },
+      {
+        "key": "lowSpaceAlerts",
+        "type": "boolean",
+        "label": "Avertizează când un disc este aproape plin",
+        "defaultValue": true,
+        "description": "Notifică o dată când un volum montat depășește pragul."
+      },
+      {
+        "key": "thumbMaxGb",
+        "type": "integer",
+        "label": "Limită dimensiune stick USB (GB)",
+        "min": 8,
+        "max": 4096,
+        "step": 8,
+        "defaultValue": 256,
+        "description": "Discurile USB sub această limită folosesc pictograma de stick."
+      }
+    ]
+  },
+  "homepage": "https://github.com/gameticharles/drives",
+  "repository": "https://github.com/gameticharles/drives",
+  "keywords": [
+    "storage",
+    "drives",
+    "usb",
+    "sd-card",
+    "removable",
+    "mount",
+    "eject",
+    "udisks",
+    "nvme",
+    "disk-health",
+    "format",
+    "ntfs",
+    "cloud",
+    "rclone",
+    "google-drive",
+    "onedrive",
+    "mega",
+    "dropbox",
+    "sync",
+    "bar-widget"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "typecraft.omacast",
+  "name": "omacast",
+  "version": "0.1.0",
+  "author": "typecraft",
+  "description": "Lansator rapid stil Raycast pentru Omarchy: programe, acțiuni de sistem, calculator, istoric clipboard și emoji.",
+  "kinds": [
+    "menu"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "menu": "Launcher.qml"
+  }
+}
