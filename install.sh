@@ -78,7 +78,7 @@ else
 fi
 
 echo "========================================================================"
-echo "  RYOKU LINUX PRO RO v3.5.7 (Andrei & Agy Edition)"
+echo "  RYOKU LINUX PRO RO v3.5.8 (Andrei & Agy Edition)"
 echo "  Platformă detectată: ${PLATFORM}  │  Utilizator: ${USER} (${HOME})"
 echo "========================================================================"
 
@@ -331,5 +331,5 @@ case "${MODE}" in
 esac
 
 echo ""
-echo "✅ Instalare Ryoku Linux Pro RO v3.5.7 finalizată! Backup salvat în: ${BACKUP_DIR}"
+echo "✅ Instalare Ryoku Linux Pro RO v3.5.8 finalizată! Backup salvat în: ${BACKUP_DIR}"
 echo "ℹ️  Notă confidențialitate: ryoku-camere este 100% generic (nu conține camere/parole private)."
