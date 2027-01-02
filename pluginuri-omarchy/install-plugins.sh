@@ -66,6 +66,14 @@ if [[ -d "${SCRIPT_DIR}/io.github.linuts.desktop-icons" ]]; then
   echo "  [OK] aplicat io.github.linuts.desktop-icons (Drag & Drop + RO)"
 fi
 
+# Copiază extensia meniului Nomarchy "Start... -> Programe, Aspect, Acțiuni rapide, Stil & Aspect"
+if [[ -f "${SCRIPT_DIR}/extensions/omarchy-menu.jsonc" ]]; then
+  mkdir -p "${NOMARCHY_DIR}/extensions" "${HOME}/.config/omarchy/extensions"
+  cp -a "${SCRIPT_DIR}/extensions/omarchy-menu.jsonc" "${NOMARCHY_DIR}/extensions/omarchy-menu.jsonc"
+  cp -a "${SCRIPT_DIR}/extensions/omarchy-menu.jsonc" "${HOME}/.config/omarchy/extensions/omarchy-menu.jsonc"
+  echo "  [OK] aplicat omarchy-menu.jsonc (meniul Nomarchy Start... / Programe în română!)"
+fi
+
 # Copiază configurația completă a barei Nomarchy (cu toate widget-urile active exact ca pe iMac!)
 if [[ -d "${NOMARCHY_DIR}" && -f "${SCRIPT_DIR}/nomarchy-shell.json" ]]; then
   if [[ -f "${NOMARCHY_DIR}/shell.json" && ! -f "${NOMARCHY_DIR}/shell.json.pre-pro-ro.bak" ]]; then

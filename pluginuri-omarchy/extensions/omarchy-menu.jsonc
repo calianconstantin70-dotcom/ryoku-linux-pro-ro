@@ -1,0 +1,72 @@
+{
+  // Traducere completa in limba romana a meniului Omarchy pentru Ryoku Linux
+  "root": {"icon":"","label":"Start"},
+  "apps": {"icon":"󰀻","label":"Programe","aliases":["app","applications","aplicatii","programe"],"provider":"apps"},
+  "install": {"icon":"󰏖","label":"Instalare","aliases":["install","instalare","pachete","aur","flathub"]},
+  "remove": {"icon":"󰭌","label":"Eliminare","aliases":["remove","uninstall","eliminare","dezinstalare"]},
+  "learn": {"icon":"󰧑","label":"Învață","aliases":["learn","invata","ghid"]},
+  "trigger": {"icon":"󱓞","label":"Acțiuni rapide","aliases":["trigger","actiuni"]},
+  "style": {"icon":"","label":"Stil & Aspect","aliases":["style","stil","aspect"]},
+  "setup": {"icon":"","label":"Configurare","aliases":["settings","setup","setari"]},
+  "update": {"icon":"","label":"Actualizări","aliases":["update","actualizari"]},
+  "about": {"parent":"__hidden__","when":"false"},
+  "system": {"icon":"","label":"Sistem","aliases":["power-menu","sistem"]},
+
+  "system.lock": {"icon":"","label":"Blochează ecranul","action":"omarchy-system-lock"},
+  "system.suspend": {"icon":"󰒲","label":"Suspendare","action":"ryoku-shell suspend"},
+  "system.logout": {"icon":"󰍃","label":"Deconectare","action":"ryoku wm act session.exit"},
+  "system.reboot": {"icon":"󰜉","label":"Repornire","action":"systemctl reboot"},
+  "system.shutdown": {"icon":"󰐥","label":"Oprire","action":"systemctl poweroff"},
+
+  "learn.keybindings": {"icon":"","label":"Scurtături taste","action":"omarchy-menu-keybindings"},
+  "learn.ryoku": {"icon":"","label":"Documentație Ryoku","action":"xdg-open https://ryoku.dev"},
+  "learn.arch": {"icon":"󰣇","label":"Wiki Arch Linux","action":"xdg-open https://wiki.archlinux.org/title/Main_page"},
+
+  "trigger.emoji": {"icon":"","label":"Emoji și simboluri","aliases":["emoji","emojis"],"action":"omarchy-menu-emoji"},
+  "trigger.reminder": {"icon":"󰢌","label":"Memento","aliases":["reminder","memento"],"action":"omarchy-reminder"},
+  "trigger.capture": {"icon":"","label":"Captură ecran / video","aliases":["capture","screenshot","screenrecord","captura"]},
+  "trigger.capture.screenshot": {"icon":"","label":"Captură de ecran","action":"omarchy-capture-screenshot"},
+  "trigger.capture.screenrecord": {"icon":"","label":"Înregistrare ecran","action":"omarchy-capture-screenrecording"},
+  "trigger.toggle": {"icon":"󰔎","label":"Comutatoare rapide","aliases":["toggle","toggles","comutatoare"]},
+  "trigger.toggle.nightlight": {"icon":"󰔎","label":"Lumină de noapte","action":"omarchy-toggle-nightlight"},
+  "trigger.toggle.touchpad": {"icon":"󰟸","label":"Touchpad","action":"omarchy-toggle-touchpad"},
+  "trigger.toggle.top-bar": {"icon":"󰍜","label":"Bară de sus","action":"omarchy-toggle-bar"},
+  // >>> omanta-switch managed block, do not edit by hand
+  "trigger.toggle.file-manager": {"icon":"󰉋","label":"Manager de fișiere Omanta","checked":"xdg-mime query default inode/directory | grep -qx omanta.desktop","action":"omanta-switch toggle"},
+  // <<< omanta-switch managed block
+
+  "style.theme": {"icon":"󰸌","label":"Temă sistem","aliases":["theme","themes","tema"],"action":"omarchy-theme-switcher"},
+  "style.background": {"icon":"","label":"Fundal (Wallpaper)","aliases":["background","wallpaper","fundal"],"action":"ryogami wallpaper ui"},
+  "style.font": {"icon":"","label":"Font sistem","provider":"fonts"},
+  "style.bar": {"icon":"󰍜","label":"Bară de meniu"},
+  "style.bar.position": {"icon":"","label":"Poziție bară"},
+  "style.bar.position.top": {"icon":"󰁝","label":"Sus","action":"omarchy bar position top"},
+  "style.bar.position.bottom": {"icon":"󰁅","label":"Jos","action":"omarchy bar position bottom"},
+  "style.bar.position.left": {"icon":"󰁍","label":"Stânga","action":"omarchy bar position left"},
+  "style.bar.position.right": {"icon":"󰁔","label":"Dreapta","action":"omarchy bar position right"},
+  "style.bar.transparency": {"icon":"󰂵","label":"Transparență bară","action":"omarchy bar transparent toggle"},
+
+  "install.package": {"icon":"󰣇","label":"Pachete Oficiale (Pacman)","aliases":["pacman","repo","package"],"action":"omarchy-launch-floating-terminal-with-presentation ryoku-pkg-install"},
+  "install.aur": {"icon":"󰣇","label":"Pachete AUR (paru / yay)","aliases":["aur","paru","yay"],"action":"omarchy-launch-floating-terminal-with-presentation ryoku-aur-install"},
+  "install.flathub": {"icon":"","label":"Programe Flathub (Flatpak)","aliases":["flatpak","flathub"],"action":"ryoku-flathub"},
+  "install.all": {"parent":"__hidden__","when":"false"},
+
+  "remove.package": {"icon":"󰭌","label":"Elimină Pachete & AUR","aliases":["package","aur","pacman"],"action":"omarchy-launch-floating-terminal-with-presentation ryoku-pkg-remove"},
+  "remove.flathub": {"icon":"","label":"Elimină Programe Flathub","aliases":["flatpak","flathub"],"action":"ryoku-flathub"},
+  "remove.webapp": {"icon":"󰖟","label":"Elimină Programe Web","aliases":["webapp","web"],"action":"omarchy-launch-floating-terminal-with-presentation ryoku-webapp-remove"},
+
+  "setup.defaults": {"icon":"󰒓","label":"Programe implicite","aliases":["defaults","default apps","programe implicite"],"action":"ryoku-shell hub open default-apps"},
+  "setup.display": {"icon":"󰍹","label":"Monitoare","aliases":["displays","monitoare","ecrane"],"action":"ryoku-shell hub open displays"},
+  "setup.power": {"icon":"󰁹","label":"Energie","aliases":["power","energie","baterie"],"action":"ryoku-shell hub open power"},
+  "remove.apps": {"icon":"󰀻","label":"Programe instalate","aliases":["installed apps","programe instalate"],"action":"ryoku-shell hub open installed-apps"},
+  "setup.hub": {"icon":"","label":"Centru Ryoku Hub","action":"ryoku hub"},
+  "setup.plugin": {"icon":"󰐱","label":"Plugin-uri","aliases":["plugin","plugins","pluginuri"]},
+  "setup.plugin.toggle": {"icon":"󰔎","label":"Activează / Dezactivează plugin-uri","aliases":["toggle plugin","activare plugin","dezactivare plugin"],"provider":"plugins-toggle"},
+  "setup.plugin.enable": {"icon":"󰄬","label":"Activează plugin","provider":"plugins-enable"},
+  "setup.plugin.disable": {"icon":"󰅖","label":"Dezactivează plugin","provider":"plugins-disable"},
+  "setup.plugin.add": {"icon":"󰖟","label":"Adaugă plugin","action":"omarchy-launch-floating-terminal-with-presentation omarchy-plugin-add"},
+  "setup.plugin.remove": {"icon":"󰭌","label":"Elimină plugin","action":"omarchy-launch-floating-terminal-with-presentation omarchy-plugin-remove"},
+
+  "update.ryoku": {"parent":"__hidden__","when":"false"},
+  "update.shell": {"icon":"󰑓","label":"Reîncarcă bara / Shell","action":"omarchy-restart-shell"}
+}

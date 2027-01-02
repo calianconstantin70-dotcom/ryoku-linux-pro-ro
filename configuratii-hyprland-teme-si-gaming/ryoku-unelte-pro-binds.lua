@@ -32,6 +32,14 @@ local function bind_alt(key, fn)
     hl.bind("SUPER + MOD5 + " .. key, fn)
 end
 
+-- Meniul / Lansatorul Nomarchy ("Start... -> Programe, Aspect, Acțiuni rapide, Stil & Aspect")
+hl.unbind("SUPER + F1")
+hl.bind("SUPER + F1", hl.dsp.exec_cmd(BIN .. "/omarchy menu toggle"))
+hl.unbind("SUPER + Space")
+hl.bind("SUPER + Space", hl.dsp.exec_cmd(BIN .. "/omarchy menu toggle"))
+hl.unbind("SUPER + SPACE")
+hl.bind("SUPER + SPACE", hl.dsp.exec_cmd(BIN .. "/omarchy menu toggle"))
+
 -- Meniuri Pachete & Lansator (fzf)
 bind_alt("I", r_open("Ryoku • Instalare Pachete",  "ryoku-pkg-install"))
 bind_alt("A", r_open("Ryoku • Instalare AUR",      "ryoku-aur-install"))
