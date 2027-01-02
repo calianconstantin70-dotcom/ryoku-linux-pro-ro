@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "nosignal.omabroadcast",
+  "name": "OmaBroadcast",
+  "version": "1.0.0",
+  "author": "Gavin Nugent",
+  "license": "MIT",
+  "description": "OmaBroadcast în bară: afișează sau ascunde fereastra, pornește/oprește înregistrarea și streaming-ul și arată starea Live.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaBroadcast",
+    "description": "OmaBroadcast în bară: afișează sau ascunde fereastra, pornește/oprește înregistrarea și streaming-ul și arată starea Live.",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

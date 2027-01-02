@@ -295,6 +295,12 @@ PY
       echo "  [WARN] Erori Hyprland: ${ERRS}"
     fi
   fi
+  # Activează/reîncarcă subshell-ul Nomarchy o singură dată la finalul lui --all
+  if [[ "${MODE}" == "all" ]] && command -v ryoku-shell >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    ryoku-shell bar nomarchy >/dev/null 2>&1 || true
+    ryoku-shell reload >/dev/null 2>&1 || true
+    echo "  [OK] Ryoku Shell / bara Nomarchy reîncărcate!"
+  fi
 }
 
 case "${MODE}" in
@@ -302,8 +308,8 @@ case "${MODE}" in
     check_deps
     install_tools
     install_ro_and_hooks
-    install_gaming_and_binds
     install_plugins
+    install_gaming_and_binds
     ;;
   ro) install_ro_and_hooks ;;
   tools)

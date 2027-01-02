@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "panelbtn.omaconvert",
+  "name": "OmaConvert (Bară)",
+  "version": "1.0.0",
+  "author": "Ryoku RO",
+  "license": "MIT",
+  "description": "Buton rapid în bara Nomarchy pentru a deschide panoul OmaConvert.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaConvert",
+    "description": "Deschide rapid OmaConvert (conversie & compresie media)",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

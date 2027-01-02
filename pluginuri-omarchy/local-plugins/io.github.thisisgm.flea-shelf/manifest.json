@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.thisisgm.flea-shelf",
+  "name": "Raft Flea",
+  "version": "0.5.0",
+  "author": "GM",
+  "license": "MIT",
+  "description": "Un raft persistent pentru drag-and-drop pe bara Omarchy: adună fișiere de oriunde, păstrează-le într-o stivă chiar și după închiderea Flea și trage-le împreună în orice program.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Raft Flea",
+    "description": "Păstrează fișiere de oriunde într-o singură stivă persistentă și trage-le împreună în alte programe.",
+    "category": "Fișiere",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 5,
+      "fleaCommand": "flea"
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Reîmprospătează stiva la fiecare (secunde)",
+        "defaultValue": 5,
+        "min": 1,
+        "max": 120,
+        "step": 1
+      },
+      {
+        "key": "fleaCommand",
+        "type": "string",
+        "label": "Comanda flea care gestionează stiva",
+        "defaultValue": "flea"
+      }
+    ]
+  }
+}

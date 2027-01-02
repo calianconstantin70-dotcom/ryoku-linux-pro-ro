@@ -1,0 +1,418 @@
+{
+  "bar": {
+    "background": "none",
+    "centerAnchor": "",
+    "layout": {
+      "center": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "dev.usb-boards"
+        },
+        {
+          "id": "hakatamike.weather"
+        }
+      ],
+      "centerBegin": [],
+      "centerEnd": [
+        {
+          "id": "storage-drives"
+        }
+      ],
+      "left": [
+        {
+          "id": "nazk.calculator-in-menu"
+        },
+        {
+          "id": "omarchy.workspaces"
+        },
+        {
+          "id": "ilyamiro.serpantinum-music"
+        },
+        {
+          "barLabels": "inline",
+          "id": "crmne.omastats",
+          "modules": "cpu,memory,gpu,disks"
+        },
+        {
+          "id": "ismoil.fans",
+          "mode": "manual"
+        },
+        {
+          "id": "max.amd-gpu"
+        },
+        {
+          "id": "wicky14.notification-center"
+        },
+        {
+          "id": "io.github.xjaike.google-drive"
+        },
+        {
+          "id": "dronix.translator",
+          "targetLanguage": "en"
+        }
+      ],
+      "right": [
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "agentselector.agents"
+        },
+        {
+          "id": "panelbtn.omaconvert"
+        },
+        {
+          "id": "nosignal.omabroadcast"
+        },
+        {
+          "id": "io.github.thisisgm.flea-shelf"
+        },
+        {
+          "id": "io.github.xdn27.screenscan-qr"
+        },
+        {
+          "id": "io.github.akashanil-dev.present"
+        },
+        {
+          "id": "faperac.tv"
+        },
+        {
+          "aspectRatio": "16:9",
+          "hqStream": true,
+          "id": "io.github.luccast.frigate",
+          "insecureTls": false,
+          "popupOnAlert": false,
+          "refreshSeconds": 30,
+          "rtspUsername": "",
+          "url": "http://127.0.0.1:5000",
+          "username": ""
+        },
+        {
+          "id": "nosignal.gliff-manager"
+        },
+        {
+          "id": "jobo.field-notes"
+        },
+        {
+          "id": "nosignal.omasend"
+        },
+        {
+          "id": "navjottomer.printer"
+        },
+        {
+          "id": "trikoo.control-center"
+        },
+        {
+          "id": "ogarza.plugins.weather",
+          "active": false,
+          "mode": "none",
+          "exclusivePreset": "snow",
+          "customShaderA": "rain",
+          "customShaderB": "fog",
+          "customShaderC": "none",
+          "quality": "high",
+          "resolution": "high",
+          "detail": "high",
+          "shaderDetail": {
+            "rain": "high",
+            "stormy": "high",
+            "snow": "high",
+            "fog": "high",
+            "sunny": "high",
+            "fire": "high",
+            "motes": "high",
+            "mist": "high",
+            "stars": "high",
+            "rainbow": "high"
+          },
+          "hyprEnabled": true,
+          "overlayTarget": "screen",
+          "params": {
+            "rain": {
+              "strength": 1,
+              "density": 0.8,
+              "speed": 1,
+              "scale": 1,
+              "glow": 0.6,
+              "darken": 1,
+              "refract": 1,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "snow": {
+              "strength": 1,
+              "density": 0.8,
+              "speed": 1,
+              "scale": 0.8,
+              "glow": 0.3,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "fog": {
+              "strength": 1,
+              "density": 1,
+              "speed": 0.9,
+              "scale": 1,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "sunny": {
+              "strength": 1,
+              "glow": 1,
+              "speed": 1,
+              "density": 1.2,
+              "azimuth": 1.2,
+              "lightning": 0,
+              "scale": 0,
+              "distance": 1,
+              "overrideHue": 0,
+              "frequency": 0.24,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "stormy": {
+              "strength": 1,
+              "density": 1,
+              "speed": 1.15,
+              "scale": 1,
+              "sheen": 0.6,
+              "refract": 1,
+              "lightning": 1.5,
+              "frequency": 1,
+              "glow": 1,
+              "azimuth": 1,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "fire": {
+              "strength": 1,
+              "density": 1,
+              "speed": 0.5,
+              "scale": 1,
+              "glow": 1,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "motes": {
+              "strength": 1,
+              "density": 1,
+              "speed": 0.7,
+              "scale": 1,
+              "glow": 1.1,
+              "lightning": 1,
+              "azimuth": 0.24,
+              "frequency": 1.1,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "mist": {
+              "strength": 1,
+              "density": 1.1,
+              "speed": 0.55,
+              "scale": 1.15,
+              "glow": 0.85,
+              "sheen": 0,
+              "lightning": 1.5,
+              "azimuth": 0.58,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "stars": {
+              "strength": 1,
+              "density": 1.7,
+              "speed": 0.85,
+              "scale": 0.4,
+              "glow": 0.9,
+              "sheen": 0.7,
+              "lightning": 0.55,
+              "azimuth": 0.58,
+              "frequency": 0.2,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "pollen": {
+              "strength": 1,
+              "density": 0.75,
+              "speed": 0.5,
+              "scale": 1.1,
+              "glow": 0.45,
+              "sheen": 0,
+              "lightning": 0.85,
+              "azimuth": 0.14,
+              "frequency": 0.55,
+              "enableC": 0,
+              "strengthC": 0.65
+            },
+            "rainbow": {
+              "strength": 1,
+              "glow": 1,
+              "density": 1,
+              "scale": 1,
+              "azimuth": 0.8,
+              "lightning": 0.65,
+              "distance": 1,
+              "speed": 1,
+              "nightVisible": 0,
+              "nightTint": 1,
+              "nightStrength": 0.7
+            },
+            "partly": {
+              "strengthA": 0.5,
+              "strengthB": 0.85,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "overcast": {
+              "strengthA": 1,
+              "strengthB": 0.18,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "sunshower": {
+              "strengthA": 0.6,
+              "strengthB": 0.7,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "moonlit": {
+              "strengthA": 0.35,
+              "strengthB": 0.9,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "drizzle": {
+              "strengthA": 0.55,
+              "strengthB": 0.5,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "squall": {
+              "strengthA": 0.8,
+              "strengthB": 0.4,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "wintry": {
+              "strengthA": 1,
+              "strengthB": 0.5,
+              "strengthC": 0.65,
+              "enableC": 0
+            },
+            "custom": {
+              "strengthA": 0.7,
+              "strengthB": 0.7,
+              "strengthC": 0.7
+            }
+          },
+          "hyprBaseDamage": 2
+        },
+        {
+          "id": "joe93.btbattery"
+        },
+        {
+          "id": "io.github.2strange.mackeyboard"
+        },
+        {
+          "id": "rajshimpi.displays"
+        },
+        {
+          "id": "rajshimpi.notes"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omnidisplay"
+        },
+        {
+          "id": "hazem.power",
+          "acMode": "3840x2160@60",
+          "batteryMode": "3840x2160@60",
+          "monitor": "eDP-1",
+          "monitors": [
+            {
+              "name": "eDP-1",
+              "enabled": true,
+              "acMode": "3840x2160@60",
+              "batteryMode": "3840x2160@60"
+            },
+            {
+              "name": "FLUX-1",
+              "enabled": true,
+              "acMode": "1920x1080@60",
+              "batteryMode": "1920x1080@60"
+            }
+          ]
+        }
+      ],
+      "tray": []
+    },
+    "position": "top"
+  },
+  "dock": {
+    "pinned": [
+      "folio",
+      "omarchy-browser",
+      "omarchy-terminal",
+      "omarchy-agent",
+      "omacalc",
+      "cliamp",
+      "Game Vibes"
+    ],
+    "visibility": "first-app"
+  },
+  "disabledPlugins": [
+    "omarchy.monitor",
+    "omarchy.power",
+    "omarchy.clock",
+    "omarchy.menu"
+  ],
+  "plugins": [
+    {
+      "id": "typecraft.omacast"
+    },
+    {
+      "id": "galeasandres.antigravity-usage"
+    },
+    {
+      "id": "nosignal.omasend"
+    },
+    {
+      "id": "nosignal.davinci-resolve"
+    },
+    {
+      "id": "mirador"
+    },
+    {
+      "id": "io.github.codesmith28.omalt-tab"
+    },
+    {
+      "id": "expose.window-overview"
+    },
+    {
+      "id": "devmercenario.antigravity"
+    },
+    {
+      "id": "io.github.smorshenniygus.omaconvert"
+    },
+    {
+      "id": "io.github.linuts.desktop-icons"
+    }
+  ],
+  "idle": {
+    "lock": 0,
+    "screensaver": 0
+  },
+  "version": 1
+}
