@@ -1,4 +1,4 @@
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.4)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.7)
 
 Complete **Romanian localization** (`Găsește` / `Program`), **108+ `ryoku-*` (`fzf`) CLI tools**, **permanent `sudo pacman -Syu` & `ryoku update` persistence**, **49 Omarchy/Nomarchy plugins**, custom keybinds, and gaming optimizations — **installed and verified on a real QEMU/KVM desktop VM**.
 
@@ -29,6 +29,10 @@ Complete **Romanian localization** (`Găsește` / `Program`), **108+ `ryoku-*` (
 | Plugin `ilyamiro.serpantinum-music` (100% Romanian in VM) | `SUPER+ALT+W` (`ryoku-webprog`, `fish` preview fixed!) |
 |---|---|
 | ![Serpantinum Music RO in VM](screenshots/11-vm-ryoku210-serpantinum-ro.png) | ![ryoku-webprog clean preview](screenshots/12-vm-ryoku210-webprog-clean-fish.png) |
+
+
+### Complete Parity: 6 Persistent Workspaces (`1..6`) + 39 Active Plugins (`v3.5.7`)
+![Ryoku 2.1.0 v3.5.7 with 6 Persistent Workspaces](screenshots/13-vm-ryoku210-6-workspaces-v357.png)
 
 ## What's Included in `v3.5.0`
 - **100% Romanian Localization + Permanent Update Protection (`traduceri-romana-i18n/`):**
