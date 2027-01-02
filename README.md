@@ -1,8 +1,13 @@
-# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.8)
+# Ryoku Linux Pro RO — Andrei & Agy Edition (v3.5.9)
 
 Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent workspaces (`1..6`)**, **39 active Nomarchy bar plugins**, **218 translated plugin files**, **Nomarchy `Start...` menu + AppGrid (`Găsește programe…`)**, **108+ `ryoku-*` (`fzf`) CLI tools**, and **permanent `sudo pacman -Syu` & `ryoku update` persistence** — **installed and verified live on a real Ryoku Linux 2.1.0 (CachyOS / Hyprland 0.57.2 / fish 4.10.0) VM**.
 
 ## Live Ryoku Linux 2.1.0 VM Screenshots
+
+### Nomarchy `Start...` Menu (`Programe`, `Aspect` — 100% Romanian) → Full AppGrid (`Găsește programe…`) (`v3.5.9`)
+| `SUPER + Space` → Nomarchy `Start...` Menu (RO) | Clicking `Programe` → Full `Găsește programe…` AppGrid |
+|---|---|
+| ![Nomarchy Start Menu RO](screenshots/14-vm-ryoku210-start-nomarchy-ro.png) | ![AppGrid Găsește programe](screenshots/15-vm-ryoku210-appgrid-programe-ro.png) |
 
 ### Complete Parity: 6 Persistent Workspaces (`1..6`) + 39 Active Plugins (`v3.5.7+`)
 ![Ryoku 2.1.0 v3.5.7 with 6 Persistent Workspaces](screenshots/13-vm-ryoku210-6-workspaces-v357.png)
@@ -18,10 +23,11 @@ Complete **Romanian localization** (`Găsește` / `Program`), **6 persistent wor
 ### Romanian Launcher on Ryoku Linux 2.1.0
 ![Ryoku 2.1.0 Launcher RO](screenshots/10-vm-ryoku210-launcher-ro.png)
 
-## What's Included in `v3.5.8`
+## What's Included in `v3.5.9`
 - **Nomarchy `Start...` Menu & AppGrid (`pluginuri-omarchy/extensions/omarchy-menu.jsonc`):**
-  - `SUPER + Space` and `SUPER + F1` open the Romanian **Start...** menu (`Programe`, `Aspect`, `Acțiuni rapide`, `Configurare`, `Instalare`, `Eliminare`, `Actualizări`, `Învață`, `Sistem`, `Stil & Aspect`).
-  - Clicking **`Programe`** launches **`omarchy-shell omarchy.dock apps`** (the full **`Găsește programe…`** icon grid!).
+  - `SUPER + Space` and `SUPER + F1` open the 100% Romanian **Start...** menu (`Programe`, **`Aspect`**, `Acțiuni rapide`, `Configurare`, `Instalare`, `Eliminare`, `Actualizări`, `Învață`, `Sistem`, `Stil & Aspect`).
+  - Clicking **`Programe`** launches **`omarchy-shell omarchy.dock apps`** (the full **`Găsește programe…`** icon grid!), verified live on Ryoku Linux 2.1.0.
+- **Only Ryoku Linux 2.1.0 Screenshots:** all legacy Omarchy screenshots removed from repository and `README.md`.
 - **6 Persistent Workspaces (`1..6`):** auto-detects the active monitor (`eDP-1`, `Virtual-1`, etc.) and sets `qsbar.workspaceMode = "6"`.
 - **100% Romanian Localization + Permanent Update Protection (`traduceri-romana-i18n/`):**
   - Complete `ro.json`, idempotent `ryoku-aplica-romana` (`Program / Programe`, `Găsește / Găsire`, Flea `NIMIC NU CORESPUNDE GĂSIRII %1`), `patch_bars_ro.py`
